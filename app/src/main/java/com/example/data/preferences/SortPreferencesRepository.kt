@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 
-private val Context.vgmDataStore: DataStore<Preferences> by preferencesDataStore(
+internal val Context.vgmDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "vgm_player_preferences"
 )
 

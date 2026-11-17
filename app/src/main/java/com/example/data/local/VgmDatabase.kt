@@ -6,12 +6,17 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [SongEntity::class],
-    version = 2,
+    entities = [
+        SongEntity::class,
+        QueueItemEntity::class,
+        PlaybackSnapshotEntity::class
+    ],
+    version = 3,
     exportSchema = false
 )
 abstract class VgmDatabase : RoomDatabase() {
     abstract fun songDao(): SongDao
+    abstract fun queueDao(): QueueDao
 
     companion object {
         private const val DATABASE_NAME = "vgm_player_library.db"

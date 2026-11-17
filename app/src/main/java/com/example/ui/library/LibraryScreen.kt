@@ -5,6 +5,12 @@ import android.content.Intent
 import android.net.Uri
 import android.util.Base64
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,8 +40,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -50,10 +59,13 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.R
 import com.example.domain.model.PlayerState
+import com.example.domain.model.RemovedQueueItem
 import com.example.domain.model.Song
 import com.example.domain.model.SortOption
 import com.example.ui.components.SongInfoDialog
 import com.example.ui.player.MiniPlayerBar
+import com.example.ui.player.NowPlayingScreen
+import com.example.ui.player.QueueScreen
 import kotlinx.coroutines.launch
 
 private const val ROUTE_SONGS = "songs"
@@ -97,7 +109,15 @@ fun LibraryScreen(
     onClearQueueFeedback: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onNextTrack: () -> Unit,
-    onMiniPlayerClick: () -> Unit,
+    onPreviousTrack: () -> Unit,
+    onSeekTo: (Long) -> Unit,
+    onToggleShuffle: () -> Unit,
+    onCycleRepeatMode: () -> Unit,
+    onPlayQueueItem: (Long) -> Unit,
+    onMoveQueueItem: (Int, Int) -> Unit,
+    onRemoveQueueItem: (Long) -> RemovedQueueItem?,
+    onRestoreQueueItem: (RemovedQueueItem) -> Unit,
+    onClearQueue: () -> Unit,
     onDismissPlaybackError: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -105,6 +125,8 @@ fun LibraryScreen(
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
+    var isNowPlayingOpen by rememberSaveable { mutableStateOf(false) }
+    var isQueueOpen by rememberSaveable { mutableStateOf(false) }
 
     // Hoist scroll states for all 3 tabs so scroll positions persist cleanly across tab switches
     val songsListState = rememberLazyListState()
@@ -123,6 +145,13 @@ fun LibraryScreen(
     val isTopLevelTab = currentRoute == ROUTE_SONGS ||
         currentRoute == ROUTE_ALBUMS ||
         currentRoute == ROUTE_ARTISTS
+
+    LaunchedEffect(playerState.currentSong) {
+        if (playerState.currentSong == null) {
+            if (isQueueOpen) isQueueOpen = false
+            if (isNowPlayingOpen) isNowPlayingOpen = false
+        }
+    }
 
     LaunchedEffect(playerState.errorMessage) {
         val message = playerState.errorMessage
@@ -170,11 +199,14 @@ fun LibraryScreen(
     // Extract primitives from playerState so list tabs don't recompose on every 500ms position tick
     val activeSongId = playerState.currentSong?.id
     val isCurrentlyPlaying = playerState.isPlaying
+    val isNowPlayingVisible = isNowPlayingOpen && playerState.currentSong != null
+    val isQueueVisible = isQueueOpen && playerState.currentSong != null
 
-    Scaffold(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("library_screen"),
+    Box(modifier = modifier.fillMaxSize()) {
+        Scaffold(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("library_screen"),
         contentWindowInsets = WindowInsets.safeDrawing,
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = {
@@ -214,13 +246,17 @@ fun LibraryScreen(
             Column(modifier = Modifier.fillMaxWidth()) {
                 MiniPlayerBar(
                     playerState = playerState,
-                    hasBottomNavBelow = isTopLevelTab,
+                    hasBottomNavBelow = isTopLevelTab && !isNowPlayingVisible,
                     onTogglePlayPause = onTogglePlayPause,
                     onNext = onNextTrack,
-                    onClick = onMiniPlayerClick
+                    onClick = {
+                        if (playerState.currentSong != null) {
+                            isNowPlayingOpen = true
+                        }
+                    }
                 )
 
-                AnimatedVisibility(visible = isTopLevelTab) {
+                AnimatedVisibility(visible = isTopLevelTab && !isNowPlayingVisible) {
                     VgmBottomNavigationBar(
                         currentRoute = currentRoute,
                         hierarchy = currentDestination?.hierarchy,
@@ -338,13 +374,78 @@ fun LibraryScreen(
                 )
             }
         }
-    }
+        }
 
-    uiState.songForInfoDialog?.let { infoSong ->
-        SongInfoDialog(
-            song = infoSong,
-            onDismiss = onDismissSongInfo
-        )
+        AnimatedVisibility(
+            visible = isNowPlayingVisible,
+            enter = slideInVertically(
+                animationSpec = tween(durationMillis = 320),
+                initialOffsetY = { it }
+            ) + fadeIn(animationSpec = tween(durationMillis = 220)),
+            exit = slideOutVertically(
+                animationSpec = tween(durationMillis = 280),
+                targetOffsetY = { it }
+            ) + fadeOut(animationSpec = tween(durationMillis = 200))
+        ) {
+            NowPlayingScreen(
+                playerState = playerState,
+                onClose = { isNowPlayingOpen = false },
+                onTogglePlayPause = onTogglePlayPause,
+                onNext = onNextTrack,
+                onPrevious = onPreviousTrack,
+                onSeekTo = onSeekTo,
+                onToggleShuffle = onToggleShuffle,
+                onCycleRepeatMode = onCycleRepeatMode,
+                onOpenQueue = { isQueueOpen = true },
+                onShowSongInfo = onShowSongInfo,
+                onShare = shareSong,
+                onGoToAlbum = { song ->
+                    val albumKey = song.album.trim().ifBlank { "Unknown Album" }.lowercase()
+                    isQueueOpen = false
+                    isNowPlayingOpen = false
+                    navController.navigate("album_detail/${encodeRouteArg(albumKey)}") {
+                        launchSingleTop = true
+                    }
+                },
+                onGoToArtist = { song ->
+                    val artistKey = song.artist.trim().ifBlank { "Unknown Artist" }.lowercase()
+                    isQueueOpen = false
+                    isNowPlayingOpen = false
+                    navController.navigate("artist_detail/${encodeRouteArg(artistKey)}") {
+                        launchSingleTop = true
+                    }
+                }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = isQueueVisible,
+            enter = slideInVertically(
+                animationSpec = tween(durationMillis = 300),
+                initialOffsetY = { it }
+            ) + fadeIn(animationSpec = tween(durationMillis = 200)),
+            exit = slideOutVertically(
+                animationSpec = tween(durationMillis = 260),
+                targetOffsetY = { it }
+            ) + fadeOut(animationSpec = tween(durationMillis = 180))
+        ) {
+            QueueScreen(
+                playerState = playerState,
+                onClose = { isQueueOpen = false },
+                onPlayQueueItem = onPlayQueueItem,
+                onMoveQueueItem = onMoveQueueItem,
+                onRemoveQueueItem = onRemoveQueueItem,
+                onRestoreQueueItem = onRestoreQueueItem,
+                onClearQueue = onClearQueue
+            )
+        }
+
+        uiState.songForInfoDialog?.let { infoSong ->
+            SongInfoDialog(
+                song = infoSong,
+                onDismiss = onDismissSongInfo
+            )
+        }
     }
 }
 

@@ -7,6 +7,7 @@ import com.example.data.preferences.SortPreferencesRepository
 import com.example.domain.model.Album
 import com.example.domain.model.Artist
 import com.example.domain.model.PlayerState
+import com.example.domain.model.RemovedQueueItem
 import com.example.domain.model.Song
 import com.example.domain.model.SortOption
 import com.example.domain.repository.SongRepository
@@ -287,6 +288,38 @@ class LibraryViewModel(
 
     fun onStopPlayback() {
         playerController.stop()
+    }
+
+    fun onToggleShuffle() {
+        playerController.toggleShuffle()
+    }
+
+    fun onCycleRepeatMode() {
+        playerController.cycleRepeatMode()
+    }
+
+    fun onPlayQueueItem(queueId: Long) {
+        playerController.playQueueItem(queueId)
+    }
+
+    fun onMoveQueueItem(fromOrderedIndex: Int, toOrderedIndex: Int) {
+        playerController.moveQueueItem(fromOrderedIndex, toOrderedIndex)
+    }
+
+    fun onRemoveQueueItem(queueId: Long): RemovedQueueItem? {
+        return playerController.removeQueueItem(queueId)
+    }
+
+    fun onRestoreQueueItem(removed: RemovedQueueItem) {
+        playerController.restoreQueueItem(removed)
+    }
+
+    fun onClearQueue() {
+        playerController.clearQueue()
+    }
+
+    fun persistPlaybackState() {
+        playerController.persistCurrentState()
     }
 
     fun refreshPlaybackPosition() {

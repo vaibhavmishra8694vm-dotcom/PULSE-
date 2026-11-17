@@ -1,9 +1,12 @@
 package com.example.di
 
 import android.content.Context
+import com.example.data.local.QueueDao
 import com.example.data.local.SongDao
 import com.example.data.local.VgmDatabase
+import com.example.data.preferences.DataStorePlaybackPreferencesRepository
 import com.example.data.preferences.DataStoreSortPreferencesRepository
+import com.example.data.preferences.PlaybackPreferencesRepository
 import com.example.data.preferences.SortPreferencesRepository
 import com.example.data.repository.SongRepositoryImpl
 import com.example.data.scanner.MediaStoreAudioScanner
@@ -13,9 +16,11 @@ import com.example.player.PlayerController
 
 interface AppContainer {
     val songDao: SongDao
+    val queueDao: QueueDao
     val mediaStoreAudioScanner: MediaStoreAudioScanner
     val songRepository: SongRepository
     val sortPreferencesRepository: SortPreferencesRepository
+    val playbackPreferencesRepository: PlaybackPreferencesRepository
     val playerController: PlayerController
 }
 
@@ -28,6 +33,10 @@ class DefaultAppContainer(context: Context) : AppContainer {
 
     override val songDao: SongDao by lazy {
         database.songDao()
+    }
+
+    override val queueDao: QueueDao by lazy {
+        database.queueDao()
     }
 
     override val mediaStoreAudioScanner: MediaStoreAudioScanner by lazy {
@@ -46,7 +55,15 @@ class DefaultAppContainer(context: Context) : AppContainer {
         DataStoreSortPreferencesRepository(appContext)
     }
 
+    override val playbackPreferencesRepository: PlaybackPreferencesRepository by lazy {
+        DataStorePlaybackPreferencesRepository(appContext)
+    }
+
     override val playerController: PlayerController by lazy {
-        Media3PlayerController(appContext)
+        Media3PlayerController(
+            context = appContext,
+            playbackPreferencesRepository = playbackPreferencesRepository,
+            queueDao = queueDao
+        )
     }
 }

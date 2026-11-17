@@ -121,6 +121,11 @@ fun VgmPlayerRoot(
         viewModel.syncPermissionStatus(currentlyGranted)
     }
 
+    // Persist playback index and position when app goes to background
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        viewModel.persistPlaybackState()
+    }
+
     // Lifecycle-aware 500ms position ticker: runs only while playing and UI is STARTED
     LaunchedEffect(lifecycleOwner, playerState.isPlaying) {
         if (playerState.isPlaying) {
@@ -183,9 +188,15 @@ fun VgmPlayerRoot(
                 onClearQueueFeedback = viewModel::onClearQueueFeedback,
                 onTogglePlayPause = viewModel::onTogglePlayPause,
                 onNextTrack = viewModel::onNextTrack,
-                onMiniPlayerClick = {
-                    // Placeholder callback for Now Playing screen in the next step
-                },
+                onPreviousTrack = viewModel::onPreviousTrack,
+                onSeekTo = viewModel::onSeekTo,
+                onToggleShuffle = viewModel::onToggleShuffle,
+                onCycleRepeatMode = viewModel::onCycleRepeatMode,
+                onPlayQueueItem = viewModel::onPlayQueueItem,
+                onMoveQueueItem = viewModel::onMoveQueueItem,
+                onRemoveQueueItem = viewModel::onRemoveQueueItem,
+                onRestoreQueueItem = viewModel::onRestoreQueueItem,
+                onClearQueue = viewModel::onClearQueue,
                 onDismissPlaybackError = viewModel::clearPlaybackError,
                 modifier = modifier
             )

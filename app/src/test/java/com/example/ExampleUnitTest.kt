@@ -1,15 +1,23 @@
 package com.example
 
+import androidx.compose.ui.graphics.Color
 import com.example.data.local.toEntity
 import com.example.data.preferences.SortPreferencesRepository
 import com.example.domain.model.PlayerState
+import com.example.domain.model.QueueItem
+import com.example.domain.model.RemovedQueueItem
+import com.example.domain.model.RepeatMode
 import com.example.domain.model.Song
 import com.example.domain.model.SortOption
 import com.example.domain.repository.SongRepository
+import com.example.player.ExplicitShuffleOrder
 import com.example.player.PlayerController
 import com.example.ui.components.buildAlphabetIndexMap
 import com.example.ui.library.LibraryViewModel
 import com.example.ui.library.PermissionState
+import com.example.ui.player.calculateContrastingOnColor
+import com.example.ui.player.deriveNowPlayingPalette
+import com.example.ui.player.ensureReadableAccent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -57,14 +65,16 @@ class ExampleUnitTest {
         }
 
         override fun play(song: Song, queue: List<Song>) {
-            _playerState.value = PlayerState(
-                currentSong = song,
-                isPlaying = true,
-                positionMs = 0L,
-                durationMs = song.durationMs,
-                isBuffering = false,
-                queue = queue
-            )
+            _playerState.update { current ->
+                current.copy(
+                    currentSong = song,
+                    isPlaying = true,
+                    positionMs = 0L,
+                    durationMs = song.durationMs,
+                    isBuffering = false,
+                    queue = queue
+                )
+            }
         }
 
         override fun playNext(song: Song) {
@@ -127,8 +137,66 @@ class ExampleUnitTest {
             _playerState.update { it.copy(positionMs = positionMs) }
         }
 
+        override fun toggleShuffle() {
+            _playerState.update { it.copy(shuffleEnabled = !it.shuffleEnabled) }
+        }
+
+        override fun cycleRepeatMode() {
+            _playerState.update { it.copy(repeatMode = it.repeatMode.next()) }
+        }
+
+        override fun playQueueItem(queueId: Long) {
+            val song = _playerState.value.queue.firstOrNull { it.id == queueId } ?: return
+            _playerState.update { it.copy(currentSong = song, positionMs = 0L, isPlaying = true) }
+        }
+
+        override fun moveQueueItem(fromOrderedIndex: Int, toOrderedIndex: Int) {
+            val mutable = _playerState.value.queue.toMutableList()
+            if (fromOrderedIndex !in mutable.indices || toOrderedIndex !in mutable.indices) return
+            val moved = mutable.removeAt(fromOrderedIndex)
+            mutable.add(toOrderedIndex, moved)
+            _playerState.update { it.copy(queue = mutable) }
+        }
+
+        override fun removeQueueItem(queueId: Long): RemovedQueueItem? {
+            val current = _playerState.value
+            val idx = current.queue.indexOfFirst { it.id == queueId }
+            if (idx !in current.queue.indices) return null
+            val song = current.queue[idx]
+            val wasCurrent = current.currentSong?.id == song.id
+            val updated = current.queue.toMutableList().apply { removeAt(idx) }
+            if (updated.isEmpty()) {
+                stop()
+            } else {
+                val nextSong = if (wasCurrent) updated[idx.coerceAtMost(updated.lastIndex)] else current.currentSong
+                _playerState.update { it.copy(queue = updated, currentSong = nextSong) }
+            }
+            return RemovedQueueItem(song, idx, wasCurrent, current.positionMs)
+        }
+
+        override fun restoreQueueItem(removed: RemovedQueueItem) {
+            val updated = _playerState.value.queue.toMutableList().apply {
+                add(removed.orderedIndex.coerceIn(0, size), removed.song)
+            }
+            _playerState.update {
+                it.copy(
+                    queue = updated,
+                    currentSong = it.currentSong ?: removed.song
+                )
+            }
+        }
+
+        override fun clearQueue() = stop()
+
+        override fun persistCurrentState() = Unit
+
         override fun stop() {
-            _playerState.value = PlayerState()
+            _playerState.update {
+                PlayerState(
+                    shuffleEnabled = it.shuffleEnabled,
+                    repeatMode = it.repeatMode
+                )
+            }
         }
 
         override fun refreshPosition() = Unit
@@ -309,9 +377,91 @@ class ExampleUnitTest {
         viewModel.onCloseSearch()
         assertEquals(3, viewModel.uiState.value.songs.size)
 
-        viewModel.onStopPlayback()
+        // Previous track and seekTo delegate cleanly to PlayerController
+        viewModel.onPlayAll(sampleSongs)
+        viewModel.onNextTrack()
+        val secondId = viewModel.playerState.value.currentSong?.id
+        viewModel.onSeekTo(45_000L)
+        assertEquals(45_000L, viewModel.playerState.value.positionMs)
+        viewModel.onPreviousTrack()
+        assertEquals(sampleSongs.first().id, viewModel.playerState.value.currentSong?.id)
+        assertTrue(secondId != viewModel.playerState.value.currentSong?.id)
+
+        // Shuffle & Repeat cycling via ViewModel
+        viewModel.onToggleShuffle()
+        assertTrue(viewModel.playerState.value.shuffleEnabled)
+        viewModel.onCycleRepeatMode()
+        assertEquals(RepeatMode.ALL, viewModel.playerState.value.repeatMode)
+        viewModel.onCycleRepeatMode()
+        assertEquals(RepeatMode.ONE, viewModel.playerState.value.repeatMode)
+        viewModel.onCycleRepeatMode()
+        assertEquals(RepeatMode.OFF, viewModel.playerState.value.repeatMode)
+
+        // Move, remove, and restore queue items
+        viewModel.onPlayAll(sampleSongs)
+        viewModel.onMoveQueueItem(0, 2)
+        assertEquals(sampleSongs[0].id, viewModel.playerState.value.queue[2].id)
+        val removed = viewModel.onRemoveQueueItem(sampleSongs[1].id)
+        assertEquals(2, viewModel.playerState.value.queue.size)
+        if (removed != null) {
+            viewModel.onRestoreQueueItem(removed)
+        }
+        assertEquals(3, viewModel.playerState.value.queue.size)
+
+        viewModel.onClearQueue()
         assertNull(viewModel.playerState.value.currentSong)
+        assertTrue(viewModel.playerState.value.shuffleEnabled)
 
         collectJob.cancel()
+    }
+
+    @Test
+    fun queueSummaryAndRepeatModeAndExplicitShuffleOrder_workAccurately() {
+        assertEquals(RepeatMode.ALL, RepeatMode.OFF.next())
+        assertEquals(RepeatMode.ONE, RepeatMode.ALL.next())
+        assertEquals(RepeatMode.OFF, RepeatMode.ONE.next())
+
+        val songs = listOf(
+            Song(1L, "One", "A", "Alb", 180_000L, null, "u1"),
+            Song(2L, "Two", "A", "Alb", 3_600_000L, null, "u2")
+        )
+        assertEquals("2 songs • 1 hr 3 min", PlayerState.formatQueueSummary(songs))
+        assertEquals("1 song • 3 min", PlayerState.formatQueueSummary(listOf(songs.first())))
+        assertEquals("0 songs • 0 min", PlayerState.formatQueueSummary(emptyList()))
+
+        val order = ExplicitShuffleOrder(intArrayOf(2, 0, 1))
+        assertEquals(3, order.length)
+        assertEquals(2, order.firstIndex)
+        assertEquals(0, order.getNextIndex(2))
+        assertEquals(1, order.getNextIndex(0))
+        assertEquals(2, order.getPreviousIndex(0))
+        assertEquals(1, order.lastIndex)
+
+        val afterRemove = order.cloneAndRemove(1, 2)
+        assertEquals(2, afterRemove.length)
+        assertEquals(1, afterRemove.firstIndex)
+        assertEquals(0, afterRemove.getNextIndex(1))
+    }
+
+    @Test
+    fun nowPlayingPalette_fallsBackWhenMissingAndEnsuresContrast() {
+        val fallbackAccent = Color(0xFF00E5FF)
+        val fallbackBg = Color(0xFF0A0E17)
+
+        val fallbackPalette = deriveNowPlayingPalette(
+            extractedAccent = null,
+            fallbackBackground = fallbackBg,
+            fallbackAccent = fallbackAccent
+        )
+        assertEquals(fallbackAccent, fallbackPalette.accent)
+        assertEquals(fallbackBg, fallbackPalette.backgroundBottom)
+
+        // Very dark grey should fall back to readable theme accent
+        val darkMuddy = Color(0xFF050608)
+        assertEquals(fallbackAccent, ensureReadableAccent(darkMuddy, fallbackAccent))
+
+        // Contrasting foreground switches cleanly between dark and light icons
+        assertEquals(Color(0xFF0A0E17), calculateContrastingOnColor(Color(0xFF00E5FF)))
+        assertEquals(Color(0xFFF8FAFC), calculateContrastingOnColor(Color(0xFF3A1C71)))
     }
 }
