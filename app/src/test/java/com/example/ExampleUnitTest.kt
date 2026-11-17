@@ -2,6 +2,7 @@ package com.example
 
 import android.media.AudioDeviceInfo
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import com.example.data.local.toEntity
 import com.example.data.lyrics.LocalLyricsLoader
 import com.example.data.lyrics.LrcParser
@@ -10,6 +11,7 @@ import com.example.data.preferences.SortPreferencesRepository
 import com.example.data.repository.ListeningHistoryRepository
 import com.example.data.scanner.MediaStoreAudioScanner
 import com.example.domain.model.AppSettings
+import com.example.domain.model.AppThemeMode
 import com.example.domain.model.BlurIntensity
 import com.example.domain.model.EqualizerPresetOption
 import com.example.domain.model.ListeningStats
@@ -532,8 +534,8 @@ class ExampleUnitTest {
 
     @Test
     fun nowPlayingPalette_fallsBackWhenMissingAndEnsuresContrast() {
-        val fallbackAccent = Color(0xFF00E5FF)
-        val fallbackBg = Color(0xFF0A0E17)
+        val fallbackAccent = Color(0xFF1DB954)
+        val fallbackBg = Color(0xFF000000)
 
         val fallbackPalette = deriveNowPlayingPalette(
             extractedAccent = null,
@@ -541,6 +543,7 @@ class ExampleUnitTest {
             fallbackAccent = fallbackAccent
         )
         assertEquals(fallbackAccent, fallbackPalette.accent)
+        assertEquals(fallbackBg, fallbackPalette.backgroundTop)
         assertEquals(fallbackBg, fallbackPalette.backgroundBottom)
 
         // Very dark grey should fall back to readable theme accent
@@ -548,8 +551,30 @@ class ExampleUnitTest {
         assertEquals(fallbackAccent, ensureReadableAccent(darkMuddy, fallbackAccent))
 
         // Contrasting foreground switches cleanly between dark and light icons
-        assertEquals(Color(0xFF0A0E17), calculateContrastingOnColor(Color(0xFF00E5FF)))
-        assertEquals(Color(0xFFF8FAFC), calculateContrastingOnColor(Color(0xFF3A1C71)))
+        assertEquals(Color(0xFF0A0A0A), calculateContrastingOnColor(Color(0xFF1DB954)))
+        assertEquals(Color(0xFFFAFAFA), calculateContrastingOnColor(Color(0xFF3A1C71)))
+
+        // Light mode: overly bright neutral falls back and bright colors are darkened for readability
+        val lightBg = Color(0xFFFFFFFF)
+        val lightFallbackAccent = Color(0xFF15803D)
+        val nearWhiteGrey = Color(0xFFF2F3F5)
+        assertEquals(
+            lightFallbackAccent,
+            ensureReadableAccent(nearWhiteGrey, lightFallbackAccent, isDarkTheme = false)
+        )
+
+        val brightYellow = Color(0xFFFFEE58)
+        val darkenedAccent = ensureReadableAccent(brightYellow, lightFallbackAccent, isDarkTheme = false)
+        assertTrue(darkenedAccent.luminance() < brightYellow.luminance())
+
+        val lightPalette = deriveNowPlayingPalette(
+            extractedAccent = Color(0xFF1DB954),
+            fallbackBackground = lightBg,
+            fallbackAccent = lightFallbackAccent,
+            isDarkTheme = false
+        )
+        assertTrue(lightPalette.backgroundTop.luminance() > 0.65f)
+        assertEquals(lightBg, lightPalette.backgroundBottom)
     }
 
     @Test
@@ -759,6 +784,12 @@ class ExampleUnitTest {
             override suspend fun setPrivateSession(enabled: Boolean) {
                 settingsState.update { it.copy(privateSession = enabled) }
             }
+            override suspend fun setThemeMode(mode: AppThemeMode) {
+                settingsState.update { it.copy(themeMode = mode) }
+            }
+            override suspend fun setDynamicSystemColors(enabled: Boolean) {
+                settingsState.update { it.copy(dynamicSystemColors = enabled) }
+            }
             override suspend fun setEqualizerEnabled(enabled: Boolean) {
                 settingsState.update { it.copy(equalizerEnabled = enabled) }
             }
@@ -819,9 +850,13 @@ class ExampleUnitTest {
             viewModel.uiState.collect()
         }
 
+        assertEquals(AppThemeMode.SYSTEM, viewModel.uiState.value.settings.themeMode)
+
         viewModel.onUpdateDisplayName("Retro Gamer")
         viewModel.onSetCrossfadeSeconds(6)
         viewModel.onSetPrivateSession(true)
+        viewModel.onSetThemeMode(AppThemeMode.LIGHT)
+        viewModel.onSetDynamicSystemColors(true)
         viewModel.onSetBlurIntensity(BlurIntensity.HIGH)
         viewModel.onSetEqualizerEnabled(true)
         viewModel.onSelectEqualizerPreset(EqualizerPresetOption.VGM_ARCADE)
@@ -829,6 +864,8 @@ class ExampleUnitTest {
         assertEquals("Retro Gamer", viewModel.uiState.value.settings.displayName)
         assertEquals(6, viewModel.uiState.value.settings.crossfadeSeconds)
         assertTrue(viewModel.uiState.value.settings.privateSession)
+        assertEquals(AppThemeMode.LIGHT, viewModel.uiState.value.settings.themeMode)
+        assertTrue(viewModel.uiState.value.settings.dynamicSystemColors)
         assertEquals(BlurIntensity.HIGH, viewModel.uiState.value.settings.blurIntensity)
         assertTrue(viewModel.uiState.value.settings.equalizerEnabled)
         assertEquals(EqualizerPresetOption.VGM_ARCADE, viewModel.uiState.value.settings.equalizerPreset)

@@ -5,7 +5,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -58,10 +59,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.domain.model.SortOption
-import com.example.ui.components.GlassIconButton
-import com.example.ui.components.GlassSurface
-import com.example.ui.theme.VgmGlassElevated
-import com.example.ui.theme.VgmGlassPillSurface
 
 enum class LibraryTab {
     SONGS,
@@ -95,259 +92,172 @@ fun LibraryTopBar(
         }
     }
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center
+            .statusBarsPadding(),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        GlassSurface(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 720.dp),
-            shape = RoundedCornerShape(28.dp),
-            containerColor = VgmGlassElevated,
-            containerAlpha = 0.66f,
-            shadowElevation = 12.dp,
-            enableBackdropBlur = true,
-            blurRadiusDp = 18f
+                .widthIn(max = 720.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                // Brand + track count badge + circular sort/rescan glass controls
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
+                    IconButton(
+                        onClick = onOpenDrawer,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("open_drawer_button")
                     ) {
-                        GlassIconButton(
-                            onClick = onOpenDrawer,
-                            size = 42.dp,
-                            modifier = Modifier.testTag("open_drawer_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Menu,
-                                contentDescription = stringResource(R.string.open_drawer_desc),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.width(8.dp))
-
-                        Column {
-                            Text(
-                                text = stringResource(R.string.app_name),
-                                style = MaterialTheme.typography.titleLarge.copy(
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                color = MaterialTheme.colorScheme.onBackground,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                val countText = when (currentTab) {
-                                    LibraryTab.SONGS -> when (itemCount) {
-                                        0 -> stringResource(R.string.song_count_zero)
-                                        1 -> stringResource(R.string.song_count_single)
-                                        else -> stringResource(R.string.song_count_header, itemCount)
-                                    }
-                                    LibraryTab.ALBUMS -> when (itemCount) {
-                                        1 -> stringResource(R.string.album_count_single)
-                                        else -> stringResource(R.string.album_count_header, itemCount)
-                                    }
-                                    LibraryTab.ARTISTS -> when (itemCount) {
-                                        1 -> stringResource(R.string.artist_count_single)
-                                        else -> stringResource(R.string.artist_count_header, itemCount)
-                                    }
-                                }
-                                GlassSurface(
-                                    shape = CircleShape,
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    containerAlpha = 0.55f,
-                                    accentBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
-                                ) {
-                                    Text(
-                                        text = countText,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier
-                                            .padding(horizontal = 10.dp, vertical = 2.dp)
-                                            .testTag("song_count_header")
-                                    )
-                                }
-
-                                if (currentTab == LibraryTab.SONGS && itemCount > 0) {
-                                    Text(
-                                        text = totalDurationFormatted,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
+                        Icon(
+                            imageVector = Icons.Rounded.Menu,
+                            contentDescription = stringResource(R.string.open_drawer_desc),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(24.dp)
+                        )
                     }
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        if (currentTab == LibraryTab.SONGS) {
-                            Box {
-                                GlassIconButton(
-                                    onClick = { sortMenuExpanded = true },
-                                    isActive = sortMenuExpanded,
-                                    size = 40.dp,
-                                    modifier = Modifier.testTag("sort_menu_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.Sort,
-                                        contentDescription = stringResource(R.string.sort_menu_desc),
-                                        tint = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
+                    Spacer(modifier = Modifier.width(4.dp))
 
-                                SortDropdownMenu(
-                                    expanded = sortMenuExpanded,
-                                    selectedOption = sortOption,
-                                    onSelectOption = { option ->
-                                        sortMenuExpanded = false
-                                        onSortOptionChange(option)
-                                    },
-                                    onDismiss = { sortMenuExpanded = false }
-                                )
+                    Column {
+                        Text(
+                            text = stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(1.dp))
+                        val countText = when (currentTab) {
+                            LibraryTab.SONGS -> when (itemCount) {
+                                0 -> stringResource(R.string.song_count_zero)
+                                1 -> stringResource(R.string.song_count_single)
+                                else -> stringResource(R.string.song_count_header, itemCount)
+                            }
+                            LibraryTab.ALBUMS -> when (itemCount) {
+                                1 -> stringResource(R.string.album_count_single)
+                                else -> stringResource(R.string.album_count_header, itemCount)
+                            }
+                            LibraryTab.ARTISTS -> when (itemCount) {
+                                1 -> stringResource(R.string.artist_count_single)
+                                else -> stringResource(R.string.artist_count_header, itemCount)
                             }
                         }
-
-                        GlassIconButton(
-                            onClick = onRefresh,
-                            enabled = !isRefreshing,
-                            size = 40.dp,
-                            modifier = Modifier.testTag("rescan_icon_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = stringResource(R.string.rescan_library_desc),
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
+                        val subtitleLine = if (currentTab == LibraryTab.SONGS && itemCount > 0) {
+                            "$countText • $totalDurationFormatted"
+                        } else {
+                            countText
                         }
+                        Text(
+                            text = subtitleLine,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("song_count_header")
+                        )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Google Pay-inspired prominent pill Search bar
-                AnimatedContent(
-                    targetState = isSearchExpanded,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
-                    label = "top_bar_search_transition"
-                ) { expanded ->
-                    if (expanded) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    if (currentTab == LibraryTab.SONGS) {
+                        Box {
                             IconButton(
-                                onClick = onCloseSearch,
+                                onClick = { sortMenuExpanded = true },
                                 modifier = Modifier
                                     .size(48.dp)
-                                    .testTag("close_search_button")
+                                    .testTag("sort_menu_button")
                             ) {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = stringResource(R.string.search_close_desc),
-                                    tint = MaterialTheme.colorScheme.onSurface
+                                    imageVector = Icons.AutoMirrored.Filled.Sort,
+                                    contentDescription = stringResource(R.string.sort_menu_desc),
+                                    tint = if (sortMenuExpanded) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                    modifier = Modifier.size(22.dp)
                                 )
                             }
 
-                            OutlinedTextField(
-                                value = searchQuery,
-                                onValueChange = onSearchQueryChange,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .focusRequester(searchFocusRequester)
-                                    .testTag("search_songs_input"),
-                                placeholder = {
-                                    Text(
-                                        text = stringResource(R.string.search_songs_placeholder),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                            SortDropdownMenu(
+                                expanded = sortMenuExpanded,
+                                selectedOption = sortOption,
+                                onSelectOption = { option ->
+                                    sortMenuExpanded = false
+                                    onSortOptionChange(option)
                                 },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Default.Search,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                },
-                                trailingIcon = {
-                                    if (searchQuery.isNotEmpty()) {
-                                        IconButton(
-                                            onClick = { onSearchQueryChange("") },
-                                            modifier = Modifier.testTag("clear_search_button")
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Clear,
-                                                contentDescription = stringResource(R.string.clear_search_desc),
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
-                                },
-                                singleLine = true,
-                                shape = CircleShape,
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedContainerColor = VgmGlassPillSurface.copy(alpha = 0.72f),
-                                    unfocusedContainerColor = VgmGlassPillSurface.copy(alpha = 0.56f),
-                                    focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
-                                    unfocusedBorderColor = Color.White.copy(alpha = 0.16f)
-                                ),
-                                textStyle = MaterialTheme.typography.bodyMedium
+                                onDismiss = { sortMenuExpanded = false }
                             )
                         }
-                    } else {
-                        GlassSurface(
+                    }
+
+                    IconButton(
+                        onClick = onRefresh,
+                        enabled = !isRefreshing,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("rescan_icon_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = stringResource(R.string.rescan_library_desc),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Flat borderless neutral pill Search bar
+            AnimatedContent(
+                targetState = isSearchExpanded,
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                label = "top_bar_search_transition"
+            ) { expanded ->
+                if (expanded) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = onCloseSearch,
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .clip(CircleShape)
-                                .clickable(onClick = onOpenSearch)
-                                .testTag("open_search_button"),
-                            shape = CircleShape,
-                            containerColor = VgmGlassPillSurface,
-                            containerAlpha = 0.56f
+                                .size(48.dp)
+                                .testTag("close_search_button")
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .align(Alignment.CenterStart)
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Search,
-                                    contentDescription = stringResource(R.string.search_open_desc),
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.width(12.dp))
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.search_close_desc),
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = onSearchQueryChange,
+                            modifier = Modifier
+                                .weight(1f)
+                                .focusRequester(searchFocusRequester)
+                                .testTag("search_songs_input"),
+                            placeholder = {
                                 Text(
                                     text = stringResource(R.string.search_songs_placeholder),
                                     style = MaterialTheme.typography.bodyMedium,
@@ -355,35 +265,97 @@ fun LibraryTopBar(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                            }
-                        }
-                    }
-                }
-
-                AnimatedVisibility(
-                    visible = isRefreshing,
-                    enter = fadeIn(),
-                    exit = fadeOut()
-                ) {
-                    Column(modifier = Modifier.padding(top = 10.dp)) {
-                        LinearProgressIndicator(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(3.dp)
-                                .clip(CircleShape),
-                            color = MaterialTheme.colorScheme.primary,
-                            trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Search,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            },
+                            trailingIcon = {
+                                if (searchQuery.isNotEmpty()) {
+                                    IconButton(
+                                        onClick = { onSearchQueryChange("") },
+                                        modifier = Modifier.testTag("clear_search_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Clear,
+                                            contentDescription = stringResource(R.string.clear_search_desc),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            },
+                            singleLine = true,
+                            shape = CircleShape,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                focusedBorderColor = Color.Transparent,
+                                unfocusedBorderColor = Color.Transparent
+                            ),
+                            textStyle = MaterialTheme.typography.bodyMedium
                         )
-                        Spacer(modifier = Modifier.height(5.dp))
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                            .clickable(onClick = onOpenSearch)
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .testTag("open_search_button"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = stringResource(R.string.search_open_desc),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
                         Text(
-                            text = stringResource(R.string.scanning_library_status),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
+                            text = stringResource(R.string.search_songs_placeholder),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
             }
+
+            AnimatedVisibility(
+                visible = isRefreshing,
+                enter = fadeIn(),
+                exit = fadeOut()
+            ) {
+                Column(modifier = Modifier.padding(top = 10.dp)) {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.5.dp)
+                            .clip(CircleShape),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(5.dp))
+                    Text(
+                        text = stringResource(R.string.scanning_library_status),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
         }
+
+        HorizontalDivider(
+            thickness = 0.5.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+        )
     }
 }
 
@@ -406,9 +378,8 @@ private fun SortDropdownMenu(
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(20.dp),
-        containerColor = VgmGlassElevated.copy(alpha = 0.96f),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
+        shape = RoundedCornerShape(18.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
         options.forEach { (option, label) ->
             val isSelected = option == selectedOption

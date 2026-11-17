@@ -1,6 +1,6 @@
 package com.example.ui.library
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -34,7 +33,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -48,12 +46,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.R
 import com.example.domain.model.Artist
-import com.example.ui.components.GlassSurface
 import com.example.ui.components.LibraryEmptyStateView
-import com.example.ui.theme.VgmGlassBase
-import com.example.ui.theme.VgmGlassPillSurface
-import com.example.ui.theme.VgmTealAccent
-import com.example.ui.theme.VgmVioletSecondary
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -99,12 +92,12 @@ fun ArtistsTab(
                         .widthIn(max = 720.dp)
                         .testTag("artists_lazy_column"),
                     contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = 8.dp,
+                        start = 8.dp,
+                        end = 8.dp,
+                        top = 6.dp,
                         bottom = bottomOverlayPadding + 16.dp
                     ),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     items(
                         items = artists,
@@ -136,99 +129,67 @@ private fun ArtistListRowCard(
             .build()
     }
 
-    val cardShape = RoundedCornerShape(22.dp)
-
-    GlassSurface(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(cardShape)
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 10.dp)
             .testTag("artist_card_${artist.key}"),
-        shape = cardShape,
-        containerColor = VgmGlassBase,
-        containerAlpha = 0.56f
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .size(52.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant)
         ) {
-            Surface(
-                modifier = Modifier
-                    .size(56.dp)
-                    .clip(CircleShape),
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                border = BorderStroke(
-                    1.5.dp,
-                    Brush.linearGradient(
-                        colors = listOf(
-                            VgmTealAccent.copy(alpha = 0.7f),
-                            VgmVioletSecondary.copy(alpha = 0.7f)
-                        )
-                    )
-                )
-            ) {
-                AsyncImage(
-                    model = imageRequest,
-                    contentDescription = stringResource(R.string.album_art_desc, artist.name),
-                    placeholder = placeholderPainter,
-                    error = placeholderPainter,
-                    fallback = placeholderPainter,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-
-            Spacer(modifier = Modifier.width(14.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = artist.name,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(3.dp))
-                val songsPart = if (artist.songCount == 1) {
-                    stringResource(R.string.song_count_single)
-                } else {
-                    stringResource(R.string.song_count_header, artist.songCount)
-                }
-                val albumsPart = if (artist.albumCount == 1) {
-                    stringResource(R.string.album_count_single)
-                } else {
-                    stringResource(R.string.album_count_header, artist.albumCount)
-                }
-                Text(
-                    text = stringResource(R.string.artist_meta_format, songsPart, albumsPart),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            GlassSurface(
-                shape = CircleShape,
-                containerColor = VgmGlassPillSurface,
-                containerAlpha = 0.52f,
-                modifier = Modifier.size(34.dp)
-            ) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
+            AsyncImage(
+                model = imageRequest,
+                contentDescription = stringResource(R.string.album_art_desc, artist.name),
+                placeholder = placeholderPainter,
+                error = placeholderPainter,
+                fallback = placeholderPainter,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
         }
+
+        Spacer(modifier = Modifier.width(14.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = artist.name,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            val songsPart = if (artist.songCount == 1) {
+                stringResource(R.string.song_count_single)
+            } else {
+                stringResource(R.string.song_count_header, artist.songCount)
+            }
+            val albumsPart = if (artist.albumCount == 1) {
+                stringResource(R.string.album_count_single)
+            } else {
+                stringResource(R.string.album_count_header, artist.albumCount)
+            }
+            Text(
+                text = stringResource(R.string.artist_meta_format, songsPart, albumsPart),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(22.dp)
+        )
     }
 }

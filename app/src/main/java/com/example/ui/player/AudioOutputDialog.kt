@@ -2,7 +2,6 @@ package com.example.ui.player
 
 import android.content.Intent
 import android.provider.Settings
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -25,12 +24,14 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Speaker
 import androidx.compose.material.icons.filled.SpeakerGroup
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -48,9 +49,6 @@ import com.example.R
 import com.example.player.AudioOutputCategory
 import com.example.player.AudioOutputDevice
 import com.example.player.AudioOutputHelper
-import com.example.ui.components.GlassSurface
-import com.example.ui.theme.VgmGlassBase
-import com.example.ui.theme.VgmGlassElevated
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -69,8 +67,8 @@ fun AudioOutputDialog(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = VgmGlassElevated.copy(alpha = 0.94f),
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.testTag("audio_output_dialog")
     ) {
@@ -109,7 +107,7 @@ fun AudioOutputDialog(
 
             HorizontalDivider(
                 modifier = Modifier.padding(vertical = 4.dp),
-                color = Color.White.copy(alpha = 0.10f)
+                color = MaterialTheme.colorScheme.outlineVariant
             )
 
             devices.forEach { device ->
@@ -126,7 +124,7 @@ fun AudioOutputDialog(
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            OutlinedButton(
+            FilledTonalButton(
                 onClick = {
                     runCatching {
                         context.startActivity(
@@ -137,7 +135,10 @@ fun AudioOutputDialog(
                     }
                 },
                 shape = CircleShape,
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)
@@ -179,17 +180,15 @@ private fun AudioOutputDeviceRow(
         AudioOutputCategory.BLUETOOTH -> stringResource(R.string.audio_output_bluetooth)
     }
 
-    val rowShape = RoundedCornerShape(18.dp)
+    val rowShape = RoundedCornerShape(14.dp)
 
-    GlassSurface(
+    Surface(
         modifier = modifier
             .fillMaxWidth()
             .clip(rowShape)
             .clickable(onClick = onClick),
         shape = rowShape,
-        containerColor = if (device.isSelected) accentColor.copy(alpha = 0.18f) else VgmGlassBase,
-        containerAlpha = if (device.isSelected) 0.85f else 0.54f,
-        accentBorderColor = if (device.isSelected) accentColor else null
+        color = if (device.isSelected) accentColor.copy(alpha = 0.14f) else Color.Transparent
     ) {
         Row(
             modifier = Modifier

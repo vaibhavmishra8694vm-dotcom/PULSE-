@@ -48,8 +48,6 @@ import com.example.R
 import com.example.domain.model.AppSettings
 import com.example.domain.model.BlurIntensity
 import com.example.domain.model.DeviceFolder
-import com.example.ui.theme.VgmGlassElevated
-import com.example.ui.theme.VgmTealAccent
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -65,7 +63,7 @@ fun CrossfadeSliderDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
-        containerColor = VgmGlassElevated,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text(
                 text = "Crossfade Duration",
@@ -81,7 +79,7 @@ fun CrossfadeSliderDialog(
                         "${selectedInt}s smooth audio fade across tracks"
                     },
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = if (selectedInt > 0) VgmTealAccent else MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (selectedInt > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 Slider(
@@ -90,9 +88,9 @@ fun CrossfadeSliderDialog(
                     valueRange = 0f..12f,
                     steps = 11,
                     colors = SliderDefaults.colors(
-                        thumbColor = VgmTealAccent,
-                        activeTrackColor = VgmTealAccent,
-                        inactiveTrackColor = Color.White.copy(alpha = 0.16f)
+                        thumbColor = MaterialTheme.colorScheme.primary,
+                        activeTrackColor = MaterialTheme.colorScheme.primary,
+                        inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)
                     ),
                     modifier = Modifier.testTag("crossfade_dialog_slider")
                 )
@@ -115,7 +113,7 @@ fun CrossfadeSliderDialog(
                 },
                 modifier = Modifier.testTag("crossfade_dialog_apply")
             ) {
-                Text("Apply", color = VgmTealAccent, fontWeight = FontWeight.Bold)
+                Text("Apply", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
@@ -135,7 +133,7 @@ fun PlaybackSpeedDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
-        containerColor = VgmGlassElevated,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text(
                 text = "Playback Speed",
@@ -163,7 +161,7 @@ fun PlaybackSpeedDialog(
                                 onSelectSpeed(speed)
                                 onDismiss()
                             },
-                            colors = RadioButtonDefaults.colors(selectedColor = VgmTealAccent)
+                            colors = RadioButtonDefaults.colors(selectedColor = MaterialTheme.colorScheme.primary)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
@@ -171,7 +169,7 @@ fun PlaybackSpeedDialog(
                             style = MaterialTheme.typography.bodyLarge.copy(
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
                             ),
-                            color = if (selected) VgmTealAccent else MaterialTheme.colorScheme.onSurface
+                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
@@ -194,7 +192,7 @@ fun MinDurationFilterDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
-        containerColor = VgmGlassElevated,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text(
                 text = "Minimum Track Duration",
@@ -228,7 +226,7 @@ fun MinDurationFilterDialog(
                                 onSelectSeconds(seconds)
                                 onDismiss()
                             },
-                            colors = RadioButtonDefaults.colors(selectedColor = VgmTealAccent)
+                            colors = RadioButtonDefaults.colors(selectedColor = MaterialTheme.colorScheme.primary)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
@@ -236,7 +234,7 @@ fun MinDurationFilterDialog(
                             style = MaterialTheme.typography.bodyLarge.copy(
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
                             ),
-                            color = if (selected) VgmTealAccent else MaterialTheme.colorScheme.onSurface
+                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
@@ -259,7 +257,7 @@ fun BlurIntensityDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
-        containerColor = VgmGlassElevated,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text(
                 text = "Glassmorphism Blur Intensity",
@@ -287,7 +285,7 @@ fun BlurIntensityDialog(
                                 onSelectIntensity(intensity)
                                 onDismiss()
                             },
-                            colors = RadioButtonDefaults.colors(selectedColor = VgmTealAccent)
+                            colors = RadioButtonDefaults.colors(selectedColor = MaterialTheme.colorScheme.primary)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
@@ -296,7 +294,7 @@ fun BlurIntensityDialog(
                                 style = MaterialTheme.typography.bodyLarge.copy(
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
                                 ),
-                                color = if (selected) VgmTealAccent else MaterialTheme.colorScheme.onSurface
+                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = when (intensity) {
@@ -330,7 +328,7 @@ fun ExcludedFoldersDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
-        containerColor = VgmGlassElevated,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text(
                 text = "Excluded Folders (Blacklist)",
@@ -354,7 +352,7 @@ fun ExcludedFoldersDialog(
                                 .height(140.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            CircularProgressIndicator(color = VgmTealAccent)
+                            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                         }
                     }
                     folders.isEmpty() -> {
@@ -398,8 +396,8 @@ fun ExcludedFoldersDialog(
                                         checked = folder.isExcluded,
                                         onCheckedChange = { onToggleFolder(folder.path) },
                                         colors = CheckboxDefaults.colors(
-                                            checkedColor = VgmTealAccent,
-                                            checkmarkColor = Color(0xFF070A11)
+                                            checkedColor = MaterialTheme.colorScheme.primary,
+                                            checkmarkColor = MaterialTheme.colorScheme.onPrimary
                                         )
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
@@ -430,7 +428,7 @@ fun ExcludedFoldersDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Done", color = VgmTealAccent, fontWeight = FontWeight.Bold)
+                Text("Done", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
             }
         }
     )
@@ -444,7 +442,7 @@ fun ClearHistoryConfirmationDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
-        containerColor = VgmGlassElevated,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text(
                 text = stringResource(R.string.clear_history_dialog_title),
@@ -498,7 +496,7 @@ fun OpenSourceLicensesDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
-        containerColor = VgmGlassElevated,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text(
                 text = stringResource(R.string.licenses_dialog_title),
@@ -520,7 +518,7 @@ fun OpenSourceLicensesDialog(
                         Icon(
                             imageVector = Icons.Rounded.Check,
                             contentDescription = null,
-                            tint = VgmTealAccent,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -542,7 +540,7 @@ fun OpenSourceLicensesDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.close_button), color = VgmTealAccent)
+                Text(stringResource(R.string.close_button), color = MaterialTheme.colorScheme.primary)
             }
         }
     )

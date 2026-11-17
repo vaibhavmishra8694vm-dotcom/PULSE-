@@ -2,7 +2,6 @@ package com.example.ui.player
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -84,11 +83,7 @@ import com.example.R
 import com.example.domain.model.PlayerState
 import com.example.domain.model.QueueItem
 import com.example.domain.model.RemovedQueueItem
-import com.example.ui.components.AmbientGlassBackground
 import com.example.ui.components.GlassIconButton
-import com.example.ui.components.GlassSurface
-import com.example.ui.theme.VgmGlassBase
-import com.example.ui.theme.VgmGlassElevated
 import kotlinx.coroutines.launch
 
 private const val SONG_KEY_PREFIX = "queue_song_"
@@ -182,21 +177,16 @@ fun QueueScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
             .testTag("queue_screen")
     ) {
-        AmbientGlassBackground()
-
-        // 28.dp top-rounded frosted glass sheet framing the queue
-        GlassSurface(
+        Surface(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .padding(top = 8.dp),
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            containerColor = VgmGlassBase,
-            containerAlpha = 0.72f,
-            enableBackdropBlur = true,
-            blurRadiusDp = 18f
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer
         ) {
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
@@ -207,7 +197,7 @@ fun QueueScreen(
                         Snackbar(
                             snackbarData = data,
                             shape = RoundedCornerShape(20.dp),
-                            containerColor = VgmGlassElevated.copy(alpha = 0.94f),
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             contentColor = MaterialTheme.colorScheme.onSurface,
                             actionColor = MaterialTheme.colorScheme.primary
                         )
@@ -249,12 +239,12 @@ fun QueueScreen(
                     LazyColumn(
                         state = listState,
                         contentPadding = PaddingValues(
-                            start = 16.dp,
-                            end = 16.dp,
+                            start = 12.dp,
+                            end = 12.dp,
                             top = 8.dp,
                             bottom = 28.dp
                         ),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
                         modifier = Modifier
                             .fillMaxSize()
                             .widthIn(max = 720.dp)
@@ -481,7 +471,7 @@ fun QueueScreen(
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
             shape = RoundedCornerShape(28.dp),
-            containerColor = VgmGlassElevated.copy(alpha = 0.96f),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = {
                 Text(
                     text = stringResource(R.string.queue_clear_dialog_title),
@@ -583,7 +573,7 @@ private fun QueueTopBar(
         // Centered pill drag handle
         Surface(
             shape = CircleShape,
-            color = Color.White.copy(alpha = 0.24f),
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f),
             modifier = Modifier
                 .width(42.dp)
                 .height(4.dp)
@@ -632,32 +622,22 @@ private fun QueueTopBar(
             }
 
             if (hasItems) {
-                GlassSurface(
-                    shape = CircleShape,
-                    containerColor = VgmGlassElevated,
-                    containerAlpha = 0.65f,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable(onClick = onClearClick)
-                        .testTag("queue_clear_button")
+                TextButton(
+                    onClick = onClearClick,
+                    modifier = Modifier.testTag("queue_clear_button")
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.DeleteSweep,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.queue_clear_button),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Default.DeleteSweep,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.queue_clear_button),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
             }
         }
@@ -670,24 +650,16 @@ private fun QueueSectionHeader(
     accented: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    GlassSurface(
-        shape = CircleShape,
-        containerColor = if (accented) MaterialTheme.colorScheme.primaryContainer else VgmGlassElevated,
-        containerAlpha = if (accented) 0.55f else 0.45f,
-        accentBorderColor = if (accented) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f) else null,
-        modifier = modifier
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-            color = if (accented) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-        )
-    }
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+        color = if (accented) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        modifier = modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -771,23 +743,21 @@ private fun DraggableSwipeableQueueRow(
     ) {
         val context = LocalContext.current
         val placeholderPainter = painterResource(id = R.drawable.ic_music_note_placeholder)
-        val rowShape = RoundedCornerShape(20.dp)
+        val rowShape = RoundedCornerShape(12.dp)
 
-        GlassSurface(
+        Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(rowShape)
                 .clickable(onClick = onRowClick)
                 .testTag("queue_item_row_${item.queueId}"),
             shape = rowShape,
-            containerColor = if (isDragging || isCurrent) VgmGlassElevated else VgmGlassBase,
-            containerAlpha = if (isDragging) 0.88f else if (isCurrent) 0.72f else 0.56f,
-            tintColor = if (isCurrent) MaterialTheme.colorScheme.primary else null,
-            accentBorderColor = when {
-                isDragging || isCurrent -> MaterialTheme.colorScheme.primary
-                else -> null
+            color = if (isDragging || isCurrent) {
+                MaterialTheme.colorScheme.surfaceVariant
+            } else {
+                Color.Transparent
             },
-            shadowElevation = if (isDragging) 12.dp else 0.dp
+            shadowElevation = if (isDragging) 6.dp else 0.dp
         ) {
             Row(
                 modifier = Modifier
@@ -829,7 +799,7 @@ private fun DraggableSwipeableQueueRow(
                                 tint = if (isPlaying) {
                                     MaterialTheme.colorScheme.primary
                                 } else {
-                                    MaterialTheme.colorScheme.onSurface
+                                    Color.White
                                 },
                                 modifier = Modifier.size(22.dp)
                             )

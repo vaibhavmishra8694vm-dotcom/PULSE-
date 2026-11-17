@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.example.domain.model.AppSettings
+import com.example.domain.model.AppThemeMode
 import com.example.domain.model.BlurIntensity
 import com.example.domain.model.EqualizerPresetOption
 import kotlinx.coroutines.flow.Flow
@@ -30,6 +31,8 @@ interface SettingsPreferencesRepository {
     suspend fun setMinTrackDurationSeconds(seconds: Int)
     suspend fun setExcludedFolders(folders: Set<String>)
     suspend fun toggleExcludedFolder(folderPath: String)
+    suspend fun setThemeMode(mode: AppThemeMode) {}
+    suspend fun setDynamicSystemColors(enabled: Boolean) {}
     suspend fun setBlurIntensity(intensity: BlurIntensity)
     suspend fun setDynamicAlbumArtColors(enabled: Boolean)
     suspend fun setKeepScreenOnNowPlaying(enabled: Boolean)
@@ -54,6 +57,8 @@ class DataStoreSettingsPreferencesRepository(
         val PLAYBACK_SPEED = floatPreferencesKey("settings_playback_speed")
         val MIN_TRACK_DURATION_SEC = intPreferencesKey("settings_min_track_duration_sec")
         val EXCLUDED_FOLDERS = stringSetPreferencesKey("settings_excluded_folders")
+        val THEME_MODE = stringPreferencesKey("settings_theme_mode")
+        val DYNAMIC_SYSTEM_COLORS = booleanPreferencesKey("settings_dynamic_system_colors")
         val BLUR_INTENSITY = stringPreferencesKey("settings_blur_intensity")
         val DYNAMIC_ALBUM_COLORS = booleanPreferencesKey("settings_dynamic_album_colors")
         val KEEP_SCREEN_ON_NOW_PLAYING = booleanPreferencesKey("settings_keep_screen_on_now_playing")
@@ -73,6 +78,10 @@ class DataStoreSettingsPreferencesRepository(
             }
         }
         .map { prefs ->
+            val themeRaw = prefs[Keys.THEME_MODE]
+            val themeMode = AppThemeMode.entries.firstOrNull { it.name == themeRaw }
+                ?: AppThemeMode.SYSTEM
+
             val blurRaw = prefs[Keys.BLUR_INTENSITY]
             val blur = BlurIntensity.entries.firstOrNull { it.name == blurRaw } ?: BlurIntensity.MEDIUM
 
@@ -103,6 +112,8 @@ class DataStoreSettingsPreferencesRepository(
                 playbackSpeed = clampedSpeed,
                 minTrackDurationSeconds = validDuration,
                 excludedFolders = prefs[Keys.EXCLUDED_FOLDERS] ?: emptySet(),
+                themeMode = themeMode,
+                dynamicSystemColors = prefs[Keys.DYNAMIC_SYSTEM_COLORS] ?: false,
                 blurIntensity = blur,
                 dynamicAlbumArtColors = prefs[Keys.DYNAMIC_ALBUM_COLORS] ?: true,
                 keepScreenOnNowPlaying = prefs[Keys.KEEP_SCREEN_ON_NOW_PLAYING] ?: false,
@@ -161,6 +172,14 @@ class DataStoreSettingsPreferencesRepository(
             }
             prefs[Keys.EXCLUDED_FOLDERS] = current
         }
+    }
+
+    override suspend fun setThemeMode(mode: AppThemeMode) {
+        context.vgmDataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    override suspend fun setDynamicSystemColors(enabled: Boolean) {
+        context.vgmDataStore.edit { it[Keys.DYNAMIC_SYSTEM_COLORS] = enabled }
     }
 
     override suspend fun setBlurIntensity(intensity: BlurIntensity) {

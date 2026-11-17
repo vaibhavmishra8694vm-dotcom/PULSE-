@@ -207,4 +207,11 @@
     <string name="clear_history_dialog_body">This will permanently erase all local play counts, listening time totals, and recent track history on this device.</string>
     <string name="clear_confirm_button">Clear All</string>
     <string name="licenses_dialog_title">Open Source Licenses</string>
+    <string name="settings_theme_title">Theme</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_dynamic_colors_title">System Dynamic Colors</string>
+    <string name="settings_dynamic_colors_subtitle">Apply Material You wallpaper colors (Android 12+)</string>
+    <string name="settings_dynamic_colors_unsupported">Requires Android 12 or newer</string>
 </resources>

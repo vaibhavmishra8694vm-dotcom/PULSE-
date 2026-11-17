@@ -195,12 +195,12 @@ fun SongsTab(
                             .widthIn(max = 720.dp)
                             .testTag("songs_lazy_column"),
                         contentPadding = PaddingValues(
-                            start = 16.dp,
-                            end = if (showAlphabetIndex) 38.dp else 16.dp,
-                            top = 8.dp,
+                            start = 8.dp,
+                            end = if (showAlphabetIndex) 34.dp else 8.dp,
+                            top = 4.dp,
                             bottom = bottomOverlayPadding + 82.dp
                         ),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         items(
                             items = songs,

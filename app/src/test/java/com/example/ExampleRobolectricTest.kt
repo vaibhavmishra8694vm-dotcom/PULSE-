@@ -233,9 +233,11 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `datastore persists all app settings including profile, crossfade, equalizer, and blur`() = runTest {
+    fun `datastore persists all app settings including profile, crossfade, equalizer, theme, and blur`() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val repo = com.example.data.preferences.DataStoreSettingsPreferencesRepository(context)
+
+        assertEquals(com.example.domain.model.AppThemeMode.SYSTEM, repo.getSettings().themeMode)
 
         repo.setDisplayName("Koji Fan")
         repo.setAvatarAccentIndex(2)
@@ -246,6 +248,8 @@ class ExampleRobolectricTest {
         repo.setPlaybackSpeed(1.5f)
         repo.setMinTrackDurationSeconds(30)
         repo.toggleExcludedFolder("/storage/emulated/0/Recordings")
+        repo.setThemeMode(com.example.domain.model.AppThemeMode.LIGHT)
+        repo.setDynamicSystemColors(true)
         repo.setBlurIntensity(com.example.domain.model.BlurIntensity.HIGH)
         repo.setDynamicAlbumArtColors(false)
         repo.setKeepScreenOnNowPlaying(true)
@@ -264,6 +268,8 @@ class ExampleRobolectricTest {
         assertEquals(1.5f, restored.playbackSpeed, 0.01f)
         assertEquals(30, restored.minTrackDurationSeconds)
         assertTrue("/storage/emulated/0/Recordings" in restored.excludedFolders)
+        assertEquals(com.example.domain.model.AppThemeMode.LIGHT, restored.themeMode)
+        assertTrue(restored.dynamicSystemColors)
         assertEquals(com.example.domain.model.BlurIntensity.HIGH, restored.blurIntensity)
         assertEquals(false, restored.dynamicAlbumArtColors)
         assertTrue(restored.keepScreenOnNowPlaying)
@@ -271,6 +277,9 @@ class ExampleRobolectricTest {
         assertTrue(restored.equalizerEnabled)
         assertEquals(com.example.domain.model.EqualizerPresetOption.VGM_ARCADE, restored.equalizerPreset)
         assertEquals(720, restored.bassBoostStrength)
+
+        repo.setThemeMode(com.example.domain.model.AppThemeMode.DARK)
+        assertEquals(com.example.domain.model.AppThemeMode.DARK, repo.getSettings().themeMode)
     }
 
     @Test

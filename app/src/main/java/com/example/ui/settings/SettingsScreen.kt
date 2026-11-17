@@ -1,7 +1,10 @@
 package com.example.ui.settings
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -31,7 +34,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BlurOn
+import androidx.compose.material.icons.rounded.BrightnessMedium
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ColorLens
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Equalizer
@@ -40,6 +46,7 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
@@ -78,17 +85,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.domain.model.AppSettings
+import com.example.domain.model.AppThemeMode
 import com.example.domain.model.BlurIntensity
 import com.example.domain.model.DeviceFolder
 import com.example.ui.components.AmbientGlassBackground
-import com.example.ui.components.GlassIconButton
-import com.example.ui.components.GlassSurface
-import com.example.ui.theme.VgmError
-import com.example.ui.theme.VgmGlassBase
-import com.example.ui.theme.VgmGlassElevated
-import com.example.ui.theme.VgmGlassPillSurface
-import com.example.ui.theme.VgmTealAccent
-import com.example.ui.theme.VgmVioletSecondary
 
 private data class SettingRowSpec(
     val id: String,
@@ -96,8 +96,11 @@ private data class SettingRowSpec(
     val subtitle: String,
     val icon: ImageVector,
     val iconTint: Color,
+    val enabled: Boolean = true,
     val checked: Boolean? = null,
     val onCheckedChange: ((Boolean) -> Unit)? = null,
+    val themeMode: AppThemeMode? = null,
+    val onSelectThemeMode: ((AppThemeMode) -> Unit)? = null,
     val onClick: () -> Unit = {}
 )
 
@@ -123,6 +126,8 @@ fun SettingsScreen(
     onLoadDeviceFolders: () -> Unit,
     onToggleExcludedFolder: (String) -> Unit,
     onClearCacheAndRescan: () -> Unit,
+    onSetThemeMode: (AppThemeMode) -> Unit,
+    onSetDynamicSystemColors: (Boolean) -> Unit,
     onSetBlurIntensity: (BlurIntensity) -> Unit,
     onSetDynamicAlbumArtColors: (Boolean) -> Unit,
     onSetKeepScreenOnNowPlaying: (Boolean) -> Unit,
@@ -143,7 +148,11 @@ fun SettingsScreen(
     var showClearHistoryDialog by rememberSaveable { mutableStateOf(false) }
     var showLicensesDialog by rememberSaveable { mutableStateOf(false) }
 
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val neutralIconColor = MaterialTheme.colorScheme.onSurface
+    val errorColor = MaterialTheme.colorScheme.error
     val profileAccent = Color(settings.profileAccent.colorValue)
+    val supportsDynamicSystemColors = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
     val allGroups = listOf(
         SettingGroupSpec(
@@ -167,7 +176,7 @@ fun SettingsScreen(
                     title = "Gapless Playback",
                     subtitle = "Transition seamlessly between consecutive tracks",
                     icon = Icons.Rounded.GraphicEq,
-                    iconTint = VgmTealAccent,
+                    iconTint = primaryColor,
                     checked = settings.gaplessPlayback,
                     onCheckedChange = onSetGaplessPlayback
                 ),
@@ -180,7 +189,7 @@ fun SettingsScreen(
                         "${settings.crossfadeSeconds}s smooth fade across track changes"
                     },
                     icon = Icons.Rounded.Waves,
-                    iconTint = VgmTealAccent,
+                    iconTint = primaryColor,
                     onClick = { showCrossfadeDialog = true }
                 ),
                 SettingRowSpec(
@@ -188,7 +197,7 @@ fun SettingsScreen(
                     title = "Autoplay Similar Tracks",
                     subtitle = "Continue playing similar local songs when queue ends",
                     icon = Icons.Rounded.QueueMusic,
-                    iconTint = VgmVioletSecondary,
+                    iconTint = neutralIconColor,
                     checked = settings.autoplaySimilarTracks,
                     onCheckedChange = onSetAutoplaySimilarTracks
                 ),
@@ -197,7 +206,7 @@ fun SettingsScreen(
                     title = "Audio Focus & Headset Controls",
                     subtitle = "Pause on headphone disconnect and yield for calls",
                     icon = Icons.Rounded.Headphones,
-                    iconTint = VgmTealAccent,
+                    iconTint = primaryColor,
                     checked = settings.audioFocusAndHeadset,
                     onCheckedChange = onSetAudioFocusAndHeadset
                 )
@@ -215,7 +224,7 @@ fun SettingsScreen(
                         "Off • 5-band EQ & Bass Boost"
                     },
                     icon = Icons.Rounded.Equalizer,
-                    iconTint = VgmTealAccent,
+                    iconTint = primaryColor,
                     onClick = onOpenEqualizer
                 ),
                 SettingRowSpec(
@@ -223,7 +232,7 @@ fun SettingsScreen(
                     title = "Playback Speed",
                     subtitle = formatSpeedLabel(settings.playbackSpeed),
                     icon = Icons.Rounded.Speed,
-                    iconTint = VgmVioletSecondary,
+                    iconTint = neutralIconColor,
                     onClick = { showSpeedDialog = true }
                 )
             )
@@ -236,7 +245,7 @@ fun SettingsScreen(
                     title = "Minimum Track Duration Filter",
                     subtitle = "Ignore clips shorter than ${settings.minTrackDurationSeconds} seconds",
                     icon = Icons.Rounded.Timer,
-                    iconTint = VgmTealAccent,
+                    iconTint = primaryColor,
                     onClick = { showMinDurationDialog = true }
                 ),
                 SettingRowSpec(
@@ -248,7 +257,7 @@ fun SettingsScreen(
                         "${settings.excludedFolders.size} folder(s) hidden from library"
                     },
                     icon = Icons.Rounded.FolderOff,
-                    iconTint = VgmVioletSecondary,
+                    iconTint = neutralIconColor,
                     onClick = {
                         onLoadDeviceFolders()
                         showExcludedFoldersDialog = true
@@ -259,7 +268,7 @@ fun SettingsScreen(
                     title = "Clear Library Cache & Rescan",
                     subtitle = "Rebuild Room index fresh from device MediaStore",
                     icon = Icons.Rounded.Refresh,
-                    iconTint = VgmTealAccent,
+                    iconTint = primaryColor,
                     onClick = onClearCacheAndRescan
                 )
             )
@@ -268,19 +277,42 @@ fun SettingsScreen(
             title = stringResource(R.string.settings_group_appearance),
             rows = listOf(
                 SettingRowSpec(
+                    id = "app_theme",
+                    title = stringResource(R.string.settings_theme_title),
+                    subtitle = "${settings.themeMode.displayName} • Light, Dark, or System",
+                    icon = Icons.Rounded.BrightnessMedium,
+                    iconTint = primaryColor,
+                    themeMode = settings.themeMode,
+                    onSelectThemeMode = onSetThemeMode
+                ),
+                SettingRowSpec(
+                    id = "dynamic_system_colors",
+                    title = stringResource(R.string.settings_dynamic_colors_title),
+                    subtitle = if (supportsDynamicSystemColors) {
+                        stringResource(R.string.settings_dynamic_colors_subtitle)
+                    } else {
+                        stringResource(R.string.settings_dynamic_colors_unsupported)
+                    },
+                    icon = Icons.Rounded.ColorLens,
+                    iconTint = neutralIconColor,
+                    enabled = supportsDynamicSystemColors,
+                    checked = settings.dynamicSystemColors && supportsDynamicSystemColors,
+                    onCheckedChange = onSetDynamicSystemColors
+                ),
+                SettingRowSpec(
                     id = "blur_intensity",
-                    title = "Glassmorphism Blur Intensity",
-                    subtitle = "${settings.blurIntensity.displayName} • Adjust frosted glass depth",
+                    title = "Surface Depth Intensity",
+                    subtitle = "${settings.blurIntensity.displayName} • Adjust visual contrast depth",
                     icon = Icons.Rounded.BlurOn,
-                    iconTint = VgmTealAccent,
+                    iconTint = primaryColor,
                     onClick = { showBlurIntensityDialog = true }
                 ),
                 SettingRowSpec(
                     id = "dynamic_album_colors",
                     title = "Dynamic Album Art Colors",
-                    subtitle = "Adapt Now Playing backdrop glow to current artwork",
+                    subtitle = "Adapt Now Playing backdrop tint to current artwork",
                     icon = Icons.Rounded.Palette,
-                    iconTint = VgmVioletSecondary,
+                    iconTint = neutralIconColor,
                     checked = settings.dynamicAlbumArtColors,
                     onCheckedChange = onSetDynamicAlbumArtColors
                 ),
@@ -289,7 +321,7 @@ fun SettingsScreen(
                     title = "Keep Screen On in Now Playing",
                     subtitle = "Prevent display sleep while viewing Now Playing",
                     icon = Icons.Rounded.ScreenLockPortrait,
-                    iconTint = VgmTealAccent,
+                    iconTint = primaryColor,
                     checked = settings.keepScreenOnNowPlaying,
                     onCheckedChange = onSetKeepScreenOnNowPlaying
                 )
@@ -303,7 +335,7 @@ fun SettingsScreen(
                     title = "Private Session",
                     subtitle = "Pause recording tracks to Recents and Listening Stats",
                     icon = Icons.Rounded.Lock,
-                    iconTint = VgmVioletSecondary,
+                    iconTint = neutralIconColor,
                     checked = settings.privateSession,
                     onCheckedChange = onSetPrivateSession
                 ),
@@ -312,7 +344,7 @@ fun SettingsScreen(
                     title = "Clear Listening History & Stats",
                     subtitle = "Erase all local recent plays and play count analytics",
                     icon = Icons.Rounded.DeleteSweep,
-                    iconTint = VgmError,
+                    iconTint = errorColor,
                     onClick = { showClearHistoryDialog = true }
                 )
             )
@@ -325,21 +357,21 @@ fun SettingsScreen(
                     title = "App Version",
                     subtitle = "VGM Player v1.0 • 100% Offline Local Engine",
                     icon = Icons.Rounded.Info,
-                    iconTint = VgmTealAccent
+                    iconTint = primaryColor
                 ),
                 SettingRowSpec(
                     id = "supported_formats",
                     title = "Supported Formats",
                     subtitle = "MP3, FLAC, OGG, WAV, M4A, OPUS",
                     icon = Icons.Rounded.LibraryMusic,
-                    iconTint = VgmVioletSecondary
+                    iconTint = neutralIconColor
                 ),
                 SettingRowSpec(
                     id = "open_source_licenses",
                     title = "Open Source Licenses",
                     subtitle = "View third-party Android & Compose libraries",
                     icon = Icons.Rounded.Description,
-                    iconTint = VgmTealAccent,
+                    iconTint = primaryColor,
                     onClick = { showLicensesDialog = true }
                 )
             )
@@ -367,10 +399,7 @@ fun SettingsScreen(
             .fillMaxSize()
             .testTag("settings_screen")
     ) {
-        AmbientGlassBackground(
-            dynamicGlowColor = VgmTealAccent,
-            secondaryGlowColor = VgmVioletSecondary
-        )
+        AmbientGlassBackground()
 
         Column(
             modifier = Modifier
@@ -379,7 +408,7 @@ fun SettingsScreen(
                 .widthIn(max = 720.dp)
                 .align(Alignment.TopCenter)
         ) {
-            // Top Bar: Back Arrow, Centered Title, Search Filter Toggle
+            // Flat Top Bar
             AnimatedContent(
                 targetState = isSearchActive,
                 transitionSpec = { fadeIn() togetherWith fadeOut() },
@@ -389,16 +418,17 @@ fun SettingsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        GlassIconButton(
+                        IconButton(
                             onClick = {
                                 isSearchActive = false
                                 searchQuery = ""
                             },
-                            size = 42.dp,
-                            modifier = Modifier.testTag("settings_search_close")
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("settings_search_close")
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
@@ -407,7 +437,7 @@ fun SettingsScreen(
                             )
                         }
 
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
 
                         OutlinedTextField(
                             value = searchQuery,
@@ -432,10 +462,10 @@ fun SettingsScreen(
                                 }
                             },
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = VgmGlassPillSurface.copy(alpha = 0.72f),
-                                unfocusedContainerColor = VgmGlassPillSurface.copy(alpha = 0.56f),
-                                focusedBorderColor = VgmTealAccent,
-                                unfocusedBorderColor = Color.White.copy(alpha = 0.16f)
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                focusedBorderColor = Color.Transparent,
+                                unfocusedBorderColor = Color.Transparent
                             ),
                             modifier = Modifier
                                 .weight(1f)
@@ -446,13 +476,14 @@ fun SettingsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        GlassIconButton(
+                        IconButton(
                             onClick = onBack,
-                            size = 42.dp,
-                            modifier = Modifier.testTag("settings_back_button")
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("settings_back_button")
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
@@ -469,10 +500,11 @@ fun SettingsScreen(
                             modifier = Modifier.weight(1f)
                         )
 
-                        GlassIconButton(
+                        IconButton(
                             onClick = { isSearchActive = true },
-                            size = 42.dp,
-                            modifier = Modifier.testTag("settings_search_button")
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("settings_search_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Search,
@@ -484,17 +516,23 @@ fun SettingsScreen(
                 }
             }
 
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+            )
+
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                contentPadding = PaddingValues(vertical = 8.dp)
             ) {
-                // Top 2 Quick-Toggle Glass Cards (shown when not filtering out everything)
+                // Top 2 Quick-Toggle Borderless Tonal Pills
                 if (trimmedQuery.isEmpty()) {
                     item(key = "quick_toggle_cards") {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             val crossfadeActive = settings.crossfadeSeconds > 0 || settings.gaplessPlayback
                             val crossfadeStatus = when {
@@ -505,19 +543,19 @@ fun SettingsScreen(
                                 settings.gaplessPlayback -> stringResource(R.string.settings_gapless_badge)
                                 else -> stringResource(R.string.settings_off)
                             }
-                            QuickToggleGlassCard(
+                            QuickToggleTile(
                                 icon = Icons.Rounded.Waves,
                                 title = stringResource(R.string.settings_quick_crossfade),
                                 statusText = crossfadeStatus,
                                 isActive = crossfadeActive,
-                                activeColor = VgmTealAccent,
+                                activeColor = primaryColor,
                                 onClick = { showCrossfadeDialog = true },
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("quick_card_crossfade")
                             )
 
-                            QuickToggleGlassCard(
+                            QuickToggleTile(
                                 icon = Icons.Rounded.Lock,
                                 title = stringResource(R.string.settings_quick_private),
                                 statusText = if (settings.privateSession) {
@@ -526,7 +564,7 @@ fun SettingsScreen(
                                     stringResource(R.string.settings_off)
                                 },
                                 isActive = settings.privateSession,
-                                activeColor = VgmVioletSecondary,
+                                activeColor = primaryColor,
                                 onClick = { onSetPrivateSession(!settings.privateSession) },
                                 modifier = Modifier
                                     .weight(1f)
@@ -538,43 +576,39 @@ fun SettingsScreen(
 
                 if (filteredGroups.isEmpty()) {
                     item(key = "settings_no_matches") {
-                        GlassSurface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(24.dp),
-                            containerColor = VgmGlassElevated,
-                            containerAlpha = 0.62f
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp, vertical = 40.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(28.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = VgmTealAccent,
-                                    modifier = Modifier.size(36.dp)
-                                )
-                                Spacer(modifier = Modifier.height(10.dp))
-                                Text(
-                                    text = stringResource(R.string.settings_no_matches),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = TextAlign.Center
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(36.dp)
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = stringResource(R.string.settings_no_matches),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
                         }
                     }
                 } else {
-                    filteredGroups.forEach { group ->
+                    filteredGroups.forEachIndexed { groupIdx, group ->
                         item(key = "group_${group.title}") {
-                            SettingsGroupCard(group = group)
+                            FlatSettingsSection(
+                                group = group,
+                                showTopDivider = groupIdx > 0 || trimmedQuery.isEmpty()
+                            )
                         }
                     }
                 }
 
-                item { Spacer(modifier = Modifier.height(24.dp)) }
+                item { Spacer(modifier = Modifier.height(28.dp)) }
             }
         }
     }
@@ -635,7 +669,7 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun QuickToggleGlassCard(
+private fun QuickToggleTile(
     icon: ImageVector,
     title: String,
     statusText: String,
@@ -644,173 +678,283 @@ private fun QuickToggleGlassCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    GlassSurface(
-        modifier = modifier
-            .defaultMinSize(minHeight = 104.dp)
-            .clip(RoundedCornerShape(26.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(26.dp),
-        containerColor = VgmGlassElevated,
-        containerAlpha = if (isActive) 0.72f else 0.56f,
-        tintColor = if (isActive) activeColor else null,
-        accentBorderColor = if (isActive) activeColor else null,
-        shadowElevation = if (isActive) 10.dp else 4.dp,
-        enableBackdropBlur = true,
-        blurRadiusDp = 16f
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (isActive) activeColor.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.08f)
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = if (isActive) activeColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
+    val bgColor = if (isActive) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainer
+    }
+    val fgTint = if (isActive) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
 
-                Box(
+    Column(
+        modifier = modifier
+            .defaultMinSize(minHeight = 84.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(bgColor)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (isActive) activeColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
+            Text(
+                text = statusText,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = if (isActive) activeColor else fgTint,
+                maxLines = 1
+            )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun FlatSettingsSection(
+    group: SettingGroupSpec,
+    showTopDivider: Boolean
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (showTopDivider) {
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+            )
+        }
+
+        Text(
+            text = group.title,
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+        )
+
+        group.rows.forEach { row ->
+            if (row.themeMode != null && row.onSelectThemeMode != null) {
+                ThemeSelectorSettingRow(
+                    row = row,
+                    selectedMode = row.themeMode,
+                    onSelectMode = row.onSelectThemeMode
+                )
+            } else {
+                val isSwitch = row.checked != null && row.onCheckedChange != null
+                Row(
                     modifier = Modifier
-                        .clip(CircleShape)
-                        .background(
-                            if (isActive) activeColor.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.08f)
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 60.dp)
+                        .clickable(
+                            enabled = row.enabled,
+                            onClick = {
+                                if (isSwitch) {
+                                    row.onCheckedChange?.invoke(!(row.checked ?: false))
+                                } else {
+                                    row.onClick()
+                                }
+                            }
                         )
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                        .padding(horizontal = 20.dp, vertical = 12.dp)
+                        .testTag("setting_row_${row.id}"),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = statusText,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = if (isActive) activeColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
+                    val effectiveIconTint = if (row.enabled) {
+                        row.iconTint
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                    }
+                    Icon(
+                        imageVector = row.icon,
+                        contentDescription = null,
+                        tint = effectiveIconTint,
+                        modifier = Modifier.size(22.dp)
                     )
+
+                    Spacer(modifier = Modifier.width(16.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = row.title,
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                            color = if (row.enabled) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = row.subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    if (isSwitch) {
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Switch(
+                            checked = row.checked == true,
+                            enabled = row.enabled,
+                            onCheckedChange = row.onCheckedChange,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                                checkedTrackColor = MaterialTheme.colorScheme.primary
+                            ),
+                            modifier = Modifier.testTag("setting_switch_${row.id}")
+                        )
+                    }
                 }
             }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }
 
 @Composable
-private fun SettingsGroupCard(
-    group: SettingGroupSpec
+private fun ThemeSelectorSettingRow(
+    row: SettingRowSpec,
+    selectedMode: AppThemeMode,
+    onSelectMode: (AppThemeMode) -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = group.title,
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(horizontal = 6.dp)
-        )
-
-        GlassSurface(
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 12.dp)
+            .testTag("setting_row_${row.id}")
+    ) {
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(26.dp),
-            containerColor = VgmGlassBase,
-            containerAlpha = 0.64f,
-            enableBackdropBlur = true,
-            blurRadiusDp = 16f
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                group.rows.forEachIndexed { index, row ->
-                    val isSwitch = row.checked != null && row.onCheckedChange != null
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 62.dp)
-                            .clickable(
-                                onClick = {
-                                    if (isSwitch) {
-                                        row.onCheckedChange?.invoke(!(row.checked ?: false))
-                                    } else {
-                                        row.onClick()
-                                    }
-                                }
-                            )
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
-                            .testTag("setting_row_${row.id}"),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(row.iconTint.copy(alpha = 0.14f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = row.icon,
-                                contentDescription = null,
-                                tint = row.iconTint,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+            Icon(
+                imageVector = row.icon,
+                contentDescription = null,
+                tint = row.iconTint,
+                modifier = Modifier.size(22.dp)
+            )
 
-                        Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(16.dp))
 
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = row.title,
-                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = row.subtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = row.title,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = selectedMode.displayName,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
 
-                        if (isSwitch) {
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Switch(
-                                checked = row.checked == true,
-                                onCheckedChange = row.onCheckedChange,
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color(0xFF070A11),
-                                    checkedTrackColor = row.iconTint
-                                ),
-                                modifier = Modifier.testTag("setting_switch_${row.id}")
-                            )
-                        }
-                    }
+        Spacer(modifier = Modifier.height(12.dp))
 
-                    if (index < group.rows.lastIndex) {
-                        HorizontalDivider(
-                            color = Color.White.copy(alpha = 0.07f),
-                            modifier = Modifier.padding(horizontal = 16.dp)
-                        )
-                    }
+        // Borderless Segmented Pill Bar: System | Light | Dark
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            val options = listOf(
+                Triple(
+                    AppThemeMode.SYSTEM,
+                    stringResource(R.string.settings_theme_system),
+                    Icons.Rounded.BrightnessMedium
+                ),
+                Triple(
+                    AppThemeMode.LIGHT,
+                    stringResource(R.string.settings_theme_light),
+                    Icons.Rounded.LightMode
+                ),
+                Triple(
+                    AppThemeMode.DARK,
+                    stringResource(R.string.settings_theme_dark),
+                    Icons.Rounded.DarkMode
+                )
+            )
+
+            options.forEach { (mode, label, icon) ->
+                val isSelected = selectedMode == mode
+                val pillBg by animateColorAsState(
+                    targetValue = if (isSelected) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        Color.Transparent
+                    },
+                    animationSpec = tween(180),
+                    label = "theme_pill_bg"
+                )
+                val pillContentColor by animateColorAsState(
+                    targetValue = if (isSelected) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    animationSpec = tween(180),
+                    label = "theme_pill_fg"
+                )
+                val tagSuffix = mode.name.lowercase()
+
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 42.dp)
+                        .clip(CircleShape)
+                        .background(pillBg)
+                        .clickable { onSelectMode(mode) }
+                        .padding(horizontal = 8.dp, vertical = 10.dp)
+                        .testTag("theme_option_$tagSuffix"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = pillContentColor,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                        ),
+                        color = pillContentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }

@@ -5,7 +5,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -43,7 +42,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -58,7 +56,6 @@ import coil.request.ImageRequest
 import com.example.R
 import com.example.domain.model.PlayerState
 import com.example.ui.components.GlassSurface
-import com.example.ui.theme.VgmGlassElevated
 
 @Composable
 fun MiniPlayerBar(
@@ -99,7 +96,7 @@ fun MiniPlayerBar(
                 var totalVerticalDrag by remember(currentSong.id) { mutableFloatStateOf(0f) }
                 var didTriggerSwipeUp by remember(currentSong.id) { mutableStateOf(false) }
 
-                val capsuleShape = RoundedCornerShape(32.dp)
+                val capsuleShape = RoundedCornerShape(16.dp)
 
                 GlassSurface(
                     modifier = Modifier
@@ -132,13 +129,10 @@ fun MiniPlayerBar(
                         }
                         .testTag("mini_player_bar"),
                     shape = capsuleShape,
-                    containerColor = VgmGlassElevated,
-                    containerAlpha = 0.74f,
-                    tintColor = MaterialTheme.colorScheme.primary,
-                    accentBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-                    shadowElevation = 16.dp,
-                    enableBackdropBlur = true,
-                    blurRadiusDp = 18f
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    containerAlpha = 0.98f,
+                    shadowElevation = 6.dp,
+                    borderWidth = 0.dp
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
@@ -150,13 +144,9 @@ fun MiniPlayerBar(
                             Surface(
                                 modifier = Modifier
                                     .size(44.dp)
-                                    .clip(CircleShape),
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                border = BorderStroke(
-                                    1.2.dp,
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                                )
+                                    .clip(RoundedCornerShape(8.dp)),
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant
                             ) {
                                 AsyncImage(
                                     model = ImageRequest.Builder(context)
@@ -209,7 +199,6 @@ fun MiniPlayerBar(
                             Surface(
                                 shape = CircleShape,
                                 color = MaterialTheme.colorScheme.primary,
-                                shadowElevation = 6.dp,
                                 modifier = Modifier.size(44.dp)
                             ) {
                                 IconButton(
@@ -270,7 +259,7 @@ fun MiniPlayerBar(
                                 .clip(CircleShape)
                                 .testTag("mini_player_progress"),
                             color = MaterialTheme.colorScheme.primary,
-                            trackColor = Color.White.copy(alpha = 0.14f)
+                            trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
                         )
                     }
                 }

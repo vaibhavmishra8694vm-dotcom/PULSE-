@@ -1,6 +1,5 @@
 package com.example.ui.permission
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -31,9 +30,9 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,7 +40,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -51,10 +49,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.components.AmbientGlassBackground
-import com.example.ui.components.GlassSurface
-import com.example.ui.theme.VgmGlassBase
-import com.example.ui.theme.VgmGlassElevated
-import com.example.ui.theme.VgmVioletSecondary
 
 @Composable
 fun PermissionRationaleScreen(
@@ -83,11 +77,9 @@ fun PermissionRationaleScreen(
                     .padding(horizontal = 24.dp, vertical = 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                GlassSurface(
+                Surface(
                     shape = CircleShape,
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    containerAlpha = 0.65f,
-                    accentBorderColor = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.surfaceContainer
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
@@ -103,22 +95,19 @@ fun PermissionRationaleScreen(
                         Text(
                             text = stringResource(R.string.offline_badge),
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(20.dp))
 
-                // Hero Banner Glass Frame
-                GlassSurface(
+                Surface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(178.dp),
-                    shape = RoundedCornerShape(28.dp),
-                    containerColor = VgmGlassElevated,
-                    containerAlpha = 0.62f,
-                    shadowElevation = 14.dp
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         Image(
@@ -196,29 +185,24 @@ fun PermissionRationaleScreen(
 
                 Spacer(modifier = Modifier.height(22.dp))
 
-                GlassSurface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(26.dp),
-                    containerColor = VgmGlassBase,
-                    containerAlpha = 0.58f
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        PermissionFeatureRow(
-                            icon = Icons.Default.Lock,
-                            text = stringResource(R.string.permission_feature_no_internet)
-                        )
-                        PermissionFeatureRow(
-                            icon = Icons.Default.FilterAlt,
-                            text = stringResource(R.string.permission_feature_smart_filter)
-                        )
-                        PermissionFeatureRow(
-                            icon = Icons.Default.Bolt,
-                            text = stringResource(R.string.permission_feature_fast_cache)
-                        )
-                    }
+                    PermissionFeatureRow(
+                        icon = Icons.Default.Lock,
+                        text = stringResource(R.string.permission_feature_no_internet)
+                    )
+                    PermissionFeatureRow(
+                        icon = Icons.Default.FilterAlt,
+                        text = stringResource(R.string.permission_feature_smart_filter)
+                    )
+                    PermissionFeatureRow(
+                        icon = Icons.Default.Bolt,
+                        text = stringResource(R.string.permission_feature_fast_cache)
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(26.dp))
@@ -260,12 +244,10 @@ private fun PermissionFeatureRow(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        GlassSurface(
+        Surface(
             modifier = Modifier.size(38.dp),
             shape = CircleShape,
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            containerAlpha = 0.65f,
-            accentBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+            color = MaterialTheme.colorScheme.surfaceContainer
         ) {
             Box(
                 modifier = Modifier.fillMaxSize(),
@@ -301,116 +283,106 @@ fun PermissionDeniedScreen(
             .fillMaxSize()
             .testTag("permission_denied_screen")
     ) {
-        AmbientGlassBackground(dynamicGlowColor = VgmVioletSecondary)
+        AmbientGlassBackground()
 
         Box(
             modifier = modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
         ) {
-            GlassSurface(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 500.dp)
-                    .padding(horizontal = 24.dp, vertical = 24.dp),
-                shape = RoundedCornerShape(28.dp),
-                containerColor = VgmGlassElevated,
-                containerAlpha = 0.64f,
-                shadowElevation = 14.dp
+                    .verticalScroll(scrollState)
+                    .padding(horizontal = 24.dp, vertical = 28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Column(
+                Surface(
+                    modifier = Modifier.size(80.dp),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainer
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AudioFile,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(38.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                Text(
+                    text = stringResource(R.string.permission_denied_title),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Text(
+                    text = stringResource(R.string.permission_denied_body),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(30.dp))
+
+                Button(
+                    onClick = onOpenSettings,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .verticalScroll(scrollState)
-                        .padding(horizontal = 24.dp, vertical = 28.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                        .height(54.dp)
+                        .testTag("open_settings_button"),
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
                 ) {
-                    GlassSurface(
-                        modifier = Modifier.size(84.dp),
-                        shape = CircleShape,
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        containerAlpha = 0.65f,
-                        accentBorderColor = MaterialTheme.colorScheme.secondary
-                    ) {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.AudioFile,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.size(40.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    Text(
-                        text = stringResource(R.string.permission_denied_title),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        textAlign = TextAlign.Center
+                    Icon(
+                        imageVector = Icons.Default.Settings,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
                     )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
+                    Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = stringResource(R.string.permission_denied_body),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
+                        text = stringResource(R.string.open_settings_button),
+                        style = MaterialTheme.typography.titleMedium
                     )
+                }
 
-                    Spacer(modifier = Modifier.height(30.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-                    Button(
-                        onClick = onOpenSettings,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(54.dp)
-                            .testTag("open_settings_button"),
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Settings,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = stringResource(R.string.open_settings_button),
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    OutlinedButton(
-                        onClick = onRetryPermission,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp)
-                            .testTag("request_again_button"),
-                        shape = CircleShape,
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.try_again_button),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
+                FilledTonalButton(
+                    onClick = onRetryPermission,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .testTag("request_again_button"),
+                    shape = CircleShape,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.try_again_button),
+                        style = MaterialTheme.typography.labelLarge
+                    )
                 }
             }
         }

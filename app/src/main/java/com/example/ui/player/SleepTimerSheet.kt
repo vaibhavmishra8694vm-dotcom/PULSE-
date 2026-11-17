@@ -26,6 +26,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -41,9 +42,6 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.domain.model.SleepTimerMode
 import com.example.domain.model.SleepTimerState
-import com.example.ui.components.GlassSurface
-import com.example.ui.theme.VgmGlassBase
-import com.example.ui.theme.VgmGlassElevated
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,8 +59,8 @@ fun SleepTimerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = VgmGlassElevated.copy(alpha = 0.94f),
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.testTag("sleep_timer_sheet")
     ) {
@@ -110,10 +108,8 @@ fun SleepTimerSheet(
                     } else {
                         sleepTimer.formatDetailedRemaining().orEmpty()
                     }
-                    GlassSurface(
-                        containerColor = accentColor,
-                        containerAlpha = 0.20f,
-                        accentBorderColor = accentColor,
+                    Surface(
+                        color = accentColor.copy(alpha = 0.14f),
                         shape = CircleShape
                     ) {
                         Text(
@@ -129,7 +125,7 @@ fun SleepTimerSheet(
 
             HorizontalDivider(
                 modifier = Modifier.padding(vertical = 6.dp),
-                color = Color.White.copy(alpha = 0.10f)
+                color = MaterialTheme.colorScheme.outlineVariant
             )
 
             SleepTimerOptionRow(
@@ -187,16 +183,14 @@ private fun SleepTimerOptionRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val rowShape = RoundedCornerShape(18.dp)
-    GlassSurface(
+    val rowShape = RoundedCornerShape(14.dp)
+    Surface(
         modifier = modifier
             .fillMaxWidth()
             .clip(rowShape)
             .clickable(onClick = onClick),
         shape = rowShape,
-        containerColor = if (selected) accentColor.copy(alpha = 0.18f) else VgmGlassBase,
-        containerAlpha = if (selected) 0.85f else 0.54f,
-        accentBorderColor = if (selected) accentColor else null
+        color = if (selected) accentColor.copy(alpha = 0.14f) else Color.Transparent
     ) {
         Row(
             modifier = Modifier

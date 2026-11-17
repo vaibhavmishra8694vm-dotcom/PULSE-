@@ -88,6 +88,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.R
+import com.example.domain.model.AppThemeMode
 import com.example.domain.model.BlurIntensity
 import com.example.domain.model.EqualizerPresetOption
 import com.example.domain.model.MostPlayedSongStat
@@ -110,7 +111,6 @@ import com.example.ui.player.MiniPlayerBar
 import com.example.ui.player.NowPlayingScreen
 import com.example.ui.player.QueueScreen
 import com.example.ui.settings.SettingsScreen
-import com.example.ui.theme.VgmGlassElevated
 import kotlinx.coroutines.launch
 
 private const val ROUTE_SONGS = "songs"
@@ -191,6 +191,8 @@ fun LibraryScreen(
     onLoadDeviceFolders: () -> Unit = {},
     onToggleExcludedFolder: (String) -> Unit = {},
     onClearCacheAndRescan: () -> Unit = {},
+    onSetThemeMode: (AppThemeMode) -> Unit = {},
+    onSetDynamicSystemColors: (Boolean) -> Unit = {},
     onSetBlurIntensity: (BlurIntensity) -> Unit = {},
     onSetDynamicAlbumArtColors: (Boolean) -> Unit = {},
     onSetKeepScreenOnNowPlaying: (Boolean) -> Unit = {},
@@ -526,7 +528,7 @@ fun LibraryScreen(
                 Snackbar(
                     snackbarData = data,
                     shape = RoundedCornerShape(20.dp),
-                    containerColor = VgmGlassElevated.copy(alpha = 0.94f),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
                     contentColor = MaterialTheme.colorScheme.onSurface,
                     actionColor = MaterialTheme.colorScheme.primary
                 )
@@ -721,6 +723,8 @@ fun LibraryScreen(
                     onClearCacheAndRescan()
                     activeOverlay = DrawerOverlayDestination.NONE
                 },
+                onSetThemeMode = onSetThemeMode,
+                onSetDynamicSystemColors = onSetDynamicSystemColors,
                 onSetBlurIntensity = onSetBlurIntensity,
                 onSetDynamicAlbumArtColors = onSetDynamicAlbumArtColors,
                 onSetKeepScreenOnNowPlaying = onSetKeepScreenOnNowPlaying,
@@ -774,11 +778,9 @@ private fun VgmBottomNavigationBar(
                 .widthIn(max = 520.dp)
                 .testTag("library_bottom_nav"),
             shape = CircleShape,
-            containerColor = VgmGlassElevated,
-            containerAlpha = 0.74f,
-            shadowElevation = 16.dp,
-            enableBackdropBlur = true,
-            blurRadiusDp = 18f
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            containerAlpha = 0.96f,
+            shadowElevation = 6.dp
         ) {
             Row(
                 modifier = Modifier
@@ -825,9 +827,8 @@ private fun VgmBottomNavigationBar(
                             GlassSurface(
                                 modifier = Modifier.matchParentSize(),
                                 shape = CircleShape,
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                containerAlpha = 0.72f,
-                                accentBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                containerAlpha = 1f
                             ) {}
                         }
                         Row(

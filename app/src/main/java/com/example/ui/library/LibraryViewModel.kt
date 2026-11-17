@@ -9,6 +9,7 @@ import com.example.data.preferences.SortPreferencesRepository
 import com.example.data.repository.ListeningHistoryRepository
 import com.example.domain.model.Album
 import com.example.domain.model.AppSettings
+import com.example.domain.model.AppThemeMode
 import com.example.domain.model.Artist
 import com.example.domain.model.BlurIntensity
 import com.example.domain.model.DeviceFolder
@@ -362,6 +363,18 @@ class LibraryViewModel(
                     }
                 )
             }
+        }
+    }
+
+    fun onSetThemeMode(mode: AppThemeMode) {
+        viewModelScope.launch {
+            settingsPreferencesRepository?.setThemeMode(mode)
+        }
+    }
+
+    fun onSetDynamicSystemColors(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsPreferencesRepository?.setDynamicSystemColors(enabled)
         }
     }
 

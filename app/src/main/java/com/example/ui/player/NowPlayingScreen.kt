@@ -14,7 +14,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
@@ -125,10 +124,6 @@ import com.example.player.AudioOutputHelper
 import com.example.ui.components.AmbientGlassBackground
 import com.example.ui.components.GlassIconButton
 import com.example.ui.components.GlassSurface
-import com.example.ui.theme.VgmBackgroundDark
-import com.example.ui.theme.VgmGlassBase
-import com.example.ui.theme.VgmGlassElevated
-import com.example.ui.theme.VgmVioletSecondary
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -205,13 +200,23 @@ fun NowPlayingScreen(
 
     val isLiked = currentSong.id in likedSongIds
 
-    val verticalTintOverlay = Brush.verticalGradient(
-        colors = listOf(
-            colors.backgroundTop.copy(alpha = 0.55f),
-            colors.backgroundMiddle.copy(alpha = 0.25f),
-            Color.Transparent
+    val hasDynamicTint = dynamicAlbumArtColors && !currentSong.albumArtUri.isNullOrBlank()
+    val verticalTintOverlay = if (hasDynamicTint) {
+        Brush.verticalGradient(
+            colors = listOf(
+                colors.backgroundTop.copy(alpha = 0.55f),
+                colors.backgroundMiddle.copy(alpha = 0.25f),
+                Color.Transparent
+            )
         )
-    )
+    } else {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.Transparent,
+                Color.Transparent
+            )
+        )
+    }
 
     val handleLikeClick: () -> Unit = {
         onToggleFavorite(currentSong) { nowLiked ->
@@ -267,9 +272,8 @@ fun NowPlayingScreen(
             .testTag("now_playing_screen")
     ) {
         AmbientGlassBackground(
-            dynamicGlowColor = colors.accent,
-            secondaryGlowColor = VgmVioletSecondary,
-            glowIntensity = 1.35f
+            dynamicGlowColor = if (hasDynamicTint) colors.accent else null,
+            glowIntensity = if (hasDynamicTint) 1.15f else 0f
         )
 
         Box(
@@ -490,7 +494,7 @@ fun NowPlayingScreen(
                 Snackbar(
                     snackbarData = data,
                     shape = RoundedCornerShape(20.dp),
-                    containerColor = VgmGlassElevated.copy(alpha = 0.94f),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurface,
                     actionColor = colors.accent
                 )
@@ -649,9 +653,8 @@ private fun NowPlayingTopBar(
             DropdownMenu(
                 expanded = menuExpanded,
                 onDismissRequest = { menuExpanded = false },
-                shape = RoundedCornerShape(20.dp),
-                containerColor = VgmGlassElevated.copy(alpha = 0.96f),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
+                shape = RoundedCornerShape(16.dp),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
             ) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.menu_song_info)) },
@@ -806,22 +809,11 @@ private fun NowPlayingArtwork(
                 modifier = Modifier
                     .fillMaxSize()
                     .shadow(
-                        elevation = 28.dp,
-                        shape = artShape,
-                        ambientColor = accentColor.copy(alpha = 0.50f),
-                        spotColor = accentColor.copy(alpha = 0.72f)
+                        elevation = 12.dp,
+                        shape = RoundedCornerShape(20.dp)
                     ),
-                shape = artShape,
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                border = BorderStroke(
-                    1.25.dp,
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.28f),
-                            accentColor.copy(alpha = 0.28f)
-                        )
-                    )
-                )
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer
             ) {
                 if (targetSong.albumArtUri.isNullOrBlank()) {
                     DefaultAlbumArtwork(
@@ -849,7 +841,7 @@ private fun NowPlayingArtwork(
                         },
                         modifier = Modifier
                             .fillMaxSize()
-                            .clip(artShape)
+                            .clip(RoundedCornerShape(20.dp))
                             .testTag("now_playing_artwork_image")
                     )
                 }
@@ -863,26 +855,16 @@ private fun DefaultAlbumArtwork(
     accentColor: Color,
     modifier: Modifier = Modifier
 ) {
-    val gradient = Brush.linearGradient(
-        colors = listOf(
-            VgmGlassElevated,
-            MaterialTheme.colorScheme.secondaryContainer,
-            accentColor.copy(alpha = 0.30f)
-        )
-    )
-
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(gradient),
+            .background(MaterialTheme.colorScheme.surfaceContainer),
         contentAlignment = Alignment.Center
     ) {
-        GlassSurface(
-            modifier = Modifier.size(100.dp),
+        Surface(
+            modifier = Modifier.size(96.dp),
             shape = CircleShape,
-            containerColor = VgmGlassBase,
-            containerAlpha = 0.55f,
-            accentBorderColor = accentColor
+            color = MaterialTheme.colorScheme.surfaceVariant
         ) {
             Box(
                 modifier = Modifier.fillMaxSize(),
@@ -892,7 +874,7 @@ private fun DefaultAlbumArtwork(
                     imageVector = Icons.Default.MusicNote,
                     contentDescription = null,
                     tint = accentColor,
-                    modifier = Modifier.size(48.dp)
+                    modifier = Modifier.size(46.dp)
                 )
             }
         }
@@ -997,56 +979,45 @@ private fun NowPlayingControlDeck(
     onOpenQueue: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    GlassSurface(
-        modifier = modifier,
-        shape = RoundedCornerShape(28.dp),
-        containerColor = VgmGlassBase,
-        containerAlpha = 0.56f,
-        tintColor = accentColor,
-        shadowElevation = 14.dp,
-        enableBackdropBlur = true,
-        blurRadiusDp = 18f
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            NowPlayingSeekBar(
-                song = song,
-                playerState = playerState,
-                accentColor = accentColor,
-                onSeekTo = onSeekTo,
-                modifier = Modifier.fillMaxWidth()
-            )
+        NowPlayingSeekBar(
+            song = song,
+            playerState = playerState,
+            accentColor = accentColor,
+            onSeekTo = onSeekTo,
+            modifier = Modifier.fillMaxWidth()
+        )
 
-            NowPlayingControls(
-                isPlaying = playerState.isPlaying,
-                isBuffering = playerState.isBuffering,
-                shuffleEnabled = playerState.shuffleEnabled,
-                sleepTimer = playerState.sleepTimer,
-                accentColor = accentColor,
-                onAccentColor = onAccentColor,
-                playButtonSize = playButtonSize,
-                onToggleShuffle = onToggleShuffle,
-                onOpenSleepTimer = onOpenSleepTimer,
-                onPrevious = onPrevious,
-                onTogglePlayPause = onTogglePlayPause,
-                onNext = onNext,
-                modifier = Modifier.fillMaxWidth()
-            )
+        NowPlayingControls(
+            isPlaying = playerState.isPlaying,
+            isBuffering = playerState.isBuffering,
+            shuffleEnabled = playerState.shuffleEnabled,
+            sleepTimer = playerState.sleepTimer,
+            accentColor = accentColor,
+            onAccentColor = onAccentColor,
+            playButtonSize = playButtonSize,
+            onToggleShuffle = onToggleShuffle,
+            onOpenSleepTimer = onOpenSleepTimer,
+            onPrevious = onPrevious,
+            onTogglePlayPause = onTogglePlayPause,
+            onNext = onNext,
+            modifier = Modifier.fillMaxWidth()
+        )
 
-            NowPlayingUtilityRow(
-                activeCategory = activeCategory,
-                hasCustomDevice = playerState.activeAudioDeviceId != null,
-                accentColor = accentColor,
-                onOpenAudioOutput = onOpenAudioOutput,
-                onShare = onShare,
-                onOpenQueue = onOpenQueue,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
+        NowPlayingUtilityRow(
+            activeCategory = activeCategory,
+            hasCustomDevice = playerState.activeAudioDeviceId != null,
+            accentColor = accentColor,
+            onOpenAudioOutput = onOpenAudioOutput,
+            onShare = onShare,
+            onOpenQueue = onOpenQueue,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 
@@ -1102,7 +1073,7 @@ private fun NowPlayingSeekBar(
             colors = SliderDefaults.colors(
                 thumbColor = accentColor,
                 activeTrackColor = accentColor,
-                inactiveTrackColor = Color.White.copy(alpha = 0.20f)
+                inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)
             ),
             modifier = Modifier
                 .fillMaxWidth()
@@ -1187,24 +1158,15 @@ private fun NowPlayingControls(
             Icon(
                 imageVector = Icons.Default.SkipPrevious,
                 contentDescription = stringResource(R.string.now_playing_previous_desc),
-                tint = Color(0xFFF8FAFC),
+                tint = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(36.dp)
             )
         }
 
-        // Tactile GPay-style high-contrast pill/circle play-pause button
         Surface(
-            modifier = Modifier
-                .size(width = playButtonSize + 14.dp, height = playButtonSize)
-                .shadow(
-                    elevation = 16.dp,
-                    shape = CircleShape,
-                    ambientColor = accentColor.copy(alpha = 0.45f),
-                    spotColor = accentColor.copy(alpha = 0.65f)
-                ),
+            modifier = Modifier.size(playButtonSize),
             shape = CircleShape,
-            color = accentColor,
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f))
+            color = accentColor
         ) {
             IconButton(
                 onClick = onTogglePlayPause,
@@ -1240,7 +1202,7 @@ private fun NowPlayingControls(
             Icon(
                 imageVector = Icons.Default.SkipNext,
                 contentDescription = stringResource(R.string.mini_player_next_desc),
-                tint = Color(0xFFF8FAFC),
+                tint = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(36.dp)
             )
         }
@@ -1289,7 +1251,7 @@ private fun NowPlayingControls(
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold
                         ),
-                        color = VgmBackgroundDark,
+                        color = onAccentColor,
                         modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                     )
                 }
@@ -1379,7 +1341,7 @@ private fun LyricsPreviewCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val cardShape = RoundedCornerShape(26.dp)
+    val cardShape = RoundedCornerShape(20.dp)
 
     GlassSurface(
         modifier = modifier
@@ -1387,10 +1349,9 @@ private fun LyricsPreviewCard(
             .clickable(onClick = onClick)
             .testTag("now_playing_lyrics_preview_card"),
         shape = cardShape,
-        containerColor = VgmGlassElevated,
-        containerAlpha = 0.64f,
-        tintColor = paletteColors.accent,
-        accentBorderColor = paletteColors.accent.copy(alpha = 0.45f)
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        containerAlpha = 0.96f,
+        borderWidth = 0.dp
     ) {
         Column(
             modifier = Modifier
@@ -1406,13 +1367,12 @@ private fun LyricsPreviewCard(
                 Text(
                     text = stringResource(R.string.lyrics_preview_title),
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = Color.White
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
-                GlassSurface(
+                Surface(
                     shape = CircleShape,
-                    containerColor = VgmGlassBase,
-                    containerAlpha = 0.65f,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
                     modifier = Modifier.size(30.dp)
                 ) {
                     Box(
@@ -1422,7 +1382,7 @@ private fun LyricsPreviewCard(
                         Icon(
                             imageVector = Icons.Default.OpenInFull,
                             contentDescription = stringResource(R.string.lyrics_expand_desc),
-                            tint = Color.White,
+                            tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(14.dp)
                         )
                     }
@@ -1434,7 +1394,7 @@ private fun LyricsPreviewCard(
                     Text(
                         text = "…",
                         style = MaterialTheme.typography.titleMedium,
-                        color = Color.White.copy(alpha = 0.7f)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
@@ -1442,7 +1402,7 @@ private fun LyricsPreviewCard(
                     Text(
                         text = stringResource(R.string.lyrics_unavailable),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.78f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.testTag("now_playing_lyrics_unavailable")
                     )
                 }
@@ -1454,7 +1414,7 @@ private fun LyricsPreviewCard(
                             fontWeight = FontWeight.SemiBold,
                             lineHeight = 22.sp
                         ),
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("now_playing_lyrics_plain_preview")
@@ -1473,7 +1433,7 @@ private fun LyricsPreviewCard(
                             fontWeight = FontWeight.Bold,
                             lineHeight = 22.sp
                         ),
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("now_playing_lyrics_active_line")
@@ -1483,7 +1443,7 @@ private fun LyricsPreviewCard(
                         Text(
                             text = nextLine,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.65f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

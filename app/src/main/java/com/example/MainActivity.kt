@@ -52,21 +52,14 @@ class MainActivity : ComponentActivity() {
         val appContainer = (application as VgmPlayerApp).container
 
         setContent {
-            VgmPlayerTheme {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
-                ) {
-                    VgmPlayerRoot(
-                        songRepository = appContainer.songRepository,
-                        sortPreferencesRepository = appContainer.sortPreferencesRepository,
-                        playerController = appContainer.playerController,
-                        lyricsLoader = appContainer.localLyricsLoader,
-                        settingsPreferencesRepository = appContainer.settingsPreferencesRepository,
-                        listeningHistoryRepository = appContainer.listeningHistoryRepository
-                    )
-                }
-            }
+            VgmPlayerRoot(
+                songRepository = appContainer.songRepository,
+                sortPreferencesRepository = appContainer.sortPreferencesRepository,
+                playerController = appContainer.playerController,
+                lyricsLoader = appContainer.localLyricsLoader,
+                settingsPreferencesRepository = appContainer.settingsPreferencesRepository,
+                listeningHistoryRepository = appContainer.listeningHistoryRepository
+            )
         }
     }
 }
@@ -150,101 +143,113 @@ fun VgmPlayerRoot(
         }
     }
 
-    when (uiState.permissionState) {
-        PermissionState.RATIONALE -> {
-            PermissionRationaleScreen(
-                onRequestPermission = {
-                    audioPermissionLauncher.launch(AudioPermissionHelper.getRequiredAudioPermission())
-                },
-                modifier = modifier.safeDrawingPadding()
-            )
-        }
+    VgmPlayerTheme(
+        themeMode = uiState.settings.themeMode,
+        dynamicColor = uiState.settings.dynamicSystemColors
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background
+        ) {
+            when (uiState.permissionState) {
+                PermissionState.RATIONALE -> {
+                    PermissionRationaleScreen(
+                        onRequestPermission = {
+                            audioPermissionLauncher.launch(AudioPermissionHelper.getRequiredAudioPermission())
+                        },
+                        modifier = modifier.safeDrawingPadding()
+                    )
+                }
 
-        PermissionState.DENIED -> {
-            PermissionDeniedScreen(
-                onOpenSettings = {
-                    AudioPermissionHelper.openAppSettings(context)
-                },
-                onRetryPermission = {
-                    audioPermissionLauncher.launch(AudioPermissionHelper.getRequiredAudioPermission())
-                },
-                modifier = modifier.safeDrawingPadding()
-            )
-        }
+                PermissionState.DENIED -> {
+                    PermissionDeniedScreen(
+                        onOpenSettings = {
+                            AudioPermissionHelper.openAppSettings(context)
+                        },
+                        onRetryPermission = {
+                            audioPermissionLauncher.launch(AudioPermissionHelper.getRequiredAudioPermission())
+                        },
+                        modifier = modifier.safeDrawingPadding()
+                    )
+                }
 
-        PermissionState.GRANTED -> {
-            LibraryScreen(
-                uiState = uiState,
-                playerState = playerState,
-                onRefresh = { viewModel.rescanLibrary(showFeedbackSnackbar = false) },
-                onRefreshWithFeedback = { viewModel.rescanLibrary(showFeedbackSnackbar = true) },
-                onOpenSearch = viewModel::onOpenSearch,
-                onCloseSearch = viewModel::onCloseSearch,
-                onSearchQueryChange = viewModel::onSearchQueryChange,
-                onSortOptionChange = viewModel::onSortOptionChange,
-                onToggleFavoritesFilter = viewModel::onToggleFavoritesFilter,
-                onToggleFavorite = viewModel::onToggleFavorite,
-                onSongClick = { song, queue, source ->
-                    requestNotificationPermissionIfNeeded()
-                    viewModel.onSongClick(song, queue, source)
-                },
-                onPlayAll = { songs, source ->
-                    requestNotificationPermissionIfNeeded()
-                    viewModel.onPlayAll(songs, source)
-                },
-                onShuffleAll = {
-                    requestNotificationPermissionIfNeeded()
-                    viewModel.onShuffleAll()
-                },
-                onPlayNext = viewModel::onPlayNext,
-                onAddToQueue = viewModel::onAddToQueue,
-                onShowSongInfo = viewModel::onShowSongInfo,
-                onDismissSongInfo = viewModel::onDismissSongInfo,
-                onClearQueueFeedback = viewModel::onClearQueueFeedback,
-                onClearStatusSnackbar = viewModel::onClearStatusSnackbar,
-                onTogglePlayPause = viewModel::onTogglePlayPause,
-                onNextTrack = viewModel::onNextTrack,
-                onPreviousTrack = viewModel::onPreviousTrack,
-                onSeekTo = viewModel::onSeekTo,
-                onToggleShuffle = viewModel::onToggleShuffle,
-                onCycleRepeatMode = viewModel::onCycleRepeatMode,
-                onPlayQueueItem = viewModel::onPlayQueueItem,
-                onMoveQueueItem = viewModel::onMoveQueueItem,
-                onRemoveQueueItem = viewModel::onRemoveQueueItem,
-                onRestoreQueueItem = viewModel::onRestoreQueueItem,
-                onClearQueue = viewModel::onClearQueue,
-                onSetSleepTimerMinutes = viewModel::onSetSleepTimerMinutes,
-                onSetSleepTimerEndOfTrack = viewModel::onSetSleepTimerEndOfTrack,
-                onCancelSleepTimer = viewModel::onCancelSleepTimer,
-                onSelectAudioOutputDevice = viewModel::onSelectAudioOutputDevice,
-                onLoadLyrics = viewModel::loadLyrics,
-                onDismissPlaybackError = viewModel::clearPlaybackError,
-                onUpdateProfile = { name, accentIdx ->
-                    viewModel.onUpdateDisplayName(name)
-                    viewModel.onUpdateAvatarAccent(accentIdx)
-                },
-                onSetGaplessPlayback = viewModel::onSetGaplessPlayback,
-                onSetCrossfadeSeconds = viewModel::onSetCrossfadeSeconds,
-                onSetAutoplaySimilarTracks = viewModel::onSetAutoplaySimilarTracks,
-                onSetAudioFocusAndHeadset = viewModel::onSetAudioFocusAndHeadset,
-                onSetPlaybackSpeed = viewModel::onSetPlaybackSpeed,
-                onSetMinTrackDurationSeconds = viewModel::onSetMinTrackDurationSeconds,
-                onLoadDeviceFolders = viewModel::onLoadDeviceFolders,
-                onToggleExcludedFolder = viewModel::onToggleExcludedFolder,
-                onClearCacheAndRescan = viewModel::onClearCacheAndRescan,
-                onSetBlurIntensity = viewModel::onSetBlurIntensity,
-                onSetDynamicAlbumArtColors = viewModel::onSetDynamicAlbumArtColors,
-                onSetKeepScreenOnNowPlaying = viewModel::onSetKeepScreenOnNowPlaying,
-                onSetPrivateSession = viewModel::onSetPrivateSession,
-                onSetEqualizerEnabled = viewModel::onSetEqualizerEnabled,
-                onSelectEqualizerPreset = viewModel::onSelectEqualizerPreset,
-                onSetEqualizerBandLevel = viewModel::onSetEqualizerBandLevel,
-                onSetBassBoostStrength = viewModel::onSetBassBoostStrength,
-                onClearListeningHistoryAndStats = viewModel::onClearListeningHistoryAndStats,
-                onPlayRecentRecord = viewModel::onPlayRecentRecord,
-                onPlayStatSong = viewModel::onPlayStatSong,
-                modifier = modifier
-            )
+                PermissionState.GRANTED -> {
+                    LibraryScreen(
+                        uiState = uiState,
+                        playerState = playerState,
+                        onRefresh = { viewModel.rescanLibrary(showFeedbackSnackbar = false) },
+                        onRefreshWithFeedback = { viewModel.rescanLibrary(showFeedbackSnackbar = true) },
+                        onOpenSearch = viewModel::onOpenSearch,
+                        onCloseSearch = viewModel::onCloseSearch,
+                        onSearchQueryChange = viewModel::onSearchQueryChange,
+                        onSortOptionChange = viewModel::onSortOptionChange,
+                        onToggleFavoritesFilter = viewModel::onToggleFavoritesFilter,
+                        onToggleFavorite = viewModel::onToggleFavorite,
+                        onSongClick = { song, queue, source ->
+                            requestNotificationPermissionIfNeeded()
+                            viewModel.onSongClick(song, queue, source)
+                        },
+                        onPlayAll = { songs, source ->
+                            requestNotificationPermissionIfNeeded()
+                            viewModel.onPlayAll(songs, source)
+                        },
+                        onShuffleAll = {
+                            requestNotificationPermissionIfNeeded()
+                            viewModel.onShuffleAll()
+                        },
+                        onPlayNext = viewModel::onPlayNext,
+                        onAddToQueue = viewModel::onAddToQueue,
+                        onShowSongInfo = viewModel::onShowSongInfo,
+                        onDismissSongInfo = viewModel::onDismissSongInfo,
+                        onClearQueueFeedback = viewModel::onClearQueueFeedback,
+                        onClearStatusSnackbar = viewModel::onClearStatusSnackbar,
+                        onTogglePlayPause = viewModel::onTogglePlayPause,
+                        onNextTrack = viewModel::onNextTrack,
+                        onPreviousTrack = viewModel::onPreviousTrack,
+                        onSeekTo = viewModel::onSeekTo,
+                        onToggleShuffle = viewModel::onToggleShuffle,
+                        onCycleRepeatMode = viewModel::onCycleRepeatMode,
+                        onPlayQueueItem = viewModel::onPlayQueueItem,
+                        onMoveQueueItem = viewModel::onMoveQueueItem,
+                        onRemoveQueueItem = viewModel::onRemoveQueueItem,
+                        onRestoreQueueItem = viewModel::onRestoreQueueItem,
+                        onClearQueue = viewModel::onClearQueue,
+                        onSetSleepTimerMinutes = viewModel::onSetSleepTimerMinutes,
+                        onSetSleepTimerEndOfTrack = viewModel::onSetSleepTimerEndOfTrack,
+                        onCancelSleepTimer = viewModel::onCancelSleepTimer,
+                        onSelectAudioOutputDevice = viewModel::onSelectAudioOutputDevice,
+                        onLoadLyrics = viewModel::loadLyrics,
+                        onDismissPlaybackError = viewModel::clearPlaybackError,
+                        onUpdateProfile = { name, accentIdx ->
+                            viewModel.onUpdateDisplayName(name)
+                            viewModel.onUpdateAvatarAccent(accentIdx)
+                        },
+                        onSetGaplessPlayback = viewModel::onSetGaplessPlayback,
+                        onSetCrossfadeSeconds = viewModel::onSetCrossfadeSeconds,
+                        onSetAutoplaySimilarTracks = viewModel::onSetAutoplaySimilarTracks,
+                        onSetAudioFocusAndHeadset = viewModel::onSetAudioFocusAndHeadset,
+                        onSetPlaybackSpeed = viewModel::onSetPlaybackSpeed,
+                        onSetMinTrackDurationSeconds = viewModel::onSetMinTrackDurationSeconds,
+                        onLoadDeviceFolders = viewModel::onLoadDeviceFolders,
+                        onToggleExcludedFolder = viewModel::onToggleExcludedFolder,
+                        onClearCacheAndRescan = viewModel::onClearCacheAndRescan,
+                        onSetThemeMode = viewModel::onSetThemeMode,
+                        onSetDynamicSystemColors = viewModel::onSetDynamicSystemColors,
+                        onSetBlurIntensity = viewModel::onSetBlurIntensity,
+                        onSetDynamicAlbumArtColors = viewModel::onSetDynamicAlbumArtColors,
+                        onSetKeepScreenOnNowPlaying = viewModel::onSetKeepScreenOnNowPlaying,
+                        onSetPrivateSession = viewModel::onSetPrivateSession,
+                        onSetEqualizerEnabled = viewModel::onSetEqualizerEnabled,
+                        onSelectEqualizerPreset = viewModel::onSelectEqualizerPreset,
+                        onSetEqualizerBandLevel = viewModel::onSetEqualizerBandLevel,
+                        onSetBassBoostStrength = viewModel::onSetBassBoostStrength,
+                        onClearListeningHistoryAndStats = viewModel::onClearListeningHistoryAndStats,
+                        onPlayRecentRecord = viewModel::onPlayRecentRecord,
+                        onPlayStatSong = viewModel::onPlayStatSong,
+                        modifier = modifier
+                    )
+                }
+            }
         }
     }
 }

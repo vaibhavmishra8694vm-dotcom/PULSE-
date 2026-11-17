@@ -2,6 +2,12 @@ package com.example.domain.model
 
 import androidx.compose.runtime.Immutable
 
+enum class AppThemeMode(val displayName: String, val shortLabel: String) {
+    SYSTEM("System default", "System"),
+    LIGHT("Light", "Light"),
+    DARK("Dark", "Dark")
+}
+
 enum class BlurIntensity(
     val displayName: String,
     val blurScale: Float,
@@ -69,6 +75,8 @@ data class AppSettings(
     val playbackSpeed: Float = 1.0f,
     val minTrackDurationSeconds: Int = DEFAULT_MIN_DURATION_SECONDS,
     val excludedFolders: Set<String> = emptySet(),
+    val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    val dynamicSystemColors: Boolean = false,
     val blurIntensity: BlurIntensity = BlurIntensity.MEDIUM,
     val dynamicAlbumArtColors: Boolean = true,
     val keepScreenOnNowPlaying: Boolean = false,

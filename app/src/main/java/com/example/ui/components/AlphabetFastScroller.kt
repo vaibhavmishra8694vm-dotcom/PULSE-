@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,7 +33,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.domain.model.Song
-import com.example.ui.theme.VgmGlassElevated
 
 private val ALPHABET_INDEX_ASC: List<Char> = listOf('#') + ('A'..'Z').toList()
 private val ALPHABET_INDEX_DESC: List<Char> = ('Z' downTo 'A').toList() + listOf('#')
@@ -100,13 +100,11 @@ fun AlphabetFastScroller(
             exit = fadeOut(),
             modifier = Modifier.padding(end = 10.dp)
         ) {
-            GlassSurface(
+            Surface(
                 shape = CircleShape,
-                containerColor = MaterialTheme.colorScheme.primary,
-                containerAlpha = 0.90f,
-                accentBorderColor = MaterialTheme.colorScheme.primary,
-                shadowElevation = 10.dp,
-                modifier = Modifier.size(50.dp)
+                color = MaterialTheme.colorScheme.primary,
+                shadowElevation = 6.dp,
+                modifier = Modifier.size(48.dp)
             ) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
@@ -121,58 +119,49 @@ fun AlphabetFastScroller(
             }
         }
 
-        GlassSurface(
-            shape = CircleShape,
-            containerColor = VgmGlassElevated,
-            containerAlpha = 0.62f,
+        Column(
             modifier = Modifier
-                .width(26.dp)
+                .width(24.dp)
                 .fillMaxHeight()
                 .padding(vertical = 8.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(vertical = 8.dp)
-                    .onSizeChanged { size ->
-                        railHeightPx = size.height.coerceAtLeast(1)
+                .onSizeChanged { size ->
+                    railHeightPx = size.height.coerceAtLeast(1)
+                }
+                .pointerInput(letters, letterIndexMap) {
+                    detectTapGestures { offset ->
+                        handleTouchY(offset.y)
+                        draggingLetter = null
                     }
-                    .pointerInput(letters, letterIndexMap) {
-                        detectTapGestures { offset ->
-                            handleTouchY(offset.y)
-                            draggingLetter = null
-                        }
-                    }
-                    .pointerInput(letters, letterIndexMap) {
-                        detectVerticalDragGestures(
-                            onDragStart = { offset -> handleTouchY(offset.y) },
-                            onVerticalDrag = { change, _ ->
-                                change.consume()
-                                handleTouchY(change.position.y)
-                            },
-                            onDragEnd = { draggingLetter = null },
-                            onDragCancel = { draggingLetter = null }
-                        )
-                    }
-                    .testTag("alphabet_fast_scroller"),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.SpaceEvenly
-            ) {
-                letters.forEach { letter ->
-                    val hasSongs = letterIndexMap.containsKey(letter)
-                    val isSelected = draggingLetter == letter || (draggingLetter == null && activeLetter == letter)
-                    Text(
-                        text = letter.toString(),
-                        fontSize = 10.sp,
-                        lineHeight = 11.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        color = when {
-                            isSelected -> MaterialTheme.colorScheme.primary
-                            hasSongs -> MaterialTheme.colorScheme.onSurface
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-                        }
+                }
+                .pointerInput(letters, letterIndexMap) {
+                    detectVerticalDragGestures(
+                        onDragStart = { offset -> handleTouchY(offset.y) },
+                        onVerticalDrag = { change, _ ->
+                            change.consume()
+                            handleTouchY(change.position.y)
+                        },
+                        onDragEnd = { draggingLetter = null },
+                        onDragCancel = { draggingLetter = null }
                     )
                 }
+                .testTag("alphabet_fast_scroller"),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceEvenly
+        ) {
+            letters.forEach { letter ->
+                val hasSongs = letterIndexMap.containsKey(letter)
+                val isSelected = draggingLetter == letter || (draggingLetter == null && activeLetter == letter)
+                Text(
+                    text = letter.toString(),
+                    fontSize = 10.sp,
+                    lineHeight = 11.sp,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    color = when {
+                        isSelected -> MaterialTheme.colorScheme.primary
+                        hasSongs -> MaterialTheme.colorScheme.onSurface
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                    }
+                )
             }
         }
     }

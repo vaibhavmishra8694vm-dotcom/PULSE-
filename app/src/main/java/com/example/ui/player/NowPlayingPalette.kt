@@ -19,6 +19,7 @@ import androidx.palette.graphics.Palette
 import coil.imageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
+import com.example.ui.theme.LocalVgmDarkTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -33,7 +34,8 @@ data class NowPlayingColors(
 
 internal fun ensureReadableAccent(
     candidate: Color?,
-    fallbackAccent: Color
+    fallbackAccent: Color,
+    isDarkTheme: Boolean = true
 ): Color {
     if (candidate == null) return fallbackAccent
     val lum = candidate.luminance()
@@ -41,39 +43,68 @@ internal fun ensureReadableAccent(
     val minChannel = minOf(candidate.red, candidate.green, candidate.blue)
     val saturationSpread = maxChannel - minChannel
 
-    return when {
-        // Too dark and muddy to serve as a primary slider/button accent
-        lum < 0.08f && saturationSpread < 0.12f -> fallbackAccent
-        lum < 0.16f -> lerp(candidate, Color.White, 0.32f)
-        lum > 0.90f && saturationSpread < 0.08f -> lerp(candidate, fallbackAccent, 0.45f)
-        else -> candidate
+    return if (isDarkTheme) {
+        when {
+            lum < 0.08f && saturationSpread < 0.12f -> fallbackAccent
+            lum < 0.16f -> lerp(candidate, Color.White, 0.32f)
+            lum > 0.90f && saturationSpread < 0.08f -> lerp(candidate, fallbackAccent, 0.45f)
+            else -> candidate
+        }
+    } else {
+        when {
+            lum > 0.78f && saturationSpread < 0.12f -> fallbackAccent
+            lum > 0.48f -> lerp(candidate, Color(0xFF111111), 0.36f)
+            lum < 0.03f && saturationSpread < 0.08f -> fallbackAccent
+            else -> candidate
+        }
     }
 }
 
 internal fun calculateContrastingOnColor(accent: Color): Color {
-    return if (accent.luminance() > 0.42f) {
-        Color(0xFF0A0E17)
+    return if (accent.luminance() > 0.32f) {
+        Color(0xFF0A0A0A)
     } else {
-        Color(0xFFF8FAFC)
+        Color(0xFFFAFAFA)
     }
 }
 
 internal fun deriveNowPlayingPalette(
     extractedAccent: Color?,
     fallbackBackground: Color,
-    fallbackAccent: Color
+    fallbackAccent: Color,
+    isDarkTheme: Boolean = true
 ): NowPlayingColors {
-    val accent = ensureReadableAccent(extractedAccent, fallbackAccent)
+    val accent = ensureReadableAccent(extractedAccent, fallbackAccent, isDarkTheme)
     val onAccent = calculateContrastingOnColor(accent)
-    val tintSource = extractedAccent ?: fallbackAccent
 
-    return NowPlayingColors(
-        accent = accent,
-        onAccent = onAccent,
-        backgroundTop = lerp(fallbackBackground, tintSource, 0.34f),
-        backgroundMiddle = lerp(fallbackBackground, tintSource, 0.15f),
-        backgroundBottom = fallbackBackground
-    )
+    // When no album color is extracted (default / disabled), keep the canvas strictly flat pitch-black / pure-white
+    if (extractedAccent == null) {
+        return NowPlayingColors(
+            accent = accent,
+            onAccent = onAccent,
+            backgroundTop = fallbackBackground,
+            backgroundMiddle = fallbackBackground,
+            backgroundBottom = fallbackBackground
+        )
+    }
+
+    return if (isDarkTheme) {
+        NowPlayingColors(
+            accent = accent,
+            onAccent = onAccent,
+            backgroundTop = lerp(fallbackBackground, extractedAccent, 0.30f),
+            backgroundMiddle = lerp(fallbackBackground, extractedAccent, 0.12f),
+            backgroundBottom = fallbackBackground
+        )
+    } else {
+        NowPlayingColors(
+            accent = accent,
+            onAccent = onAccent,
+            backgroundTop = lerp(fallbackBackground, extractedAccent, 0.18f),
+            backgroundMiddle = lerp(fallbackBackground, extractedAccent, 0.07f),
+            backgroundBottom = fallbackBackground
+        )
+    }
 }
 
 @Composable
@@ -82,6 +113,7 @@ fun rememberDynamicNowPlayingColors(
     enabled: Boolean = true
 ): NowPlayingColors {
     val context = LocalContext.current
+    val isDarkTheme = LocalVgmDarkTheme.current
     val fallbackAccent = MaterialTheme.colorScheme.primary
     val fallbackBackground = MaterialTheme.colorScheme.background
 
@@ -118,11 +150,12 @@ fun rememberDynamicNowPlayingColors(
         extractedColor = resolved
     }
 
-    val targetPalette = remember(extractedColor, fallbackBackground, fallbackAccent, enabled) {
+    val targetPalette = remember(extractedColor, fallbackBackground, fallbackAccent, enabled, isDarkTheme) {
         deriveNowPlayingPalette(
             extractedAccent = if (enabled) extractedColor else null,
             fallbackBackground = fallbackBackground,
-            fallbackAccent = fallbackAccent
+            fallbackAccent = fallbackAccent,
+            isDarkTheme = isDarkTheme
         )
     }
 

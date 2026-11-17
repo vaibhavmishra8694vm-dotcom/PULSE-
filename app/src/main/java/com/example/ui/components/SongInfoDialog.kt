@@ -27,8 +27,10 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -41,8 +43,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.example.R
 import com.example.domain.model.Song
-import com.example.ui.theme.VgmGlassBase
-import com.example.ui.theme.VgmGlassElevated
 
 @Composable
 fun SongInfoDialog(
@@ -50,16 +50,12 @@ fun SongInfoDialog(
     onDismiss: () -> Unit
 ) {
     Dialog(onDismissRequest = onDismiss) {
-        GlassSurface(
+        Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("song_info_dialog"),
-            shape = RoundedCornerShape(28.dp),
-            containerColor = VgmGlassElevated,
-            containerAlpha = 0.88f,
-            shadowElevation = 20.dp,
-            enableBackdropBlur = true,
-            blurRadiusDp = 18f
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh
         ) {
             Column(
                 modifier = Modifier
@@ -67,11 +63,9 @@ fun SongInfoDialog(
                     .padding(horizontal = 20.dp, vertical = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                GlassSurface(
+                Surface(
                     shape = CircleShape,
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    containerAlpha = 0.55f,
-                    accentBorderColor = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
                     modifier = Modifier.size(48.dp)
                 ) {
                     Box(
@@ -176,15 +170,11 @@ private fun InfoMetadataRow(
     label: String,
     value: String
 ) {
-    GlassSurface(
-        shape = RoundedCornerShape(16.dp),
-        containerColor = VgmGlassBase,
-        containerAlpha = 0.54f
-    ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 4.dp, vertical = 8.dp),
             verticalAlignment = Alignment.Top
         ) {
             Icon(
@@ -209,5 +199,9 @@ private fun InfoMetadataRow(
                 )
             }
         }
+        HorizontalDivider(
+            thickness = 0.5.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+        )
     }
 }
