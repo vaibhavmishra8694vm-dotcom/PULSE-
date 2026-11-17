@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,12 +37,15 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.domain.model.BlurIntensity
 import com.example.ui.theme.VgmBackgroundDark
 import com.example.ui.theme.VgmGlassBase
 import com.example.ui.theme.VgmGlassSpecularBottom
 import com.example.ui.theme.VgmGlassSpecularTop
 import com.example.ui.theme.VgmTealAccent
 import com.example.ui.theme.VgmVioletSecondary
+
+val LocalGlassBlurIntensity = compositionLocalOf { BlurIntensity.MEDIUM }
 
 /**
  * Full-screen deep obsidian canvas (#080B12) layered with multi-stop radial ambient glows
@@ -135,6 +139,10 @@ fun GlassSurface(
     blurRadiusDp: Float = 16f,
     content: @Composable BoxScope.() -> Unit
 ) {
+    val blurIntensity = LocalGlassBlurIntensity.current
+    val effectiveAlpha = (containerAlpha * blurIntensity.alphaMultiplier).coerceIn(0.32f, 0.90f)
+    val effectiveBlurDp = (blurRadiusDp * blurIntensity.blurScale).coerceAtLeast(2f)
+
     val borderBrush = if (accentBorderColor != null) {
         Brush.verticalGradient(
             colors = listOf(
@@ -154,16 +162,16 @@ fun GlassSurface(
     val glassFillBrush = if (tintColor != null) {
         Brush.verticalGradient(
             colors = listOf(
-                tintColor.copy(alpha = (containerAlpha * 0.36f).coerceIn(0.08f, 0.40f)),
-                containerColor.copy(alpha = containerAlpha),
-                containerColor.copy(alpha = (containerAlpha + 0.08f).coerceAtMost(0.84f))
+                tintColor.copy(alpha = (effectiveAlpha * 0.36f).coerceIn(0.08f, 0.40f)),
+                containerColor.copy(alpha = effectiveAlpha),
+                containerColor.copy(alpha = (effectiveAlpha + 0.08f).coerceAtMost(0.88f))
             )
         )
     } else {
         Brush.verticalGradient(
             colors = listOf(
-                containerColor.copy(alpha = (containerAlpha * 0.92f).coerceIn(0.35f, 0.78f)),
-                containerColor.copy(alpha = (containerAlpha + 0.06f).coerceAtMost(0.82f))
+                containerColor.copy(alpha = (effectiveAlpha * 0.92f).coerceIn(0.35f, 0.82f)),
+                containerColor.copy(alpha = (effectiveAlpha + 0.06f).coerceAtMost(0.86f))
             )
         )
     }
@@ -181,7 +189,7 @@ fun GlassSurface(
 
     val backdropBlurModifier = if (enableBackdropBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         Modifier.graphicsLayer {
-            val radiusPx = (blurRadiusDp * density).coerceAtLeast(1f)
+            val radiusPx = (effectiveBlurDp * density).coerceAtLeast(1f)
             renderEffect = BlurEffect(
                 radiusX = radiusPx,
                 radiusY = radiusPx,

@@ -29,7 +29,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.lyrics.LocalLyricsLoader
+import com.example.data.preferences.SettingsPreferencesRepository
 import com.example.data.preferences.SortPreferencesRepository
+import com.example.data.repository.ListeningHistoryRepository
 import com.example.domain.repository.SongRepository
 import com.example.player.PlayerController
 import com.example.ui.library.LibraryScreen
@@ -59,7 +61,9 @@ class MainActivity : ComponentActivity() {
                         songRepository = appContainer.songRepository,
                         sortPreferencesRepository = appContainer.sortPreferencesRepository,
                         playerController = appContainer.playerController,
-                        lyricsLoader = appContainer.localLyricsLoader
+                        lyricsLoader = appContainer.localLyricsLoader,
+                        settingsPreferencesRepository = appContainer.settingsPreferencesRepository,
+                        listeningHistoryRepository = appContainer.listeningHistoryRepository
                     )
                 }
             }
@@ -73,6 +77,8 @@ fun VgmPlayerRoot(
     sortPreferencesRepository: SortPreferencesRepository,
     playerController: PlayerController,
     lyricsLoader: LocalLyricsLoader? = null,
+    settingsPreferencesRepository: SettingsPreferencesRepository? = null,
+    listeningHistoryRepository: ListeningHistoryRepository? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -85,6 +91,8 @@ fun VgmPlayerRoot(
             sortPreferencesRepository = sortPreferencesRepository,
             playerController = playerController,
             lyricsLoader = lyricsLoader,
+            settingsPreferencesRepository = settingsPreferencesRepository,
+            listeningHistoryRepository = listeningHistoryRepository,
             initialPermissionGranted = initialGranted
         )
     )
@@ -168,7 +176,8 @@ fun VgmPlayerRoot(
             LibraryScreen(
                 uiState = uiState,
                 playerState = playerState,
-                onRefresh = viewModel::rescanLibrary,
+                onRefresh = { viewModel.rescanLibrary(showFeedbackSnackbar = false) },
+                onRefreshWithFeedback = { viewModel.rescanLibrary(showFeedbackSnackbar = true) },
                 onOpenSearch = viewModel::onOpenSearch,
                 onCloseSearch = viewModel::onCloseSearch,
                 onSearchQueryChange = viewModel::onSearchQueryChange,
@@ -192,6 +201,7 @@ fun VgmPlayerRoot(
                 onShowSongInfo = viewModel::onShowSongInfo,
                 onDismissSongInfo = viewModel::onDismissSongInfo,
                 onClearQueueFeedback = viewModel::onClearQueueFeedback,
+                onClearStatusSnackbar = viewModel::onClearStatusSnackbar,
                 onTogglePlayPause = viewModel::onTogglePlayPause,
                 onNextTrack = viewModel::onNextTrack,
                 onPreviousTrack = viewModel::onPreviousTrack,
@@ -209,6 +219,30 @@ fun VgmPlayerRoot(
                 onSelectAudioOutputDevice = viewModel::onSelectAudioOutputDevice,
                 onLoadLyrics = viewModel::loadLyrics,
                 onDismissPlaybackError = viewModel::clearPlaybackError,
+                onUpdateProfile = { name, accentIdx ->
+                    viewModel.onUpdateDisplayName(name)
+                    viewModel.onUpdateAvatarAccent(accentIdx)
+                },
+                onSetGaplessPlayback = viewModel::onSetGaplessPlayback,
+                onSetCrossfadeSeconds = viewModel::onSetCrossfadeSeconds,
+                onSetAutoplaySimilarTracks = viewModel::onSetAutoplaySimilarTracks,
+                onSetAudioFocusAndHeadset = viewModel::onSetAudioFocusAndHeadset,
+                onSetPlaybackSpeed = viewModel::onSetPlaybackSpeed,
+                onSetMinTrackDurationSeconds = viewModel::onSetMinTrackDurationSeconds,
+                onLoadDeviceFolders = viewModel::onLoadDeviceFolders,
+                onToggleExcludedFolder = viewModel::onToggleExcludedFolder,
+                onClearCacheAndRescan = viewModel::onClearCacheAndRescan,
+                onSetBlurIntensity = viewModel::onSetBlurIntensity,
+                onSetDynamicAlbumArtColors = viewModel::onSetDynamicAlbumArtColors,
+                onSetKeepScreenOnNowPlaying = viewModel::onSetKeepScreenOnNowPlaying,
+                onSetPrivateSession = viewModel::onSetPrivateSession,
+                onSetEqualizerEnabled = viewModel::onSetEqualizerEnabled,
+                onSelectEqualizerPreset = viewModel::onSelectEqualizerPreset,
+                onSetEqualizerBandLevel = viewModel::onSetEqualizerBandLevel,
+                onSetBassBoostStrength = viewModel::onSetBassBoostStrength,
+                onClearListeningHistoryAndStats = viewModel::onClearListeningHistoryAndStats,
+                onPlayRecentRecord = viewModel::onPlayRecentRecord,
+                onPlayStatSong = viewModel::onPlayStatSong,
                 modifier = modifier
             )
         }

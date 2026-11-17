@@ -140,4 +140,71 @@
     <string name="lyrics_unavailable_hint">Supports .lrc sidecar files or embedded MP3, FLAC, OGG, and M4A lyrics tags.</string>
     <string name="lyrics_synced_badge">Synced • %1$s</string>
     <string name="lyrics_plain_badge">Embedded • %1$s</string>
+
+    <!-- Navigation Drawer -->
+    <string name="open_drawer_desc">Open navigation menu</string>
+    <string name="drawer_subtitle_offline">100% Offline • Local Library</string>
+    <string name="drawer_edit_profile_desc">Edit listener profile</string>
+    <string name="drawer_item_listening_stats">Listening Stats</string>
+    <string name="drawer_badge_new">New</string>
+    <string name="drawer_item_recents">Recents</string>
+    <string name="drawer_item_equalizer">Equalizer &amp; Audio DSP</string>
+    <string name="drawer_item_rescan">Rescan Device Audio</string>
+    <string name="drawer_item_settings">Settings and privacy</string>
+    <string name="drawer_footer_offline">Zero Internet • Pure Local Playback</string>
+
+    <!-- Profile Editor -->
+    <string name="profile_dialog_title">Listener Profile</string>
+    <string name="profile_name_label">Display Name</string>
+    <string name="profile_accent_label">Avatar Accent Color</string>
+    <string name="save_button">Save</string>
+
+    <!-- Listening Stats -->
+    <string name="stats_title">Listening Stats</string>
+    <string name="stats_total_tracks">Library Tracks</string>
+    <string name="stats_total_time">Listening Time</string>
+    <string name="stats_total_plays">Total Plays</string>
+    <string name="stats_top_artists">Top Artists</string>
+    <string name="stats_most_played">Most Played Tracks</string>
+    <string name="stats_empty_title">No listening stats yet</string>
+    <string name="stats_empty_body">Play tracks from your local library to build your personal offline listening breakdown.</string>
+    <string name="stats_private_session_notice">Private Session is On — new plays are paused from stats and history.</string>
+
+    <!-- Recents -->
+    <string name="recents_title">Recents</string>
+    <string name="recents_clear_button">Clear</string>
+    <string name="recents_empty_title">No recent plays yet</string>
+    <string name="recents_empty_body">Tracks you play appear here for quick offline resume. Turn off Private Session in Settings to log plays.</string>
+
+    <!-- Equalizer & Audio DSP -->
+    <string name="equalizer_title">Equalizer &amp; DSP</string>
+    <string name="equalizer_master_label">Audio Effects Engine</string>
+    <string name="equalizer_master_on">Active • Hardware DSP</string>
+    <string name="equalizer_master_off">Bypassed • Flat Output</string>
+    <string name="equalizer_presets_title">Sound Presets</string>
+    <string name="equalizer_bands_title">5-Band Graphic Equalizer</string>
+    <string name="equalizer_bass_boost_title">Bass Boost</string>
+
+    <!-- Settings and Privacy -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_search_desc">Search settings</string>
+    <string name="settings_search_placeholder">Search settings…</string>
+    <string name="settings_no_matches">No settings matched your query.</string>
+    <string name="settings_quick_crossfade">Gapless &amp; Crossfade</string>
+    <string name="settings_quick_private">Private Session</string>
+    <string name="settings_on">On</string>
+    <string name="settings_off">Off</string>
+    <string name="settings_gapless_badge">Gapless</string>
+    <string name="settings_crossfade_badge">%1$ds Crossfade</string>
+    <string name="settings_group_profile">Profile &amp; Personalization</string>
+    <string name="settings_group_playback">Playback</string>
+    <string name="settings_group_audio">Audio Quality &amp; DSP</string>
+    <string name="settings_group_library">Library &amp; Storage</string>
+    <string name="settings_group_appearance">Appearance &amp; Display</string>
+    <string name="settings_group_privacy">Privacy &amp; Data</string>
+    <string name="settings_group_about">About &amp; Support</string>
+    <string name="clear_history_dialog_title">Clear Listening History &amp; Stats?</string>
+    <string name="clear_history_dialog_body">This will permanently erase all local play counts, listening time totals, and recent track history on this device.</string>
+    <string name="clear_confirm_button">Clear All</string>
+    <string name="licenses_dialog_title">Open Source Licenses</string>
 </resources>

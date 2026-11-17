@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.util.Base64
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -12,7 +13,9 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -44,8 +47,10 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.outlined.Album
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
@@ -53,7 +58,9 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -81,17 +88,28 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.R
+import com.example.domain.model.BlurIntensity
+import com.example.domain.model.EqualizerPresetOption
+import com.example.domain.model.MostPlayedSongStat
 import com.example.domain.model.PlayerState
+import com.example.domain.model.RecentPlayRecord
 import com.example.domain.model.RemovedQueueItem
 import com.example.domain.model.Song
 import com.example.domain.model.SongLyrics
 import com.example.domain.model.SortOption
 import com.example.ui.components.AmbientGlassBackground
 import com.example.ui.components.GlassSurface
+import com.example.ui.components.LocalGlassBlurIntensity
 import com.example.ui.components.SongInfoDialog
+import com.example.ui.drawer.ListeningStatsScreen
+import com.example.ui.drawer.ProfileEditDialog
+import com.example.ui.drawer.RecentsScreen
+import com.example.ui.drawer.VgmNavigationDrawerSheet
+import com.example.ui.equalizer.EqualizerScreen
 import com.example.ui.player.MiniPlayerBar
 import com.example.ui.player.NowPlayingScreen
 import com.example.ui.player.QueueScreen
+import com.example.ui.settings.SettingsScreen
 import com.example.ui.theme.VgmGlassElevated
 import kotlinx.coroutines.launch
 
@@ -117,11 +135,20 @@ private fun decodeRouteArg(encoded: String): String {
     }.getOrDefault(encoded)
 }
 
+private enum class DrawerOverlayDestination {
+    NONE,
+    STATS,
+    RECENTS,
+    EQUALIZER,
+    SETTINGS
+}
+
 @Composable
 fun LibraryScreen(
     uiState: LibraryUiState,
     playerState: PlayerState,
     onRefresh: () -> Unit,
+    onRefreshWithFeedback: () -> Unit = onRefresh,
     onOpenSearch: () -> Unit,
     onCloseSearch: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
@@ -136,6 +163,7 @@ fun LibraryScreen(
     onShowSongInfo: (Song) -> Unit,
     onDismissSongInfo: () -> Unit,
     onClearQueueFeedback: () -> Unit,
+    onClearStatusSnackbar: () -> Unit = {},
     onTogglePlayPause: () -> Unit,
     onNextTrack: () -> Unit,
     onPreviousTrack: () -> Unit,
@@ -153,14 +181,38 @@ fun LibraryScreen(
     onSelectAudioOutputDevice: (Int?) -> Unit,
     onLoadLyrics: suspend (Song) -> SongLyrics,
     onDismissPlaybackError: () -> Unit,
+    onUpdateProfile: (String, Int) -> Unit = { _, _ -> },
+    onSetGaplessPlayback: (Boolean) -> Unit = {},
+    onSetCrossfadeSeconds: (Int) -> Unit = {},
+    onSetAutoplaySimilarTracks: (Boolean) -> Unit = {},
+    onSetAudioFocusAndHeadset: (Boolean) -> Unit = {},
+    onSetPlaybackSpeed: (Float) -> Unit = {},
+    onSetMinTrackDurationSeconds: (Int) -> Unit = {},
+    onLoadDeviceFolders: () -> Unit = {},
+    onToggleExcludedFolder: (String) -> Unit = {},
+    onClearCacheAndRescan: () -> Unit = {},
+    onSetBlurIntensity: (BlurIntensity) -> Unit = {},
+    onSetDynamicAlbumArtColors: (Boolean) -> Unit = {},
+    onSetKeepScreenOnNowPlaying: (Boolean) -> Unit = {},
+    onSetPrivateSession: (Boolean) -> Unit = {},
+    onSetEqualizerEnabled: (Boolean) -> Unit = {},
+    onSelectEqualizerPreset: (EqualizerPresetOption) -> Unit = {},
+    onSetEqualizerBandLevel: (Int, Int) -> Unit = { _, _ -> },
+    onSetBassBoostStrength: (Int) -> Unit = {},
+    onClearListeningHistoryAndStats: () -> Unit = {},
+    onPlayRecentRecord: (RecentPlayRecord) -> Unit = {},
+    onPlayStatSong: (MostPlayedSongStat) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     var isNowPlayingOpen by rememberSaveable { mutableStateOf(false) }
     var isQueueOpen by rememberSaveable { mutableStateOf(false) }
+    var activeOverlay by rememberSaveable { mutableStateOf(DrawerOverlayDestination.NONE) }
+    var showProfileEditDialog by rememberSaveable { mutableStateOf(false) }
 
     // Hoist scroll states for all 3 tabs so scroll positions persist cleanly across tab switches
     val songsListState = rememberLazyListState()
@@ -213,6 +265,15 @@ fun LibraryScreen(
         onClearQueueFeedback()
     }
 
+    LaunchedEffect(uiState.statusSnackbarMessage) {
+        val statusMsg = uiState.statusSnackbarMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(
+            message = statusMsg,
+            duration = SnackbarDuration.Short
+        )
+        onClearStatusSnackbar()
+    }
+
     val shareSong: (Song) -> Unit = remember(context, snackbarHostState, coroutineScope) {
         { song ->
             shareAudioFile(
@@ -235,6 +296,11 @@ fun LibraryScreen(
     val isCurrentlyPlaying = playerState.isPlaying
     val isNowPlayingVisible = isNowPlayingOpen && playerState.currentSong != null
     val isQueueVisible = isQueueOpen && playerState.currentSong != null
+    val isDrawerOverlayVisible = activeOverlay != DrawerOverlayDestination.NONE
+
+    BackHandler(enabled = drawerState.isOpen) {
+        coroutineScope.launch { drawerState.close() }
+    }
 
     val hasMiniPlayer = playerState.currentSong != null
     val hasBottomNav = isTopLevelTab && !isNowPlayingVisible
@@ -243,9 +309,52 @@ fun LibraryScreen(
         (if (hasMiniPlayer) 82.dp else 0.dp) +
         (if (hasBottomNav) 80.dp else 0.dp)
 
-    Box(modifier = modifier.fillMaxSize()) {
-        // Layered ambient obsidian canvas with soft teal & violet glows
-        AmbientGlassBackground()
+    CompositionLocalProvider(LocalGlassBlurIntensity provides uiState.settings.blurIntensity) {
+        ModalNavigationDrawer(
+            drawerState = drawerState,
+            gesturesEnabled = !isNowPlayingVisible && !isQueueVisible && !isDrawerOverlayVisible,
+            drawerContent = {
+                VgmNavigationDrawerSheet(
+                    settings = uiState.settings,
+                    onEditProfile = {
+                        showProfileEditDialog = true
+                    },
+                    onOpenListeningStats = {
+                        coroutineScope.launch {
+                            drawerState.close()
+                            activeOverlay = DrawerOverlayDestination.STATS
+                        }
+                    },
+                    onOpenRecents = {
+                        coroutineScope.launch {
+                            drawerState.close()
+                            activeOverlay = DrawerOverlayDestination.RECENTS
+                        }
+                    },
+                    onOpenEqualizer = {
+                        coroutineScope.launch {
+                            drawerState.close()
+                            activeOverlay = DrawerOverlayDestination.EQUALIZER
+                        }
+                    },
+                    onRescanAudio = {
+                        coroutineScope.launch {
+                            drawerState.close()
+                            onRefreshWithFeedback()
+                        }
+                    },
+                    onOpenSettings = {
+                        coroutineScope.launch {
+                            drawerState.close()
+                            activeOverlay = DrawerOverlayDestination.SETTINGS
+                        }
+                    }
+                )
+            }
+        ) {
+            Box(modifier = modifier.fillMaxSize()) {
+                // Layered ambient obsidian canvas with soft teal & violet glows
+                AmbientGlassBackground()
 
         Scaffold(
             modifier = Modifier
@@ -283,7 +392,10 @@ fun LibraryScreen(
                         onCloseSearch = onCloseSearch,
                         onSearchQueryChange = onSearchQueryChange,
                         onSortOptionChange = onSortOptionChange,
-                        onRefresh = onRefresh
+                        onRefresh = onRefreshWithFeedback,
+                        onOpenDrawer = {
+                            coroutineScope.launch { drawerState.open() }
+                        }
                     )
                 }
             }
@@ -510,7 +622,9 @@ fun LibraryScreen(
                     navController.navigate("artist_detail/${encodeRouteArg(artistKey)}") {
                         launchSingleTop = true
                     }
-                }
+                },
+                dynamicAlbumArtColors = uiState.settings.dynamicAlbumArtColors,
+                keepScreenOn = uiState.settings.keepScreenOnNowPlaying
             )
         }
 
@@ -536,11 +650,101 @@ fun LibraryScreen(
             )
         }
 
+        AnimatedVisibility(
+            visible = activeOverlay == DrawerOverlayDestination.STATS,
+            enter = slideInHorizontally(initialOffsetX = { it / 2 }) + fadeIn(),
+            exit = slideOutHorizontally(targetOffsetX = { it / 2 }) + fadeOut()
+        ) {
+            ListeningStatsScreen(
+                stats = uiState.listeningStats,
+                isPrivateSession = uiState.settings.privateSession,
+                onBack = { activeOverlay = DrawerOverlayDestination.NONE },
+                onPlayMostPlayedSong = { stat ->
+                    onPlayStatSong(stat)
+                    activeOverlay = DrawerOverlayDestination.NONE
+                }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = activeOverlay == DrawerOverlayDestination.RECENTS,
+            enter = slideInHorizontally(initialOffsetX = { it / 2 }) + fadeIn(),
+            exit = slideOutHorizontally(targetOffsetX = { it / 2 }) + fadeOut()
+        ) {
+            RecentsScreen(
+                recentPlays = uiState.recentPlays,
+                onBack = { activeOverlay = DrawerOverlayDestination.NONE },
+                onPlayRecent = { record ->
+                    onPlayRecentRecord(record)
+                    activeOverlay = DrawerOverlayDestination.NONE
+                },
+                onClearHistory = onClearListeningHistoryAndStats
+            )
+        }
+
+        AnimatedVisibility(
+            visible = activeOverlay == DrawerOverlayDestination.EQUALIZER,
+            enter = slideInHorizontally(initialOffsetX = { it / 2 }) + fadeIn(),
+            exit = slideOutHorizontally(targetOffsetX = { it / 2 }) + fadeOut()
+        ) {
+            EqualizerScreen(
+                settings = uiState.settings,
+                onBack = { activeOverlay = DrawerOverlayDestination.NONE },
+                onSetEnabled = onSetEqualizerEnabled,
+                onSelectPreset = onSelectEqualizerPreset,
+                onSetBandLevel = onSetEqualizerBandLevel,
+                onSetBassBoost = onSetBassBoostStrength
+            )
+        }
+
+        AnimatedVisibility(
+            visible = activeOverlay == DrawerOverlayDestination.SETTINGS,
+            enter = slideInHorizontally(initialOffsetX = { it / 2 }) + fadeIn(),
+            exit = slideOutHorizontally(targetOffsetX = { it / 2 }) + fadeOut()
+        ) {
+            SettingsScreen(
+                settings = uiState.settings,
+                deviceFolders = uiState.deviceFolders,
+                isLoadingFolders = uiState.isLoadingFolders,
+                onBack = { activeOverlay = DrawerOverlayDestination.NONE },
+                onOpenProfileEditor = { showProfileEditDialog = true },
+                onSetGaplessPlayback = onSetGaplessPlayback,
+                onSetCrossfadeSeconds = onSetCrossfadeSeconds,
+                onSetAutoplaySimilarTracks = onSetAutoplaySimilarTracks,
+                onSetAudioFocusAndHeadset = onSetAudioFocusAndHeadset,
+                onOpenEqualizer = { activeOverlay = DrawerOverlayDestination.EQUALIZER },
+                onSetPlaybackSpeed = onSetPlaybackSpeed,
+                onSetMinTrackDurationSeconds = onSetMinTrackDurationSeconds,
+                onLoadDeviceFolders = onLoadDeviceFolders,
+                onToggleExcludedFolder = onToggleExcludedFolder,
+                onClearCacheAndRescan = {
+                    onClearCacheAndRescan()
+                    activeOverlay = DrawerOverlayDestination.NONE
+                },
+                onSetBlurIntensity = onSetBlurIntensity,
+                onSetDynamicAlbumArtColors = onSetDynamicAlbumArtColors,
+                onSetKeepScreenOnNowPlaying = onSetKeepScreenOnNowPlaying,
+                onSetPrivateSession = onSetPrivateSession,
+                onClearListeningHistoryAndStats = onClearListeningHistoryAndStats
+            )
+        }
+
         uiState.songForInfoDialog?.let { infoSong ->
             SongInfoDialog(
                 song = infoSong,
                 onDismiss = onDismissSongInfo
             )
+        }
+
+        if (showProfileEditDialog) {
+            ProfileEditDialog(
+                currentName = uiState.settings.displayName,
+                currentAccentIndex = uiState.settings.avatarAccentIndex,
+                onSave = onUpdateProfile,
+                onDismiss = { showProfileEditDialog = false }
+            )
+        }
+            }
         }
     }
 }

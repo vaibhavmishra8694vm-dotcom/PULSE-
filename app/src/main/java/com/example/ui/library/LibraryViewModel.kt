@@ -4,10 +4,19 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.lyrics.LocalLyricsLoader
+import com.example.data.preferences.SettingsPreferencesRepository
 import com.example.data.preferences.SortPreferencesRepository
+import com.example.data.repository.ListeningHistoryRepository
 import com.example.domain.model.Album
+import com.example.domain.model.AppSettings
 import com.example.domain.model.Artist
+import com.example.domain.model.BlurIntensity
+import com.example.domain.model.DeviceFolder
+import com.example.domain.model.EqualizerPresetOption
+import com.example.domain.model.ListeningStats
+import com.example.domain.model.MostPlayedSongStat
 import com.example.domain.model.PlayerState
+import com.example.domain.model.RecentPlayRecord
 import com.example.domain.model.RemovedQueueItem
 import com.example.domain.model.Song
 import com.example.domain.model.SongLyrics
@@ -22,6 +31,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -32,6 +43,8 @@ class LibraryViewModel(
     private val sortPreferencesRepository: SortPreferencesRepository,
     private val playerController: PlayerController,
     private val lyricsLoader: LocalLyricsLoader? = null,
+    private val settingsPreferencesRepository: SettingsPreferencesRepository? = null,
+    private val listeningHistoryRepository: ListeningHistoryRepository? = null,
     initialPermissionGranted: Boolean = false
 ) : ViewModel() {
 
@@ -44,7 +57,10 @@ class LibraryViewModel(
         val hasCompletedInitialScan: Boolean = false,
         val errorMessage: String? = null,
         val songForInfoDialog: Song? = null,
-        val queueFeedback: QueueFeedback? = null
+        val queueFeedback: QueueFeedback? = null,
+        val deviceFolders: List<DeviceFolder> = emptyList(),
+        val isLoadingFolders: Boolean = false,
+        val statusSnackbarMessage: String? = null
     )
 
     private val controlState = MutableStateFlow(
@@ -66,8 +82,15 @@ class LibraryViewModel(
 
     val playerState: StateFlow<PlayerState> = playerController.playerState
 
-    val uiState: StateFlow<LibraryUiState> = combine(
-        songRepository.observeSongs(),
+    private val librarySongsFlow = songRepository.observeSongs()
+    private val settingsFlow = settingsPreferencesRepository?.settings ?: flowOf(AppSettings())
+    private val recentPlaysFlow = listeningHistoryRepository?.observeRecentPlays() ?: flowOf(emptyList())
+    private val listeningStatsFlow = listeningHistoryRepository?.observeListeningStats(
+        librarySongsFlow.map { it.size }
+    ) ?: librarySongsFlow.map { songs -> ListeningStats(totalTracksInLibrary = songs.size) }
+
+    private val baseLibraryFlow = combine(
+        librarySongsFlow,
         songRepository.observeLikedSongIds(),
         sortPreferencesRepository.sortOption,
         debouncedSearchQuery,
@@ -138,7 +161,23 @@ class LibraryViewModel(
             hasCompletedInitialScan = controls.hasCompletedInitialScan || cachedSongs.isNotEmpty(),
             errorMessage = controls.errorMessage,
             songForInfoDialog = controls.songForInfoDialog,
-            queueFeedback = controls.queueFeedback
+            queueFeedback = controls.queueFeedback,
+            deviceFolders = controls.deviceFolders,
+            isLoadingFolders = controls.isLoadingFolders,
+            statusSnackbarMessage = controls.statusSnackbarMessage
+        )
+    }
+
+    val uiState: StateFlow<LibraryUiState> = combine(
+        baseLibraryFlow,
+        settingsFlow,
+        recentPlaysFlow,
+        listeningStatsFlow
+    ) { baseState, settings, recents, stats ->
+        baseState.copy(
+            settings = settings,
+            recentPlays = recents,
+            listeningStats = stats
         )
     }.stateIn(
         scope = viewModelScope,
@@ -185,7 +224,7 @@ class LibraryViewModel(
         }
     }
 
-    fun rescanLibrary() {
+    fun rescanLibrary(showFeedbackSnackbar: Boolean = false) {
         if (controlState.value.permissionState != PermissionState.GRANTED) return
         if (activeScanJob?.isActive == true) return
 
@@ -194,11 +233,16 @@ class LibraryViewModel(
             val result = songRepository.rescanDeviceAudio()
             controlState.update { state ->
                 result.fold(
-                    onSuccess = {
+                    onSuccess = { count ->
                         state.copy(
                             isRefreshing = false,
                             hasCompletedInitialScan = true,
-                            errorMessage = null
+                            errorMessage = null,
+                            statusSnackbarMessage = if (showFeedbackSnackbar) {
+                                "Scanned $count local tracks"
+                            } else {
+                                state.statusSnackbarMessage
+                            }
                         )
                     },
                     onFailure = { throwable ->
@@ -211,6 +255,194 @@ class LibraryViewModel(
                 )
             }
         }
+    }
+
+    fun onClearStatusSnackbar() {
+        controlState.update { it.copy(statusSnackbarMessage = null) }
+    }
+
+    fun onUpdateDisplayName(name: String) {
+        viewModelScope.launch {
+            settingsPreferencesRepository?.setDisplayName(name)
+        }
+    }
+
+    fun onUpdateAvatarAccent(index: Int) {
+        viewModelScope.launch {
+            settingsPreferencesRepository?.setAvatarAccentIndex(index)
+        }
+    }
+
+    fun onSetGaplessPlayback(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsPreferencesRepository?.setGaplessPlayback(enabled)
+        }
+    }
+
+    fun onSetCrossfadeSeconds(seconds: Int) {
+        viewModelScope.launch {
+            settingsPreferencesRepository?.setCrossfadeSeconds(seconds)
+        }
+    }
+
+    fun onSetAutoplaySimilarTracks(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsPreferencesRepository?.setAutoplaySimilarTracks(enabled)
+        }
+    }
+
+    fun onSetAudioFocusAndHeadset(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsPreferencesRepository?.setAudioFocusAndHeadset(enabled)
+        }
+    }
+
+    fun onSetPlaybackSpeed(speed: Float) {
+        viewModelScope.launch {
+            settingsPreferencesRepository?.setPlaybackSpeed(speed)
+        }
+    }
+
+    fun onSetMinTrackDurationSeconds(seconds: Int) {
+        viewModelScope.launch {
+            settingsPreferencesRepository?.setMinTrackDurationSeconds(seconds)
+            activeScanJob?.cancel()
+            activeScanJob = null
+            rescanLibrary(showFeedbackSnackbar = true)
+        }
+    }
+
+    fun onLoadDeviceFolders() {
+        viewModelScope.launch {
+            controlState.update { it.copy(isLoadingFolders = true) }
+            val result = songRepository.scanDeviceFolders()
+            controlState.update { state ->
+                state.copy(
+                    isLoadingFolders = false,
+                    deviceFolders = result.getOrDefault(emptyList())
+                )
+            }
+        }
+    }
+
+    fun onToggleExcludedFolder(folderPath: String) {
+        viewModelScope.launch {
+            settingsPreferencesRepository?.toggleExcludedFolder(folderPath)
+            val refreshed = songRepository.scanDeviceFolders().getOrNull()
+            if (refreshed != null) {
+                controlState.update { it.copy(deviceFolders = refreshed) }
+            }
+            activeScanJob?.cancel()
+            activeScanJob = null
+            rescanLibrary(showFeedbackSnackbar = false)
+        }
+    }
+
+    fun onClearCacheAndRescan() {
+        if (controlState.value.permissionState != PermissionState.GRANTED) return
+        activeScanJob?.cancel()
+        activeScanJob = viewModelScope.launch {
+            controlState.update { it.copy(isRefreshing = true, errorMessage = null) }
+            val result = songRepository.clearCacheAndRescan()
+            controlState.update { state ->
+                result.fold(
+                    onSuccess = { count ->
+                        state.copy(
+                            isRefreshing = false,
+                            hasCompletedInitialScan = true,
+                            statusSnackbarMessage = "Cache cleared • Found $count tracks"
+                        )
+                    },
+                    onFailure = { throwable ->
+                        state.copy(
+                            isRefreshing = false,
+                            hasCompletedInitialScan = true,
+                            errorMessage = throwable.localizedMessage ?: "Failed to rescan library"
+                        )
+                    }
+                )
+            }
+        }
+    }
+
+    fun onSetBlurIntensity(intensity: BlurIntensity) {
+        viewModelScope.launch {
+            settingsPreferencesRepository?.setBlurIntensity(intensity)
+        }
+    }
+
+    fun onSetDynamicAlbumArtColors(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsPreferencesRepository?.setDynamicAlbumArtColors(enabled)
+        }
+    }
+
+    fun onSetKeepScreenOnNowPlaying(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsPreferencesRepository?.setKeepScreenOnNowPlaying(enabled)
+        }
+    }
+
+    fun onSetPrivateSession(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsPreferencesRepository?.setPrivateSession(enabled)
+        }
+    }
+
+    fun onSetEqualizerEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsPreferencesRepository?.setEqualizerEnabled(enabled)
+        }
+    }
+
+    fun onSelectEqualizerPreset(preset: EqualizerPresetOption) {
+        viewModelScope.launch {
+            settingsPreferencesRepository?.setEqualizerPreset(preset)
+        }
+    }
+
+    fun onSetEqualizerBandLevel(bandIndex: Int, levelMb: Int) {
+        viewModelScope.launch {
+            settingsPreferencesRepository?.setEqualizerBandLevel(bandIndex, levelMb)
+        }
+    }
+
+    fun onSetBassBoostStrength(strength: Int) {
+        viewModelScope.launch {
+            settingsPreferencesRepository?.setBassBoostStrength(strength)
+        }
+    }
+
+    fun onClearListeningHistoryAndStats() {
+        viewModelScope.launch {
+            listeningHistoryRepository?.clearAllHistoryAndStats()
+            controlState.update {
+                it.copy(statusSnackbarMessage = "Listening history and stats cleared")
+            }
+        }
+    }
+
+    fun onPlayRecentRecord(record: RecentPlayRecord) {
+        val state = uiState.value
+        val library = state.allSongs.ifEmpty { state.songs }
+        val matched = library.firstOrNull { it.id == record.songId } ?: Song(
+            id = record.songId,
+            title = record.title,
+            artist = record.artist,
+            album = record.album,
+            durationMs = record.durationMs,
+            albumArtUri = record.albumArtUri,
+            contentUri = record.contentUri
+        )
+        val queue = if (library.any { it.id == matched.id }) library else listOf(matched)
+        playerController.play(matched, queue, "Recents")
+    }
+
+    fun onPlayStatSong(stat: MostPlayedSongStat) {
+        val state = uiState.value
+        val library = state.allSongs.ifEmpty { state.songs }
+        val matched = library.firstOrNull { it.id == stat.songId } ?: return
+        playerController.play(matched, library, "Most Played")
     }
 
     fun onOpenSearch() {
@@ -476,6 +708,8 @@ class LibraryViewModel(
             sortPreferencesRepository: SortPreferencesRepository,
             playerController: PlayerController,
             lyricsLoader: LocalLyricsLoader? = null,
+            settingsPreferencesRepository: SettingsPreferencesRepository? = null,
+            listeningHistoryRepository: ListeningHistoryRepository? = null,
             initialPermissionGranted: Boolean
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
@@ -485,6 +719,8 @@ class LibraryViewModel(
                     sortPreferencesRepository = sortPreferencesRepository,
                     playerController = playerController,
                     lyricsLoader = lyricsLoader,
+                    settingsPreferencesRepository = settingsPreferencesRepository,
+                    listeningHistoryRepository = listeningHistoryRepository,
                     initialPermissionGranted = initialPermissionGranted
                 ) as T
             }

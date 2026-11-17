@@ -15,16 +15,60 @@ class MediaStoreAudioScanner(
 ) {
     companion object {
         const val MIN_DURATION_MS = 10_000L
-        private val ALBUM_ART_BASE_URI: Uri = Uri.parse("content://media/external/audio/albumart")
+        private val ALBUM_ART_BASE_URI: Uri by lazy {
+            Uri.parse("content://media/external/audio/albumart")
+        }
+
+        fun extractFolderPath(
+            dataPath: String?,
+            relativePath: String?
+        ): String? {
+            if (!dataPath.isNullOrBlank()) {
+                val normalized = dataPath.trim().replace('\\', '/')
+                val lastSlash = normalized.lastIndexOf('/')
+                if (lastSlash > 0) {
+                    return normalized.substring(0, lastSlash).trimEnd('/')
+                }
+            }
+            if (!relativePath.isNullOrBlank()) {
+                return relativePath.trim().replace('\\', '/').trimEnd('/')
+            }
+            return null
+        }
+
+        fun formatFolderDisplayName(folderPath: String): String {
+            val trimmed = folderPath.trimEnd('/')
+            val last = trimmed.substringAfterLast('/')
+            return last.ifBlank { trimmed }
+        }
+
+        fun isFolderExcluded(
+            folderPath: String?,
+            excludedFolders: Set<String>
+        ): Boolean {
+            if (folderPath.isNullOrBlank() || excludedFolders.isEmpty()) return false
+            val normFolder = folderPath.trim().replace('\\', '/').trimEnd('/').lowercase()
+            return excludedFolders.any { excluded ->
+                val normExcl = excluded.trim().replace('\\', '/').trimEnd('/').lowercase()
+                normExcl.isNotEmpty() && (
+                    normFolder == normExcl ||
+                        normFolder.startsWith("$normExcl/")
+                    )
+            }
+        }
     }
 
     /**
      * Queries MediaStore for all local audio files on the device:
      * - Excludes ringtones, notifications, and alarms
-     * - Excludes audio clips shorter than 10 seconds (10,000 ms)
-     * - Extracts title, artist, album, duration, album art URI, content URI, and file metadata
+     * - Excludes audio clips shorter than [minDurationMs] (default 10s)
+     * - Excludes any folder present in [excludedFolders]
      */
-    suspend fun scanAudioFiles(): List<Song> = withContext(Dispatchers.IO) {
+    suspend fun scanAudioFiles(
+        minDurationMs: Long = MIN_DURATION_MS,
+        excludedFolders: Set<String> = emptySet()
+    ): List<Song> = withContext(Dispatchers.IO) {
+        val effectiveMinDuration = minDurationMs.coerceAtLeast(1_000L)
         val collectionUri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
 
         val projectionList = mutableListOf(
@@ -57,7 +101,7 @@ class MediaStoreAudioScanner(
             append(" AND (${MediaStore.Audio.Media.IS_ALARM} = 0 OR ${MediaStore.Audio.Media.IS_ALARM} IS NULL)")
             append(" AND ${MediaStore.Audio.Media.DURATION} >= ?")
         }
-        val selectionArgs = arrayOf(MIN_DURATION_MS.toString())
+        val selectionArgs = arrayOf(effectiveMinDuration.toString())
         val sortOrder = "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC"
 
         val scannedSongs = mutableListOf<Song>()
@@ -101,7 +145,14 @@ class MediaStoreAudioScanner(
                 val isAlarm = cursor.getInt(isAlarmCol) != 0
                 val durationMs = cursor.getLong(durationCol)
 
-                if (isRingtone || isNotification || isAlarm || durationMs < MIN_DURATION_MS) {
+                if (isRingtone || isNotification || isAlarm || durationMs < effectiveMinDuration) {
+                    continue
+                }
+
+                val dataPath = if (dataCol >= 0) cursor.getString(dataCol)?.trim() else null
+                val relativePath = if (relativePathCol >= 0) cursor.getString(relativePathCol)?.trim() else null
+                val folderPath = extractFolderPath(dataPath, relativePath)
+                if (isFolderExcluded(folderPath, excludedFolders)) {
                     continue
                 }
 
@@ -132,8 +183,6 @@ class MediaStoreAudioScanner(
                 val dateAdded = cursor.getLong(dateAddedCol)
                 val sizeBytes = if (sizeCol >= 0) cursor.getLong(sizeCol) else 0L
                 val mimeType = if (mimeTypeCol >= 0) cursor.getString(mimeTypeCol)?.trim() else null
-                val dataPath = if (dataCol >= 0) cursor.getString(dataCol)?.trim() else null
-                val relativePath = if (relativePathCol >= 0) cursor.getString(relativePathCol)?.trim() else null
 
                 val resolvedPath = when {
                     !dataPath.isNullOrBlank() -> dataPath
@@ -175,6 +224,75 @@ class MediaStoreAudioScanner(
         }
 
         scannedSongs
+    }
+
+    /**
+     * Scans all non-system audio folders on the device so the user can blacklist folders
+     * like Call Recordings or WhatsApp Voice Notes in Settings.
+     */
+    suspend fun scanDeviceFolders(
+        excludedFolders: Set<String>
+    ): List<com.example.domain.model.DeviceFolder> = withContext(Dispatchers.IO) {
+        val collectionUri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+        val projectionList = mutableListOf(
+            MediaStore.Audio.Media._ID,
+            MediaStore.Audio.Media.IS_RINGTONE,
+            MediaStore.Audio.Media.IS_NOTIFICATION,
+            MediaStore.Audio.Media.IS_ALARM,
+            @Suppress("DEPRECATION")
+            MediaStore.Audio.Media.DATA
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            projectionList.add(MediaStore.Audio.Media.RELATIVE_PATH)
+        }
+        val selection = buildString {
+            append("(${MediaStore.Audio.Media.IS_RINGTONE} = 0 OR ${MediaStore.Audio.Media.IS_RINGTONE} IS NULL)")
+            append(" AND (${MediaStore.Audio.Media.IS_NOTIFICATION} = 0 OR ${MediaStore.Audio.Media.IS_NOTIFICATION} IS NULL)")
+            append(" AND (${MediaStore.Audio.Media.IS_ALARM} = 0 OR ${MediaStore.Audio.Media.IS_ALARM} IS NULL)")
+        }
+
+        val folderCounts = LinkedHashMap<String, Int>()
+        contentResolver.query(
+            collectionUri,
+            projectionList.toTypedArray(),
+            selection,
+            null,
+            null
+        )?.use { cursor ->
+            @Suppress("DEPRECATION")
+            val dataCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
+            val relativePathCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
+            } else {
+                -1
+            }
+
+            while (cursor.moveToNext()) {
+                val dataPath = if (dataCol >= 0) cursor.getString(dataCol)?.trim() else null
+                val relativePath = if (relativePathCol >= 0) cursor.getString(relativePathCol)?.trim() else null
+                val folderPath = extractFolderPath(dataPath, relativePath) ?: continue
+                folderCounts[folderPath] = (folderCounts[folderPath] ?: 0) + 1
+            }
+        }
+
+        // Also include any previously excluded folder even if it currently has 0 scanned items
+        excludedFolders.forEach { folder ->
+            val trimmed = folder.trim().trimEnd('/')
+            if (trimmed.isNotEmpty() && !folderCounts.containsKey(trimmed)) {
+                folderCounts[trimmed] = 0
+            }
+        }
+
+        folderCounts.entries
+            .map { (path, count) ->
+                com.example.domain.model.DeviceFolder(
+                    path = path,
+                    displayName = formatFolderDisplayName(path),
+                    trackCount = count,
+                    isExcluded = isFolderExcluded(path, excludedFolders)
+                )
+            }
+            .sortedBy { it.displayName.lowercase() }
     }
 
     /**

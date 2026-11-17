@@ -4,7 +4,9 @@ import android.content.Context
 import com.example.data.local.LikedSongEntity
 import com.example.data.local.SongDao
 import com.example.data.local.toEntity
+import com.example.data.preferences.SettingsPreferencesRepository
 import com.example.data.scanner.MediaStoreAudioScanner
+import com.example.domain.model.DeviceFolder
 import com.example.domain.model.Song
 import com.example.domain.repository.SongRepository
 import kotlinx.coroutines.CancellationException
@@ -16,7 +18,8 @@ import kotlinx.coroutines.withContext
 class SongRepositoryImpl(
     private val appContext: Context,
     private val songDao: SongDao,
-    private val mediaStoreScanner: MediaStoreAudioScanner
+    private val mediaStoreScanner: MediaStoreAudioScanner,
+    private val settingsPreferencesRepository: SettingsPreferencesRepository? = null
 ) : SongRepository {
 
     override fun observeSongs(): Flow<List<Song>> {
@@ -35,11 +38,40 @@ class SongRepositoryImpl(
 
     override suspend fun rescanDeviceAudio(): Result<Int> = withContext(Dispatchers.IO) {
         try {
-            val scannedSongs = mediaStoreScanner.scanAudioFiles()
+            val settings = settingsPreferencesRepository?.getSettings()
+            val minDurationMs = (settings?.minTrackDurationSeconds ?: 10).toLong() * 1_000L
+            val excludedFolders = settings?.excludedFolders ?: emptySet()
+            val scannedSongs = mediaStoreScanner.scanAudioFiles(
+                minDurationMs = minDurationMs,
+                excludedFolders = excludedFolders
+            )
             val timestamp = System.currentTimeMillis()
             val entities = scannedSongs.map { it.toEntity(timestamp) }
             songDao.replaceAllSongs(entities)
             Result.success(entities.size)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun clearCacheAndRescan(): Result<Int> = withContext(Dispatchers.IO) {
+        try {
+            songDao.clearAllSongs()
+            rescanDeviceAudio()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun scanDeviceFolders(): Result<List<DeviceFolder>> = withContext(Dispatchers.IO) {
+        try {
+            val excluded = settingsPreferencesRepository?.getSettings()?.excludedFolders ?: emptySet()
+            val folders = mediaStoreScanner.scanDeviceFolders(excluded)
+            Result.success(folders)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

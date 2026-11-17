@@ -78,16 +78,17 @@ internal fun deriveNowPlayingPalette(
 
 @Composable
 fun rememberDynamicNowPlayingColors(
-    albumArtUri: String?
+    albumArtUri: String?,
+    enabled: Boolean = true
 ): NowPlayingColors {
     val context = LocalContext.current
     val fallbackAccent = MaterialTheme.colorScheme.primary
     val fallbackBackground = MaterialTheme.colorScheme.background
 
-    var extractedColor by remember(albumArtUri) { mutableStateOf<Color?>(null) }
+    var extractedColor by remember(albumArtUri, enabled) { mutableStateOf<Color?>(null) }
 
-    LaunchedEffect(albumArtUri) {
-        if (albumArtUri.isNullOrBlank()) {
+    LaunchedEffect(albumArtUri, enabled) {
+        if (!enabled || albumArtUri.isNullOrBlank()) {
             extractedColor = null
             return@LaunchedEffect
         }
@@ -117,9 +118,9 @@ fun rememberDynamicNowPlayingColors(
         extractedColor = resolved
     }
 
-    val targetPalette = remember(extractedColor, fallbackBackground, fallbackAccent) {
+    val targetPalette = remember(extractedColor, fallbackBackground, fallbackAccent, enabled) {
         deriveNowPlayingPalette(
-            extractedAccent = extractedColor,
+            extractedAccent = if (enabled) extractedColor else null,
             fallbackBackground = fallbackBackground,
             fallbackAccent = fallbackAccent
         )

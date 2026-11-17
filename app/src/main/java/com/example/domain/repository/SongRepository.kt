@@ -1,8 +1,9 @@
 package com.example.domain.repository
 
+import com.example.domain.model.DeviceFolder
 import com.example.domain.model.Song
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 
 interface SongRepository {
     /**
@@ -13,7 +14,7 @@ interface SongRepository {
     /**
      * Reactive stream of liked/favorite song IDs.
      */
-    fun observeLikedSongIds(): Flow<Set<Long>> = emptyFlow()
+    fun observeLikedSongIds(): Flow<Set<Long>> = flowOf(emptySet())
 
     /**
      * Returns the current count of cached songs in Room.
@@ -25,6 +26,16 @@ interface SongRepository {
      * Returns the number of scanned tracks.
      */
     suspend fun rescanDeviceAudio(): Result<Int>
+
+    /**
+     * Clears cached songs in Room and performs a fresh MediaStore scan.
+     */
+    suspend fun clearCacheAndRescan(): Result<Int> = rescanDeviceAudio()
+
+    /**
+     * Scans non-system audio folders on the device for folder blacklist configuration.
+     */
+    suspend fun scanDeviceFolders(): Result<List<DeviceFolder>> = Result.success(emptyList())
 
     /**
      * Toggles the favorite state of [songId]. Returns true if now liked, false if unliked.

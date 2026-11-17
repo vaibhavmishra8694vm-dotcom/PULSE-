@@ -2,7 +2,11 @@ package com.example.ui.library
 
 import androidx.compose.runtime.Immutable
 import com.example.domain.model.Album
+import com.example.domain.model.AppSettings
 import com.example.domain.model.Artist
+import com.example.domain.model.DeviceFolder
+import com.example.domain.model.ListeningStats
+import com.example.domain.model.RecentPlayRecord
 import com.example.domain.model.Song
 import com.example.domain.model.SortOption
 
@@ -44,7 +48,13 @@ data class LibraryUiState(
     val hasCompletedInitialScan: Boolean = false,
     val errorMessage: String? = null,
     val songForInfoDialog: Song? = null,
-    val queueFeedback: QueueFeedback? = null
+    val queueFeedback: QueueFeedback? = null,
+    val settings: AppSettings = AppSettings(),
+    val recentPlays: List<RecentPlayRecord> = emptyList(),
+    val listeningStats: ListeningStats = ListeningStats(),
+    val deviceFolders: List<DeviceFolder> = emptyList(),
+    val isLoadingFolders: Boolean = false,
+    val statusSnackbarMessage: String? = null
 ) {
     val totalDurationFormatted: String
         get() {

@@ -82,6 +82,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -101,6 +102,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -157,6 +159,8 @@ fun NowPlayingScreen(
     onShare: (Song) -> Unit,
     onGoToAlbum: (Song) -> Unit,
     onGoToArtist: (Song) -> Unit,
+    dynamicAlbumArtColors: Boolean = true,
+    keepScreenOn: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val currentSong = playerState.currentSong
@@ -171,10 +175,22 @@ fun NowPlayingScreen(
 
     BackHandler(onBack = onClose)
 
+    val view = LocalView.current
+    DisposableEffect(view, keepScreenOn) {
+        val previous = view.keepScreenOn
+        view.keepScreenOn = keepScreenOn
+        onDispose {
+            view.keepScreenOn = previous
+        }
+    }
+
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-    val colors = rememberDynamicNowPlayingColors(albumArtUri = currentSong.albumArtUri)
+    val colors = rememberDynamicNowPlayingColors(
+        albumArtUri = currentSong.albumArtUri,
+        enabled = dynamicAlbumArtColors
+    )
     var slideDirection by remember { mutableIntStateOf(1) }
 
     var showSleepTimerSheet by rememberSaveable { mutableStateOf(false) }

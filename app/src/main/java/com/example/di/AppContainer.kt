@@ -1,14 +1,19 @@
 package com.example.di
 
 import android.content.Context
+import com.example.data.local.HistoryDao
 import com.example.data.local.QueueDao
 import com.example.data.local.SongDao
 import com.example.data.local.VgmDatabase
 import com.example.data.lyrics.LocalLyricsLoader
 import com.example.data.preferences.DataStorePlaybackPreferencesRepository
+import com.example.data.preferences.DataStoreSettingsPreferencesRepository
 import com.example.data.preferences.DataStoreSortPreferencesRepository
 import com.example.data.preferences.PlaybackPreferencesRepository
+import com.example.data.preferences.SettingsPreferencesRepository
 import com.example.data.preferences.SortPreferencesRepository
+import com.example.data.repository.ListeningHistoryRepository
+import com.example.data.repository.RoomListeningHistoryRepository
 import com.example.data.repository.SongRepositoryImpl
 import com.example.data.scanner.MediaStoreAudioScanner
 import com.example.domain.repository.SongRepository
@@ -18,8 +23,11 @@ import com.example.player.PlayerController
 interface AppContainer {
     val songDao: SongDao
     val queueDao: QueueDao
+    val historyDao: HistoryDao
     val mediaStoreAudioScanner: MediaStoreAudioScanner
+    val settingsPreferencesRepository: SettingsPreferencesRepository
     val songRepository: SongRepository
+    val listeningHistoryRepository: ListeningHistoryRepository
     val sortPreferencesRepository: SortPreferencesRepository
     val playbackPreferencesRepository: PlaybackPreferencesRepository
     val playerController: PlayerController
@@ -41,15 +49,31 @@ class DefaultAppContainer(context: Context) : AppContainer {
         database.queueDao()
     }
 
+    override val historyDao: HistoryDao by lazy {
+        database.historyDao()
+    }
+
     override val mediaStoreAudioScanner: MediaStoreAudioScanner by lazy {
         MediaStoreAudioScanner(appContext.contentResolver)
+    }
+
+    override val settingsPreferencesRepository: SettingsPreferencesRepository by lazy {
+        DataStoreSettingsPreferencesRepository(appContext)
     }
 
     override val songRepository: SongRepository by lazy {
         SongRepositoryImpl(
             appContext = appContext,
             songDao = songDao,
-            mediaStoreScanner = mediaStoreAudioScanner
+            mediaStoreScanner = mediaStoreAudioScanner,
+            settingsPreferencesRepository = settingsPreferencesRepository
+        )
+    }
+
+    override val listeningHistoryRepository: ListeningHistoryRepository by lazy {
+        RoomListeningHistoryRepository(
+            historyDao = historyDao,
+            settingsPreferencesRepository = settingsPreferencesRepository
         )
     }
 
@@ -65,7 +89,10 @@ class DefaultAppContainer(context: Context) : AppContainer {
         Media3PlayerController(
             context = appContext,
             playbackPreferencesRepository = playbackPreferencesRepository,
-            queueDao = queueDao
+            queueDao = queueDao,
+            settingsPreferencesRepository = settingsPreferencesRepository,
+            listeningHistoryRepository = listeningHistoryRepository,
+            songRepository = songRepository
         )
     }
 

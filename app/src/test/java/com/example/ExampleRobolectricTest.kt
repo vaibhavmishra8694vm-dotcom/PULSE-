@@ -231,4 +231,111 @@ class ExampleRobolectricTest {
             tempDir.delete()
         }
     }
+
+    @Test
+    fun `datastore persists all app settings including profile, crossfade, equalizer, and blur`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = com.example.data.preferences.DataStoreSettingsPreferencesRepository(context)
+
+        repo.setDisplayName("Koji Fan")
+        repo.setAvatarAccentIndex(2)
+        repo.setGaplessPlayback(false)
+        repo.setCrossfadeSeconds(8)
+        repo.setAutoplaySimilarTracks(false)
+        repo.setAudioFocusAndHeadset(false)
+        repo.setPlaybackSpeed(1.5f)
+        repo.setMinTrackDurationSeconds(30)
+        repo.toggleExcludedFolder("/storage/emulated/0/Recordings")
+        repo.setBlurIntensity(com.example.domain.model.BlurIntensity.HIGH)
+        repo.setDynamicAlbumArtColors(false)
+        repo.setKeepScreenOnNowPlaying(true)
+        repo.setPrivateSession(true)
+        repo.setEqualizerEnabled(true)
+        repo.setEqualizerPreset(com.example.domain.model.EqualizerPresetOption.VGM_ARCADE)
+        repo.setBassBoostStrength(720)
+
+        val restored = repo.getSettings()
+        assertEquals("Koji Fan", restored.displayName)
+        assertEquals(2, restored.avatarAccentIndex)
+        assertEquals(false, restored.gaplessPlayback)
+        assertEquals(8, restored.crossfadeSeconds)
+        assertEquals(false, restored.autoplaySimilarTracks)
+        assertEquals(false, restored.audioFocusAndHeadset)
+        assertEquals(1.5f, restored.playbackSpeed, 0.01f)
+        assertEquals(30, restored.minTrackDurationSeconds)
+        assertTrue("/storage/emulated/0/Recordings" in restored.excludedFolders)
+        assertEquals(com.example.domain.model.BlurIntensity.HIGH, restored.blurIntensity)
+        assertEquals(false, restored.dynamicAlbumArtColors)
+        assertTrue(restored.keepScreenOnNowPlaying)
+        assertTrue(restored.privateSession)
+        assertTrue(restored.equalizerEnabled)
+        assertEquals(com.example.domain.model.EqualizerPresetOption.VGM_ARCADE, restored.equalizerPreset)
+        assertEquals(720, restored.bassBoostStrength)
+    }
+
+    @Test
+    fun `private session prevents recording recents and listening stats in Room`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, VgmDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val historyDao = db.historyDao()
+        val settingsRepo = com.example.data.preferences.DataStoreSettingsPreferencesRepository(context)
+        val historyRepo = com.example.data.repository.RoomListeningHistoryRepository(
+            historyDao = historyDao,
+            settingsPreferencesRepository = settingsRepo,
+            clockMs = { 1_000_000L }
+        )
+
+        val trackA = Song(
+            id = 11L,
+            title = "Dire, Dire Docks",
+            artist = "Koji Kondo",
+            album = "Super Mario 64",
+            durationMs = 186_000L,
+            albumArtUri = null,
+            contentUri = "content://audio/11"
+        )
+        val trackB = Song(
+            id = 22L,
+            title = "Silent Track",
+            artist = "Secret Artist",
+            album = "Hidden Album",
+            durationMs = 140_000L,
+            albumArtUri = null,
+            contentUri = "content://audio/22"
+        )
+
+        // Private session OFF -> records normally
+        settingsRepo.setPrivateSession(false)
+        historyRepo.recordTrackStarted(trackA)
+        historyRepo.addListeningDuration(trackA, 45_000L)
+
+        assertEquals(1, historyRepo.observeRecentPlays().first().size)
+        val statsBeforePrivate = historyRepo.observeListeningStats(kotlinx.coroutines.flow.flowOf(2)).first()
+        assertEquals(1, statsBeforePrivate.totalPlays)
+        assertEquals(45_000L, statsBeforePrivate.totalListeningMs)
+
+        // Private session ON -> skips recording trackB
+        settingsRepo.setPrivateSession(true)
+        historyRepo.recordTrackStarted(trackB)
+        historyRepo.addListeningDuration(trackB, 90_000L)
+
+        val recentsAfterPrivate = historyRepo.observeRecentPlays().first()
+        assertEquals(1, recentsAfterPrivate.size)
+        assertEquals(trackA.id, recentsAfterPrivate.first().songId)
+
+        val statsAfterPrivate = historyRepo.observeListeningStats(kotlinx.coroutines.flow.flowOf(2)).first()
+        assertEquals(1, statsAfterPrivate.totalPlays)
+        assertEquals(45_000L, statsAfterPrivate.totalListeningMs)
+
+        // Clear all history & stats wipes everything
+        historyRepo.clearAllHistoryAndStats()
+        assertTrue(historyRepo.observeRecentPlays().first().isEmpty())
+        val statsAfterClear = historyRepo.observeListeningStats(kotlinx.coroutines.flow.flowOf(2)).first()
+        assertEquals(0, statsAfterClear.totalPlays)
+        assertEquals(0L, statsAfterClear.totalListeningMs)
+
+        db.close()
+    }
 }

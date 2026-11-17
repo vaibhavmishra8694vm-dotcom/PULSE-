@@ -5,8 +5,17 @@ import androidx.compose.ui.graphics.Color
 import com.example.data.local.toEntity
 import com.example.data.lyrics.LocalLyricsLoader
 import com.example.data.lyrics.LrcParser
+import com.example.data.preferences.SettingsPreferencesRepository
 import com.example.data.preferences.SortPreferencesRepository
+import com.example.data.repository.ListeningHistoryRepository
+import com.example.data.scanner.MediaStoreAudioScanner
+import com.example.domain.model.AppSettings
+import com.example.domain.model.BlurIntensity
+import com.example.domain.model.EqualizerPresetOption
+import com.example.domain.model.ListeningStats
+import com.example.domain.model.MostPlayedSongStat
 import com.example.domain.model.PlayerState
+import com.example.domain.model.RecentPlayRecord
 import com.example.domain.model.RemovedQueueItem
 import com.example.domain.model.RepeatMode
 import com.example.domain.model.SleepTimerMode
@@ -659,6 +668,180 @@ class ExampleUnitTest {
             AudioOutputHelper.categorizeDeviceType(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
         )
         assertNull(AudioOutputHelper.categorizeDeviceType(AudioDeviceInfo.TYPE_TELEPHONY))
+    }
+
+    @Test
+    fun folderBlacklistHelpers_matchExactAndSubfolders() {
+        val extracted = MediaStoreAudioScanner.extractFolderPath(
+            dataPath = "/storage/emulated/0/WhatsApp/Media/WhatsApp Audio/clip.opus",
+            relativePath = null
+        )
+        assertEquals("/storage/emulated/0/WhatsApp/Media/WhatsApp Audio", extracted)
+        assertEquals("WhatsApp Audio", MediaStoreAudioScanner.formatFolderDisplayName(extracted!!))
+
+        val excluded = setOf("/storage/emulated/0/WhatsApp/Media/WhatsApp Audio")
+        assertTrue(MediaStoreAudioScanner.isFolderExcluded(extracted, excluded))
+        assertTrue(
+            MediaStoreAudioScanner.isFolderExcluded(
+                "/storage/emulated/0/whatsapp/media/whatsapp audio/sent",
+                excluded
+            )
+        )
+        assertTrue(
+            !MediaStoreAudioScanner.isFolderExcluded(
+                "/storage/emulated/0/Music/OST",
+                excluded
+            )
+        )
+    }
+
+    @Test
+    fun libraryViewModel_updatesSettingsAndPlaysRecentRecord() = runTest {
+        val sampleSong = Song(
+            id = 88L,
+            title = "Chrono Theme",
+            artist = "Yasunori Mitsuda",
+            album = "Chrono Trigger",
+            durationMs = 195_000L,
+            albumArtUri = null,
+            contentUri = "content://media/external/audio/media/88"
+        )
+        val fakeSongRepo = object : SongRepository {
+            private val flow = MutableStateFlow(listOf(sampleSong))
+            override fun observeSongs(): Flow<List<Song>> = flow
+            override suspend fun getCachedSongCount(): Int = 1
+            override suspend fun rescanDeviceAudio(): Result<Int> = Result.success(1)
+        }
+        val fakePlayer = FakePlayerController()
+        val fakeSort = FakeSortPreferencesRepository()
+
+        val settingsState = MutableStateFlow(AppSettings())
+        val fakeSettingsRepo = object : SettingsPreferencesRepository {
+            override val settings: Flow<AppSettings> = settingsState
+            override suspend fun getSettings(): AppSettings = settingsState.value
+            override suspend fun setDisplayName(name: String) {
+                settingsState.update { it.copy(displayName = name) }
+            }
+            override suspend fun setAvatarAccentIndex(index: Int) {
+                settingsState.update { it.copy(avatarAccentIndex = index) }
+            }
+            override suspend fun setGaplessPlayback(enabled: Boolean) {
+                settingsState.update { it.copy(gaplessPlayback = enabled) }
+            }
+            override suspend fun setCrossfadeSeconds(seconds: Int) {
+                settingsState.update { it.copy(crossfadeSeconds = seconds) }
+            }
+            override suspend fun setAutoplaySimilarTracks(enabled: Boolean) {
+                settingsState.update { it.copy(autoplaySimilarTracks = enabled) }
+            }
+            override suspend fun setAudioFocusAndHeadset(enabled: Boolean) {
+                settingsState.update { it.copy(audioFocusAndHeadset = enabled) }
+            }
+            override suspend fun setPlaybackSpeed(speed: Float) {
+                settingsState.update { it.copy(playbackSpeed = speed) }
+            }
+            override suspend fun setMinTrackDurationSeconds(seconds: Int) {
+                settingsState.update { it.copy(minTrackDurationSeconds = seconds) }
+            }
+            override suspend fun setExcludedFolders(folders: Set<String>) {
+                settingsState.update { it.copy(excludedFolders = folders) }
+            }
+            override suspend fun toggleExcludedFolder(folderPath: String) = Unit
+            override suspend fun setBlurIntensity(intensity: BlurIntensity) {
+                settingsState.update { it.copy(blurIntensity = intensity) }
+            }
+            override suspend fun setDynamicAlbumArtColors(enabled: Boolean) {
+                settingsState.update { it.copy(dynamicAlbumArtColors = enabled) }
+            }
+            override suspend fun setKeepScreenOnNowPlaying(enabled: Boolean) {
+                settingsState.update { it.copy(keepScreenOnNowPlaying = enabled) }
+            }
+            override suspend fun setPrivateSession(enabled: Boolean) {
+                settingsState.update { it.copy(privateSession = enabled) }
+            }
+            override suspend fun setEqualizerEnabled(enabled: Boolean) {
+                settingsState.update { it.copy(equalizerEnabled = enabled) }
+            }
+            override suspend fun setEqualizerPreset(preset: EqualizerPresetOption) {
+                settingsState.update { it.copy(equalizerPreset = preset, equalizerBandsMb = preset.bandLevelsMb) }
+            }
+            override suspend fun setEqualizerBandLevel(bandIndex: Int, levelMb: Int) = Unit
+            override suspend fun setBassBoostStrength(strength: Int) {
+                settingsState.update { it.copy(bassBoostStrength = strength) }
+            }
+        }
+
+        val recentFlow = MutableStateFlow(
+            listOf(
+                RecentPlayRecord(
+                    historyId = 1L,
+                    songId = sampleSong.id,
+                    title = sampleSong.title,
+                    artist = sampleSong.artist,
+                    album = sampleSong.album,
+                    albumArtUri = null,
+                    contentUri = sampleSong.contentUri,
+                    durationMs = sampleSong.durationMs,
+                    playedAtMs = 5_000L
+                )
+            )
+        )
+        var cleared = false
+        val fakeHistoryRepo = object : ListeningHistoryRepository {
+            override fun observeRecentPlays(limit: Int): Flow<List<RecentPlayRecord>> = recentFlow
+            override fun observeListeningStats(librarySongsCountFlow: Flow<Int>): Flow<ListeningStats> =
+                MutableStateFlow(
+                    ListeningStats(
+                        totalTracksInLibrary = 1,
+                        totalListeningMs = 120_000L,
+                        totalPlays = 2,
+                        mostPlayedSongs = listOf(
+                            MostPlayedSongStat(88L, "Chrono Theme", "Yasunori Mitsuda", "Chrono Trigger", null, 2, 120_000L)
+                        )
+                    )
+                )
+            override suspend fun clearAllHistoryAndStats() {
+                cleared = true
+                recentFlow.value = emptyList()
+            }
+        }
+
+        val viewModel = LibraryViewModel(
+            songRepository = fakeSongRepo,
+            sortPreferencesRepository = fakeSort,
+            playerController = fakePlayer,
+            settingsPreferencesRepository = fakeSettingsRepo,
+            listeningHistoryRepository = fakeHistoryRepo,
+            initialPermissionGranted = true
+        )
+
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect()
+        }
+
+        viewModel.onUpdateDisplayName("Retro Gamer")
+        viewModel.onSetCrossfadeSeconds(6)
+        viewModel.onSetPrivateSession(true)
+        viewModel.onSetBlurIntensity(BlurIntensity.HIGH)
+        viewModel.onSetEqualizerEnabled(true)
+        viewModel.onSelectEqualizerPreset(EqualizerPresetOption.VGM_ARCADE)
+
+        assertEquals("Retro Gamer", viewModel.uiState.value.settings.displayName)
+        assertEquals(6, viewModel.uiState.value.settings.crossfadeSeconds)
+        assertTrue(viewModel.uiState.value.settings.privateSession)
+        assertEquals(BlurIntensity.HIGH, viewModel.uiState.value.settings.blurIntensity)
+        assertTrue(viewModel.uiState.value.settings.equalizerEnabled)
+        assertEquals(EqualizerPresetOption.VGM_ARCADE, viewModel.uiState.value.settings.equalizerPreset)
+
+        viewModel.onPlayRecentRecord(recentFlow.value.first())
+        assertEquals(sampleSong.id, viewModel.playerState.value.currentSong?.id)
+        assertEquals("Recents", viewModel.playerState.value.playbackSource)
+
+        viewModel.onClearListeningHistoryAndStats()
+        assertTrue(cleared)
+        assertTrue(viewModel.uiState.value.recentPlays.isEmpty())
+
+        collectJob.cancel()
     }
 
     private fun bigEndianBytes(value: Int): ByteArray = byteArrayOf(

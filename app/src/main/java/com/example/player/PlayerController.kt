@@ -21,6 +21,9 @@ import com.example.data.local.PlaybackSnapshotEntity
 import com.example.data.local.QueueDao
 import com.example.data.local.toQueueEntity
 import com.example.data.preferences.PlaybackPreferencesRepository
+import com.example.data.preferences.SettingsPreferencesRepository
+import com.example.data.repository.ListeningHistoryRepository
+import com.example.domain.model.AppSettings
 import com.example.domain.model.PlayerState
 import com.example.domain.model.QueueItem
 import com.example.domain.model.RemovedQueueItem
@@ -28,6 +31,7 @@ import com.example.domain.model.RepeatMode
 import com.example.domain.model.SleepTimerMode
 import com.example.domain.model.SleepTimerState
 import com.example.domain.model.Song
+import com.example.domain.repository.SongRepository
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +41,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -79,7 +84,10 @@ interface PlayerController {
 class Media3PlayerController(
     context: Context,
     private val playbackPreferencesRepository: PlaybackPreferencesRepository,
-    private val queueDao: QueueDao
+    private val queueDao: QueueDao,
+    private val settingsPreferencesRepository: SettingsPreferencesRepository? = null,
+    private val listeningHistoryRepository: ListeningHistoryRepository? = null,
+    private val songRepository: SongRepository? = null
 ) : PlayerController {
 
     private data class QueueEntry(
@@ -104,25 +112,58 @@ class Media3PlayerController(
     private var lastPeriodicPersistMs = 0L
     private var sleepTimerJob: Job? = null
 
+    private var latestSettings: AppSettings = AppSettings()
+    private var lastRecordedPlaySongId: Long? = null
+    private var pendingHistorySong: Song? = null
+    private var pendingListenedMs: Long = 0L
+    private var lastTickTimestampMs: Long = 0L
+    private var autoplayTriggeredForSongId: Long? = null
+
+    init {
+        settingsPreferencesRepository?.let { repo ->
+            controllerScope.launch {
+                repo.settings.collect { settings ->
+                    latestSettings = settings
+                    mediaController?.let { applySettingsToController(it, settings) }
+                }
+            }
+        }
+    }
+
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             syncStateFromController()
-            if (!isPlaying) {
+            if (isPlaying) {
+                lastTickTimestampMs = System.currentTimeMillis()
+                val activeSong = resolveCurrentSong(mediaController)
+                if (activeSong != null) {
+                    maybeRecordTrackStart(activeSong)
+                }
+            } else {
+                flushPendingListeningTime()
                 persistSnapshotOnly()
             }
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
-            if (playbackState == Player.STATE_ENDED &&
-                _playerState.value.sleepTimer.mode == SleepTimerMode.END_OF_TRACK
-            ) {
-                mediaController?.pause()
-                clearSleepTimerInternal()
+            if (playbackState == Player.STATE_ENDED) {
+                flushPendingListeningTime()
+                if (_playerState.value.sleepTimer.mode == SleepTimerMode.END_OF_TRACK) {
+                    mediaController?.pause()
+                    clearSleepTimerInternal()
+                } else if (latestSettings.autoplaySimilarTracks &&
+                    mediaController?.repeatMode == Player.REPEAT_MODE_OFF
+                ) {
+                    triggerAutoplaySimilarTracksIfNeeded()
+                }
             }
             syncStateFromController()
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            flushPendingListeningTime()
+            lastRecordedPlaySongId = null
+            autoplayTriggeredForSongId = null
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
                 _playerState.value.sleepTimer.mode == SleepTimerMode.END_OF_TRACK
             ) {
@@ -133,6 +174,11 @@ class Media3PlayerController(
                 clearSleepTimerInternal()
             }
             syncStateFromController()
+            val activeSong = resolveCurrentSong(mediaController)
+            if (activeSong != null && mediaController?.isPlaying == true) {
+                lastTickTimestampMs = System.currentTimeMillis()
+                maybeRecordTrackStart(activeSong)
+            }
             persistSnapshotOnly()
         }
 
@@ -231,6 +277,13 @@ class Media3PlayerController(
                 controller.repeatMode = prefs.repeatMode.toMedia3RepeatMode()
             }
 
+            settingsPreferencesRepository?.let { repo ->
+                runCatching { repo.getSettings() }.getOrNull()?.let { loaded ->
+                    latestSettings = loaded
+                    applySettingsToController(controller, loaded)
+                }
+            }
+
             if (pendingOnConnect != null) {
                 pendingOnConnect(controller)
                 return@launch
@@ -294,6 +347,8 @@ class Media3PlayerController(
         val normalizedSource = playbackSource.trim().ifEmpty { PlayerState.DEFAULT_PLAYBACK_SOURCE }
 
         executeWhenConnected { controller ->
+            lastRecordedPlaySongId = null
+            autoplayTriggeredForSongId = null
             activeQueueEntries = effectiveQueue.map { QueueEntry(nextQueueId++, it) }.toMutableList()
             _playerState.update { it.copy(playbackSource = normalizedSource) }
             val mediaItems = effectiveQueue.map { it.toMediaItem() }
@@ -307,10 +362,13 @@ class Media3PlayerController(
                     )
                 )
             }
+            applySettingsToController(controller, latestSettings)
             controller.prepare()
             controller.play()
 
             syncStateFromController()
+            lastTickTimestampMs = System.currentTimeMillis()
+            maybeRecordTrackStart(song)
             persistFullQueueState(
                 currentIndex = startIndex,
                 positionMs = 0L,
@@ -774,6 +832,20 @@ class Media3PlayerController(
                 )
             }
             val now = System.currentTimeMillis()
+            if (controller.isPlaying) {
+                val activeSong = resolveCurrentSong(controller)
+                if (activeSong != null && lastTickTimestampMs > 0L) {
+                    val delta = (now - lastTickTimestampMs).coerceIn(0L, 2_000L)
+                    if (delta > 0L && !latestSettings.privateSession) {
+                        pendingHistorySong = activeSong
+                        pendingListenedMs += delta
+                        if (pendingListenedMs >= 3_000L) {
+                            flushPendingListeningTime()
+                        }
+                    }
+                }
+                lastTickTimestampMs = now
+            }
             if (controller.isPlaying && now - lastPeriodicPersistMs >= 5_000L) {
                 lastPeriodicPersistMs = now
                 persistSnapshotOnly(
@@ -781,6 +853,80 @@ class Media3PlayerController(
                     explicitPositionMs = currentPos
                 )
             }
+        }
+    }
+
+    private fun applySettingsToController(controller: MediaController, settings: AppSettings) {
+        if (controller.playbackParameters.speed != settings.playbackSpeed) {
+            controller.setPlaybackSpeed(settings.playbackSpeed)
+        }
+        controller.sendCustomCommand(
+            SessionCommand(PlaybackDspHelper.ACTION_UPDATE_AUDIO_BEHAVIOR, Bundle.EMPTY),
+            PlaybackDspHelper.buildAudioBehaviorArgs(
+                gaplessPlayback = settings.gaplessPlayback,
+                crossfadeSeconds = settings.crossfadeSeconds,
+                audioFocusAndHeadset = settings.audioFocusAndHeadset
+            )
+        )
+        controller.sendCustomCommand(
+            SessionCommand(PlaybackDspHelper.ACTION_APPLY_DSP, Bundle.EMPTY),
+            PlaybackDspHelper.buildApplyDspArgs(
+                enabled = settings.equalizerEnabled,
+                bandLevelsMb = settings.equalizerBandsMb,
+                bassBoostStrength = settings.bassBoostStrength
+            )
+        )
+    }
+
+    private fun maybeRecordTrackStart(song: Song) {
+        if (latestSettings.privateSession) return
+        if (lastRecordedPlaySongId == song.id) return
+        lastRecordedPlaySongId = song.id
+        pendingHistorySong = song
+        val repo = listeningHistoryRepository ?: return
+        controllerScope.launch {
+            repo.recordTrackStarted(song)
+        }
+    }
+
+    private fun flushPendingListeningTime() {
+        val song = pendingHistorySong ?: return
+        val delta = pendingListenedMs
+        pendingListenedMs = 0L
+        if (delta <= 0L || latestSettings.privateSession) return
+        val repo = listeningHistoryRepository ?: return
+        controllerScope.launch {
+            repo.addListeningDuration(song, delta)
+        }
+    }
+
+    private fun triggerAutoplaySimilarTracksIfNeeded() {
+        val repo = songRepository ?: return
+        val currentSong = resolveCurrentSong(mediaController) ?: return
+        if (autoplayTriggeredForSongId == currentSong.id) return
+        autoplayTriggeredForSongId = currentSong.id
+        val queuedIds = activeQueueEntries.map { it.song.id }.toSet()
+
+        controllerScope.launch {
+            val allLibrarySongs = runCatching { repo.observeSongs().first() }.getOrNull().orEmpty()
+            if (allLibrarySongs.isEmpty()) return@launch
+            val sameArtist = allLibrarySongs.filter {
+                it.id !in queuedIds && it.artist.equals(currentSong.artist, ignoreCase = true)
+            }
+            val sameAlbum = allLibrarySongs.filter {
+                it.id !in queuedIds && it.album.equals(currentSong.album, ignoreCase = true)
+            }
+            val remaining = allLibrarySongs.filter { it.id !in queuedIds }.shuffled()
+            val candidates = (sameArtist + sameAlbum + remaining)
+                .distinctBy { it.id }
+                .take(15)
+            if (candidates.isEmpty()) return@launch
+
+            play(
+                song = candidates.first(),
+                queue = candidates,
+                playbackSource = "Autoplay Similar"
+            )
         }
     }
 

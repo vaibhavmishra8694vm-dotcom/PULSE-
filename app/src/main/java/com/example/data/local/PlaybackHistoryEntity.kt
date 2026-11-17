@@ -1,0 +1,53 @@
+package com.example.data.local
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+import com.example.domain.model.MostPlayedSongStat
+import com.example.domain.model.RecentPlayRecord
+
+@Entity(tableName = "playback_history")
+data class PlaybackHistoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val songId: Long,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val albumArtUri: String?,
+    val contentUri: String,
+    val durationMs: Long,
+    val playedAtMs: Long
+) {
+    fun toRecentPlayRecord(): RecentPlayRecord = RecentPlayRecord(
+        historyId = id,
+        songId = songId,
+        title = title,
+        artist = artist,
+        album = album,
+        albumArtUri = albumArtUri,
+        contentUri = contentUri,
+        durationMs = durationMs,
+        playedAtMs = playedAtMs
+    )
+}
+
+@Entity(tableName = "song_play_stats")
+data class SongPlayStatsEntity(
+    @PrimaryKey val songId: Long,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val albumArtUri: String?,
+    val playCount: Int,
+    val totalListenedMs: Long,
+    val lastPlayedAtMs: Long
+) {
+    fun toMostPlayedSongStat(): MostPlayedSongStat = MostPlayedSongStat(
+        songId = songId,
+        title = title,
+        artist = artist,
+        album = album,
+        albumArtUri = albumArtUri,
+        playCount = playCount,
+        totalListenedMs = totalListenedMs
+    )
+}
