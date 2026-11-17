@@ -142,11 +142,93 @@ class ExampleRobolectricTest {
         assertNotNull(restoredSnapshot)
         assertEquals(1, restoredSnapshot?.currentIndex)
         assertEquals(42_500L, restoredSnapshot?.positionMs)
+        assertEquals("Library", restoredSnapshot?.playbackSource)
+
+        queueDao.upsertSnapshot(
+            PlaybackSnapshotEntity(
+                id = 0,
+                currentIndex = 0,
+                positionMs = 12_000L,
+                playbackSource = "Album OST"
+            )
+        )
+        assertEquals("Album OST", queueDao.getSnapshot()?.playbackSource)
 
         queueDao.clearAllQueueState()
         assertTrue(queueDao.getSavedQueueItems().isEmpty())
         assertNull(queueDao.getSnapshot())
 
         db.close()
+    }
+
+    @Test
+    fun `likedSongs persist across library rescan replacement in Room`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, VgmDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val dao = db.songDao()
+
+        val initialSong = SongEntity(
+            id = 505L,
+            title = "Corridors of Time",
+            artist = "Yasunori Mitsuda",
+            album = "Chrono Trigger",
+            durationMs = 180_000L,
+            albumArtUri = null,
+            contentUri = "content://media/external/audio/media/505",
+            dateAddedSeconds = 1700000200L
+        )
+        dao.replaceAllSongs(listOf(initialSong))
+        dao.likeSong(com.example.data.local.LikedSongEntity(songId = 505L, likedAt = 1000L))
+        assertTrue(dao.isSongLiked(505L))
+
+        // Simulate MediaStore rescan replacing all songs
+        dao.replaceAllSongs(listOf(initialSong))
+        assertTrue(dao.isSongLiked(505L))
+        assertEquals(listOf(505L), dao.observeLikedSongIds().first())
+
+        dao.unlikeSong(505L)
+        assertTrue(dao.observeLikedSongIds().first().isEmpty())
+        db.close()
+    }
+
+    @Test
+    fun `localLyricsLoader loads sidecar lrc file and audioOutputHelper lists default`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val tempDir = java.io.File(context.cacheDir, "lyrics_test").apply { mkdirs() }
+        val audioFile = java.io.File(tempDir, "test_track.mp3").apply { writeText("stub") }
+        val lrcFile = java.io.File(tempDir, "test_track.lrc").apply {
+            writeText("[00:02.00]Wave hello\n[00:08.50]Offline lyrics work")
+        }
+
+        try {
+            val loader = com.example.data.lyrics.LocalLyricsLoader(context)
+            val song = Song(
+                id = 777L,
+                title = "Test Track",
+                artist = "Composer",
+                album = "OST",
+                durationMs = 60_000L,
+                albumArtUri = null,
+                contentUri = "content://media/external/audio/media/777",
+                filePath = audioFile.absolutePath
+            )
+
+            val loaded = loader.loadLyrics(song)
+            assertTrue(loaded is com.example.domain.model.SongLyrics.Synced)
+            val synced = loaded as com.example.domain.model.SongLyrics.Synced
+            assertEquals(2, synced.lines.size)
+            assertEquals("Wave hello", synced.lines[0].text)
+
+            val devices = com.example.player.AudioOutputHelper.getAvailableOutputDevices(context, null)
+            assertTrue(devices.isNotEmpty())
+            assertEquals("System Default", devices.first().name)
+            assertTrue(devices.first().isSelected)
+        } finally {
+            lrcFile.delete()
+            audioFile.delete()
+            tempDir.delete()
+        }
     }
 }

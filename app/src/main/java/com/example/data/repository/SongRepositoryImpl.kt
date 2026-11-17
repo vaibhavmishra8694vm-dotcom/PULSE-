@@ -1,6 +1,7 @@
 package com.example.data.repository
 
 import android.content.Context
+import com.example.data.local.LikedSongEntity
 import com.example.data.local.SongDao
 import com.example.data.local.toEntity
 import com.example.data.scanner.MediaStoreAudioScanner
@@ -24,6 +25,10 @@ class SongRepositoryImpl(
         }
     }
 
+    override fun observeLikedSongIds(): Flow<Set<Long>> {
+        return songDao.observeLikedSongIds().map { it.toSet() }
+    }
+
     override suspend fun getCachedSongCount(): Int = withContext(Dispatchers.IO) {
         songDao.getSongCount()
     }
@@ -39,6 +44,17 @@ class SongRepositoryImpl(
             throw e
         } catch (e: Exception) {
             Result.failure(e)
+        }
+    }
+
+    override suspend fun toggleLikeSong(songId: Long): Boolean = withContext(Dispatchers.IO) {
+        val currentlyLiked = songDao.isSongLiked(songId)
+        if (currentlyLiked) {
+            songDao.unlikeSong(songId)
+            false
+        } else {
+            songDao.likeSong(LikedSongEntity(songId = songId))
+            true
         }
     }
 

@@ -23,8 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,18 +34,26 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.R
 import com.example.domain.model.Artist
+import com.example.ui.components.GlassSurface
 import com.example.ui.components.LibraryEmptyStateView
+import com.example.ui.theme.VgmGlassBase
+import com.example.ui.theme.VgmGlassPillSurface
+import com.example.ui.theme.VgmTealAccent
+import com.example.ui.theme.VgmVioletSecondary
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -57,6 +63,7 @@ fun ArtistsTab(
     debouncedQuery: String,
     isRefreshing: Boolean,
     listState: LazyListState,
+    bottomOverlayPadding: Dp,
     onRefresh: () -> Unit,
     onClearSearch: () -> Unit,
     onArtistClick: (Artist) -> Unit,
@@ -81,7 +88,8 @@ fun ArtistsTab(
                     emptyBody = stringResource(R.string.empty_library_body),
                     emptyIcon = Icons.Default.Person,
                     onRescan = onRefresh,
-                    onClearSearch = onClearSearch
+                    onClearSearch = onClearSearch,
+                    modifier = Modifier.padding(bottom = bottomOverlayPadding)
                 )
             } else {
                 LazyColumn(
@@ -90,7 +98,12 @@ fun ArtistsTab(
                         .fillMaxSize()
                         .widthIn(max = 720.dp)
                         .testTag("artists_lazy_column"),
-                    contentPadding = PaddingValues(16.dp),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 8.dp,
+                        bottom = bottomOverlayPadding + 16.dp
+                    ),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(
@@ -123,17 +136,17 @@ private fun ArtistListRowCard(
             .build()
     }
 
-    Card(
+    val cardShape = RoundedCornerShape(22.dp)
+
+    GlassSurface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(cardShape)
             .clickable(onClick = onClick)
             .testTag("artist_card_${artist.key}"),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        shape = cardShape,
+        containerColor = VgmGlassBase,
+        containerAlpha = 0.56f
     ) {
         Row(
             modifier = Modifier
@@ -143,11 +156,19 @@ private fun ArtistListRowCard(
         ) {
             Surface(
                 modifier = Modifier
-                    .size(54.dp)
+                    .size(56.dp)
                     .clip(CircleShape),
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.surfaceVariant,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+                border = BorderStroke(
+                    1.5.dp,
+                    Brush.linearGradient(
+                        colors = listOf(
+                            VgmTealAccent.copy(alpha = 0.7f),
+                            VgmVioletSecondary.copy(alpha = 0.7f)
+                        )
+                    )
+                )
             ) {
                 AsyncImage(
                     model = imageRequest,
@@ -165,7 +186,7 @@ private fun ArtistListRowCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = artist.name,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -190,11 +211,24 @@ private fun ArtistListRowCard(
                 )
             }
 
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            GlassSurface(
+                shape = CircleShape,
+                containerColor = VgmGlassPillSurface,
+                containerAlpha = 0.52f,
+                modifier = Modifier.size(34.dp)
+            ) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
         }
     }
 }

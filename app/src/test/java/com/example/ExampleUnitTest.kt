@@ -1,15 +1,22 @@
 package com.example
 
+import android.media.AudioDeviceInfo
 import androidx.compose.ui.graphics.Color
 import com.example.data.local.toEntity
+import com.example.data.lyrics.LocalLyricsLoader
+import com.example.data.lyrics.LrcParser
 import com.example.data.preferences.SortPreferencesRepository
 import com.example.domain.model.PlayerState
-import com.example.domain.model.QueueItem
 import com.example.domain.model.RemovedQueueItem
 import com.example.domain.model.RepeatMode
+import com.example.domain.model.SleepTimerMode
+import com.example.domain.model.SleepTimerState
 import com.example.domain.model.Song
+import com.example.domain.model.SongLyrics
 import com.example.domain.model.SortOption
 import com.example.domain.repository.SongRepository
+import com.example.player.AudioOutputCategory
+import com.example.player.AudioOutputHelper
 import com.example.player.ExplicitShuffleOrder
 import com.example.player.PlayerController
 import com.example.ui.components.buildAlphabetIndexMap
@@ -18,6 +25,8 @@ import com.example.ui.library.PermissionState
 import com.example.ui.player.calculateContrastingOnColor
 import com.example.ui.player.deriveNowPlayingPalette
 import com.example.ui.player.ensureReadableAccent
+import java.io.ByteArrayOutputStream
+import java.nio.charset.StandardCharsets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -64,7 +73,7 @@ class ExampleUnitTest {
             connected = true
         }
 
-        override fun play(song: Song, queue: List<Song>) {
+        override fun play(song: Song, queue: List<Song>, playbackSource: String) {
             _playerState.update { current ->
                 current.copy(
                     currentSong = song,
@@ -72,7 +81,8 @@ class ExampleUnitTest {
                     positionMs = 0L,
                     durationMs = song.durationMs,
                     isBuffering = false,
-                    queue = queue
+                    queue = queue,
+                    playbackSource = playbackSource
                 )
             }
         }
@@ -188,13 +198,41 @@ class ExampleUnitTest {
 
         override fun clearQueue() = stop()
 
+        override fun setSleepTimerMinutes(minutes: Int) {
+            val totalMs = minutes * 60_000L
+            _playerState.update {
+                it.copy(
+                    sleepTimer = SleepTimerState(
+                        mode = SleepTimerMode.DURATION,
+                        remainingMs = totalMs,
+                        totalDurationMs = totalMs
+                    )
+                )
+            }
+        }
+
+        override fun setSleepTimerEndOfTrack() {
+            _playerState.update {
+                it.copy(sleepTimer = SleepTimerState(mode = SleepTimerMode.END_OF_TRACK))
+            }
+        }
+
+        override fun cancelSleepTimer() {
+            _playerState.update { it.copy(sleepTimer = SleepTimerState()) }
+        }
+
+        override fun setAudioOutputDevice(deviceId: Int?) {
+            _playerState.update { it.copy(activeAudioDeviceId = deviceId) }
+        }
+
         override fun persistCurrentState() = Unit
 
         override fun stop() {
             _playerState.update {
                 PlayerState(
                     shuffleEnabled = it.shuffleEnabled,
-                    repeatMode = it.repeatMode
+                    repeatMode = it.repeatMode,
+                    activeAudioDeviceId = it.activeAudioDeviceId
                 )
             }
         }
@@ -299,11 +337,22 @@ class ExampleUnitTest {
 
         val fakeRepo = object : SongRepository {
             private val flow = MutableStateFlow<List<Song>>(emptyList())
+            private val likedFlow = MutableStateFlow<Set<Long>>(emptySet())
             override fun observeSongs(): Flow<List<Song>> = flow
+            override fun observeLikedSongIds(): Flow<Set<Long>> = likedFlow
             override suspend fun getCachedSongCount(): Int = flow.value.size
             override suspend fun rescanDeviceAudio(): Result<Int> {
                 flow.value = sampleSongs
                 return Result.success(sampleSongs.size)
+            }
+            override suspend fun toggleLikeSong(songId: Long): Boolean {
+                val updated = likedFlow.value.toMutableSet()
+                val nowLiked = if (updated.remove(songId)) false else {
+                    updated.add(songId)
+                    true
+                }
+                likedFlow.value = updated
+                return nowLiked
             }
         }
 
@@ -408,6 +457,35 @@ class ExampleUnitTest {
         }
         assertEquals(3, viewModel.playerState.value.queue.size)
 
+        // Favorites toggling, filtering, playbackSource, sleep timer, and audio output
+        var likedResult = false
+        viewModel.onToggleFavorite(sampleSongs[1]) { likedResult = it }
+        assertTrue(likedResult)
+        assertEquals(1, viewModel.uiState.value.likedCount)
+        assertTrue(sampleSongs[1].id in viewModel.uiState.value.likedSongIds)
+
+        viewModel.onToggleFavoritesFilter(true)
+        assertEquals(1, viewModel.uiState.value.songs.size)
+        assertEquals(sampleSongs[1].id, viewModel.uiState.value.songs.first().id)
+
+        viewModel.onSongClick(sampleSongs[1])
+        assertEquals("Favorites", viewModel.playerState.value.playbackSource)
+
+        viewModel.onToggleFavoritesFilter(false)
+        viewModel.onPlayAll(sampleSongs, "Ocarina of Time")
+        assertEquals("Ocarina of Time", viewModel.playerState.value.playbackSource)
+
+        viewModel.onSetSleepTimerMinutes(15)
+        assertEquals(SleepTimerMode.DURATION, viewModel.playerState.value.sleepTimer.mode)
+        assertEquals(15 * 60_000L, viewModel.playerState.value.sleepTimer.remainingMs)
+        viewModel.onSetSleepTimerEndOfTrack()
+        assertEquals(SleepTimerMode.END_OF_TRACK, viewModel.playerState.value.sleepTimer.mode)
+        viewModel.onCancelSleepTimer()
+        assertEquals(SleepTimerMode.OFF, viewModel.playerState.value.sleepTimer.mode)
+
+        viewModel.onSelectAudioOutputDevice(42)
+        assertEquals(42, viewModel.playerState.value.activeAudioDeviceId)
+
         viewModel.onClearQueue()
         assertNull(viewModel.playerState.value.currentSong)
         assertTrue(viewModel.playerState.value.shuffleEnabled)
@@ -464,4 +542,143 @@ class ExampleUnitTest {
         assertEquals(Color(0xFF0A0E17), calculateContrastingOnColor(Color(0xFF00E5FF)))
         assertEquals(Color(0xFFF8FAFC), calculateContrastingOnColor(Color(0xFF3A1C71)))
     }
+
+    @Test
+    fun lrcParser_parsesSyncedMultiTimestampsOffsetAndFindsActiveLine() {
+        val raw = """
+            [ar:Koji Kondo]
+            [offset:500]
+            [00:05.00]First line
+            [00:10.50][00:25.00]Chorus line
+            [00:15.00]Middle verse
+        """.trimIndent()
+
+        val parsed = LrcParser.parse(raw, sourceLabel = ".lrc file")
+        assertTrue(parsed is SongLyrics.Synced)
+        val synced = parsed as SongLyrics.Synced
+        assertEquals(4, synced.lines.size)
+        // Offset 500ms shifts [00:05.00] -> 4500ms
+        assertEquals(4_500L, synced.lines[0].timestampMs)
+        assertEquals("First line", synced.lines[0].text)
+        assertEquals(10_000L, synced.lines[1].timestampMs)
+        assertEquals("Chorus line", synced.lines[1].text)
+        assertEquals(14_500L, synced.lines[2].timestampMs)
+        assertEquals("Middle verse", synced.lines[2].text)
+        assertEquals(24_500L, synced.lines[3].timestampMs)
+        assertEquals("Chorus line", synced.lines[3].text)
+
+        assertEquals(-1, LrcParser.findActiveLineIndex(synced.lines, 1_000L))
+        assertEquals(0, LrcParser.findActiveLineIndex(synced.lines, 4_500L))
+        assertEquals(1, LrcParser.findActiveLineIndex(synced.lines, 12_000L))
+        assertEquals(3, LrcParser.findActiveLineIndex(synced.lines, 30_000L))
+    }
+
+    @Test
+    fun lrcParser_fallsBackToPlainTextAndHandlesBlank() {
+        val plain = LrcParser.parse("Line one\nLine two", sourceLabel = "Embedded tag")
+        assertTrue(plain is SongLyrics.Plain)
+        assertEquals("Line one\nLine two", (plain as SongLyrics.Plain).text)
+
+        assertEquals(SongLyrics.None, LrcParser.parse("   \n  ", sourceLabel = ".lrc file"))
+    }
+
+    @Test
+    fun localLyricsLoader_parsesId3v2FlacAndMp4EmbeddedLyrics() {
+        // ID3v2.3 USLT frame
+        val usltPayload = byteArrayOf(3) + // UTF-8
+            "eng".toByteArray(StandardCharsets.US_ASCII) +
+            byteArrayOf(0) + // empty descriptor
+            "Hello from ID3".toByteArray(StandardCharsets.UTF_8)
+        val id3Frame = "USLT".toByteArray(StandardCharsets.US_ASCII) +
+            bigEndianBytes(usltPayload.size) +
+            byteArrayOf(0, 0) +
+            usltPayload
+        val id3Tag = "ID3".toByteArray(StandardCharsets.US_ASCII) +
+            byteArrayOf(3, 0, 0) +
+            syncSafeBytes(id3Frame.size) +
+            id3Frame
+        assertEquals("Hello from ID3", LocalLyricsLoader.parseId3v2Lyrics(id3Tag))
+
+        // FLAC Vorbis comment block (type 4 + isLast 0x80 => 0x84)
+        val vendor = "VGM".toByteArray(StandardCharsets.US_ASCII)
+        val comment = "LYRICS=Hello from FLAC".toByteArray(StandardCharsets.UTF_8)
+        val vorbisBlock = ByteArrayOutputStream().apply {
+            write(littleEndianBytes(vendor.size))
+            write(vendor)
+            write(littleEndianBytes(1))
+            write(littleEndianBytes(comment.size))
+            write(comment)
+        }.toByteArray()
+        val flacHeader = "fLaC".toByteArray(StandardCharsets.US_ASCII) +
+            byteArrayOf(
+                0x84.toByte(),
+                ((vorbisBlock.size shr 16) and 0xFF).toByte(),
+                ((vorbisBlock.size shr 8) and 0xFF).toByte(),
+                (vorbisBlock.size and 0xFF).toByte()
+            ) + vorbisBlock
+        assertEquals("Hello from FLAC", LocalLyricsLoader.parseFlacLyrics(flacHeader))
+
+        // MP4 ©lyr + data atom
+        val lyricBytes = "Hello from MP4".toByteArray(StandardCharsets.UTF_8)
+        val dataSize = 16 + lyricBytes.size
+        val mp4Bytes = ByteArrayOutputStream().apply {
+            write(bigEndianBytes(8 + dataSize))
+            write(byteArrayOf(0xA9.toByte(), 'l'.code.toByte(), 'y'.code.toByte(), 'r'.code.toByte()))
+            write(bigEndianBytes(dataSize))
+            write("data".toByteArray(StandardCharsets.US_ASCII))
+            write(ByteArray(8))
+            write(lyricBytes)
+        }.toByteArray()
+        assertEquals("Hello from MP4", LocalLyricsLoader.parseMp4Lyrics(mp4Bytes))
+    }
+
+    @Test
+    fun sleepTimerStateAndAudioOutputHelper_behaveAccurately() {
+        assertNull(SleepTimerState().formatBadge())
+        assertEquals("1T", SleepTimerState(SleepTimerMode.END_OF_TRACK).formatBadge())
+        assertEquals(
+            "15m",
+            SleepTimerState(SleepTimerMode.DURATION, remainingMs = 900_000L, totalDurationMs = 900_000L).formatBadge()
+        )
+        assertEquals(
+            "65:00 remaining",
+            SleepTimerState(SleepTimerMode.DURATION, remainingMs = 3_900_000L, totalDurationMs = 3_900_000L)
+                .formatDetailedRemaining()
+        )
+
+        assertEquals(
+            AudioOutputCategory.SPEAKER,
+            AudioOutputHelper.categorizeDeviceType(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+        )
+        assertEquals(
+            AudioOutputCategory.WIRED,
+            AudioOutputHelper.categorizeDeviceType(AudioDeviceInfo.TYPE_WIRED_HEADPHONES)
+        )
+        assertEquals(
+            AudioOutputCategory.BLUETOOTH,
+            AudioOutputHelper.categorizeDeviceType(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
+        )
+        assertNull(AudioOutputHelper.categorizeDeviceType(AudioDeviceInfo.TYPE_TELEPHONY))
+    }
+
+    private fun bigEndianBytes(value: Int): ByteArray = byteArrayOf(
+        ((value shr 24) and 0xFF).toByte(),
+        ((value shr 16) and 0xFF).toByte(),
+        ((value shr 8) and 0xFF).toByte(),
+        (value and 0xFF).toByte()
+    )
+
+    private fun littleEndianBytes(value: Int): ByteArray = byteArrayOf(
+        (value and 0xFF).toByte(),
+        ((value shr 8) and 0xFF).toByte(),
+        ((value shr 16) and 0xFF).toByte(),
+        ((value shr 24) and 0xFF).toByte()
+    )
+
+    private fun syncSafeBytes(value: Int): ByteArray = byteArrayOf(
+        ((value shr 21) and 0x7F).toByte(),
+        ((value shr 14) and 0x7F).toByte(),
+        ((value shr 7) and 0x7F).toByte(),
+        (value and 0x7F).toByte()
+    )
 }

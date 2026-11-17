@@ -43,18 +43,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.R
 import com.example.domain.model.PlayerState
+import com.example.ui.components.GlassSurface
+import com.example.ui.theme.VgmGlassElevated
 
 @Composable
 fun MiniPlayerBar(
@@ -80,7 +84,7 @@ fun MiniPlayerBar(
             val containerModifier = if (hasBottomNavBelow) {
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
             } else {
                 Modifier
                     .fillMaxWidth()
@@ -95,11 +99,13 @@ fun MiniPlayerBar(
                 var totalVerticalDrag by remember(currentSong.id) { mutableFloatStateOf(0f) }
                 var didTriggerSwipeUp by remember(currentSong.id) { mutableStateOf(false) }
 
-                Surface(
+                val capsuleShape = RoundedCornerShape(32.dp)
+
+                GlassSurface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 720.dp)
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(capsuleShape)
                         .clickable(onClick = onClick)
                         .pointerInput(currentSong.id) {
                             detectVerticalDragGestures(
@@ -125,41 +131,31 @@ fun MiniPlayerBar(
                             )
                         }
                         .testTag("mini_player_bar"),
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    tonalElevation = 6.dp,
-                    shadowElevation = 10.dp,
-                    border = BorderStroke(
-                        1.dp,
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-                    )
+                    shape = capsuleShape,
+                    containerColor = VgmGlassElevated,
+                    containerAlpha = 0.74f,
+                    tintColor = MaterialTheme.colorScheme.primary,
+                    accentBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                    shadowElevation = 16.dp,
+                    enableBackdropBlur = true,
+                    blurRadiusDp = 18f
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        LinearProgressIndicator(
-                            progress = { playerState.progress },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(3.dp)
-                                .testTag("mini_player_progress"),
-                            color = MaterialTheme.colorScheme.primary,
-                            trackColor = MaterialTheme.colorScheme.surfaceVariant
-                        )
-
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 7.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Surface(
                                 modifier = Modifier
                                     .size(44.dp)
-                                    .clip(RoundedCornerShape(10.dp)),
-                                shape = RoundedCornerShape(10.dp),
+                                    .clip(CircleShape),
+                                shape = CircleShape,
                                 color = MaterialTheme.colorScheme.surfaceVariant,
                                 border = BorderStroke(
-                                    1.dp,
-                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                                    1.2.dp,
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
                                 )
                             ) {
                                 AsyncImage(
@@ -189,13 +185,15 @@ fun MiniPlayerBar(
                             ) {
                                 Text(
                                     text = currentSong.title,
-                                    style = MaterialTheme.typography.titleSmall,
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontWeight = FontWeight.Bold
+                                    ),
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.testTag("mini_player_title")
                                 )
-                                Spacer(modifier = Modifier.height(2.dp))
+                                Spacer(modifier = Modifier.height(1.dp))
                                 Text(
                                     text = currentSong.artist,
                                     style = MaterialTheme.typography.bodySmall,
@@ -211,6 +209,7 @@ fun MiniPlayerBar(
                             Surface(
                                 shape = CircleShape,
                                 color = MaterialTheme.colorScheme.primary,
+                                shadowElevation = 6.dp,
                                 modifier = Modifier.size(44.dp)
                             ) {
                                 IconButton(
@@ -245,7 +244,7 @@ fun MiniPlayerBar(
                                 }
                             }
 
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Spacer(modifier = Modifier.width(2.dp))
 
                             IconButton(
                                 onClick = onNext,
@@ -260,6 +259,19 @@ fun MiniPlayerBar(
                                 )
                             }
                         }
+
+                        // Glowing linear progress hairline tucked cleanly along the capsule base
+                        LinearProgressIndicator(
+                            progress = { playerState.progress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp)
+                                .height(2.5.dp)
+                                .clip(CircleShape)
+                                .testTag("mini_player_progress"),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = Color.White.copy(alpha = 0.14f)
+                        )
                     }
                 }
             }

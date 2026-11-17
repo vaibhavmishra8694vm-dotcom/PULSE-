@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
@@ -22,8 +23,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -39,17 +38,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.R
 import com.example.domain.model.Song
+import com.example.ui.theme.VgmGlassBase
+import com.example.ui.theme.VgmGlassElevated
+import com.example.ui.theme.VgmGlassPillSurface
 
 @Composable
 fun SongListItemCard(
@@ -75,28 +79,21 @@ fun SongListItemCard(
             .build()
     }
 
-    Card(
+    val cardShape = RoundedCornerShape(20.dp)
+
+    GlassSurface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(cardShape)
             .clickable(onClick = onClick)
             .testTag("song_item_${song.id}"),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isCurrentSong) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-            } else {
-                MaterialTheme.colorScheme.surfaceContainer
-            }
-        ),
-        border = BorderStroke(
-            width = if (isCurrentSong) 1.5.dp else 1.dp,
-            color = if (isCurrentSong) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
-            } else {
-                MaterialTheme.colorScheme.outlineVariant
-            }
-        )
+        shape = cardShape,
+        containerColor = if (isCurrentSong) VgmGlassElevated else VgmGlassBase,
+        containerAlpha = if (isCurrentSong) 0.72f else 0.56f,
+        tintColor = if (isCurrentSong) MaterialTheme.colorScheme.primary else null,
+        accentBorderColor = if (isCurrentSong) MaterialTheme.colorScheme.primary else null,
+        borderWidth = if (isCurrentSong) 1.35.dp else 1.dp,
+        shadowElevation = if (isCurrentSong) 8.dp else 0.dp
     ) {
         Row(
             modifier = Modifier
@@ -107,15 +104,15 @@ fun SongListItemCard(
             Surface(
                 modifier = Modifier
                     .size(54.dp)
-                    .clip(RoundedCornerShape(12.dp)),
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant,
+                    .clip(RoundedCornerShape(14.dp)),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
                 border = BorderStroke(
                     1.dp,
                     if (isCurrentSong) {
                         MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
                     } else {
-                        MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                        Color.White.copy(alpha = 0.14f)
                     }
                 )
             ) {
@@ -158,7 +155,9 @@ fun SongListItemCard(
                     }
                     Text(
                         text = song.title,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = if (isCurrentSong) FontWeight.Bold else FontWeight.SemiBold
+                        ),
                         color = if (isCurrentSong) {
                             MaterialTheme.colorScheme.primary
                         } else {
@@ -176,7 +175,7 @@ fun SongListItemCard(
                     text = song.artist,
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (isCurrentSong) {
-                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f)
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
@@ -199,28 +198,22 @@ fun SongListItemCard(
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = if (isCurrentSong) {
+            GlassSurface(
+                shape = CircleShape,
+                containerColor = if (isCurrentSong) {
                     MaterialTheme.colorScheme.primaryContainer
                 } else {
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f)
+                    VgmGlassPillSurface
                 },
-                border = BorderStroke(
-                    1.dp,
-                    if (isCurrentSong) {
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-                    } else {
-                        MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
-                    }
-                )
+                containerAlpha = if (isCurrentSong) 0.78f else 0.62f,
+                accentBorderColor = if (isCurrentSong) MaterialTheme.colorScheme.primary else null
             ) {
                 Text(
                     text = song.formattedDuration,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
-                        .padding(horizontal = 7.dp, vertical = 4.dp)
+                        .padding(horizontal = 9.dp, vertical = 4.dp)
                         .testTag("song_duration_${song.id}")
                 )
             }
@@ -242,7 +235,9 @@ fun SongListItemCard(
                 DropdownMenu(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                    shape = RoundedCornerShape(20.dp),
+                    containerColor = VgmGlassElevated.copy(alpha = 0.96f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
                 ) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.menu_play_next)) },

@@ -17,15 +17,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,26 +33,33 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.R
 import com.example.domain.model.Album
 import com.example.domain.model.Song
+import com.example.ui.components.GlassIconButton
+import com.example.ui.components.GlassSurface
 import com.example.ui.components.SongListItemCard
+import com.example.ui.theme.VgmGlassElevated
 
 @Composable
 fun AlbumDetailScreen(
     album: Album?,
     currentSongId: Long?,
     isPlaying: Boolean,
+    bottomOverlayPadding: Dp,
     onBack: () -> Unit,
     onPlayAll: (List<Song>) -> Unit,
     onSongClick: (Song, List<Song>) -> Unit,
@@ -68,37 +74,51 @@ fun AlbumDetailScreen(
             .fillMaxSize()
             .testTag("album_detail_screen")
     ) {
-        Surface(color = MaterialTheme.colorScheme.background) {
-            Row(
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            GlassSurface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .widthIn(max = 720.dp),
+                shape = CircleShape,
+                containerColor = VgmGlassElevated,
+                containerAlpha = 0.64f,
+                enableBackdropBlur = true
             ) {
-                IconButton(
-                    onClick = onBack,
+                Row(
                     modifier = Modifier
-                        .size(48.dp)
-                        .testTag("album_detail_back_button")
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.back_button_desc),
-                        tint = MaterialTheme.colorScheme.onSurface
+                    GlassIconButton(
+                        onClick = onBack,
+                        size = 40.dp,
+                        modifier = Modifier.testTag("album_detail_back_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.back_button_desc),
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = album?.name ?: stringResource(R.string.unknown_album),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(end = 12.dp)
                     )
                 }
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = album?.name ?: stringResource(R.string.unknown_album),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
         if (album == null) {
             Box(
@@ -133,93 +153,120 @@ fun AlbumDetailScreen(
                     .fillMaxSize()
                     .widthIn(max = 720.dp)
                     .testTag("album_detail_songs_list"),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 8.dp,
+                    bottom = bottomOverlayPadding + 20.dp
+                ),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 item(key = "album_header") {
-                    Column(
+                    GlassSurface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                            .padding(bottom = 8.dp),
+                        shape = RoundedCornerShape(28.dp),
+                        containerColor = VgmGlassElevated,
+                        containerAlpha = 0.56f,
+                        tintColor = MaterialTheme.colorScheme.primary
                     ) {
-                        Surface(
+                        Column(
                             modifier = Modifier
-                                .size(184.dp)
-                                .clip(RoundedCornerShape(22.dp)),
-                            shape = RoundedCornerShape(22.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            shadowElevation = 10.dp,
-                            border = BorderStroke(
-                                1.5.dp,
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                            )
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 22.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            AsyncImage(
-                                model = coverRequest,
-                                contentDescription = stringResource(R.string.album_art_desc, album.name),
-                                placeholder = placeholderPainter,
-                                error = placeholderPainter,
-                                fallback = placeholderPainter,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
+                            Surface(
+                                modifier = Modifier
+                                    .size(180.dp)
+                                    .shadow(
+                                        elevation = 16.dp,
+                                        shape = RoundedCornerShape(24.dp),
+                                        ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
+                                        spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                                    )
+                                    .clip(RoundedCornerShape(24.dp)),
+                                shape = RoundedCornerShape(24.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                border = BorderStroke(
+                                    1.25.dp,
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                                )
+                            ) {
+                                AsyncImage(
+                                    model = coverRequest,
+                                    contentDescription = stringResource(R.string.album_art_desc, album.name),
+                                    placeholder = placeholderPainter,
+                                    error = placeholderPainter,
+                                    fallback = placeholderPainter,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
 
-                        Spacer(modifier = Modifier.height(16.dp))
+                            Spacer(modifier = Modifier.height(16.dp))
 
-                        Text(
-                            text = album.name,
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            textAlign = TextAlign.Center
-                        )
-
-                        Spacer(modifier = Modifier.height(4.dp))
-
-                        Text(
-                            text = album.artist,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            textAlign = TextAlign.Center
-                        )
-
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        val countLabel = if (album.songCount == 1) {
-                            stringResource(R.string.song_count_single)
-                        } else {
-                            stringResource(R.string.song_count_header, album.songCount)
-                        }
-                        Text(
-                            text = "$countLabel • ${album.formattedTotalDuration}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        Button(
-                            onClick = { onPlayAll(album.songs) },
-                            enabled = album.songs.isNotEmpty(),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary
-                            ),
-                            modifier = Modifier
-                                .height(48.dp)
-                                .testTag("album_play_all_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.PlayArrow,
-                                contentDescription = null
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = stringResource(R.string.play_all),
-                                style = MaterialTheme.typography.labelLarge
+                                text = album.name,
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                textAlign = TextAlign.Center
                             )
+
+                            Spacer(modifier = Modifier.height(4.dp))
+
+                            Text(
+                                text = album.artist,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                textAlign = TextAlign.Center
+                            )
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            val countLabel = if (album.songCount == 1) {
+                                stringResource(R.string.song_count_single)
+                            } else {
+                                stringResource(R.string.song_count_header, album.songCount)
+                            }
+                            GlassSurface(
+                                shape = CircleShape,
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                containerAlpha = 0.55f
+                            ) {
+                                Text(
+                                    text = "$countLabel • ${album.formattedTotalDuration}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(16.dp))
+
+                            Button(
+                                onClick = { onPlayAll(album.songs) },
+                                enabled = album.songs.isNotEmpty(),
+                                shape = CircleShape,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                ),
+                                modifier = Modifier
+                                    .height(50.dp)
+                                    .testTag("album_play_all_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.PlayArrow,
+                                    contentDescription = null
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(R.string.play_all),
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
                         }
                     }
                 }

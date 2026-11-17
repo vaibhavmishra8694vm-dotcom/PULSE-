@@ -28,6 +28,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.lyrics.LocalLyricsLoader
 import com.example.data.preferences.SortPreferencesRepository
 import com.example.domain.repository.SongRepository
 import com.example.player.PlayerController
@@ -57,7 +58,8 @@ class MainActivity : ComponentActivity() {
                     VgmPlayerRoot(
                         songRepository = appContainer.songRepository,
                         sortPreferencesRepository = appContainer.sortPreferencesRepository,
-                        playerController = appContainer.playerController
+                        playerController = appContainer.playerController,
+                        lyricsLoader = appContainer.localLyricsLoader
                     )
                 }
             }
@@ -70,6 +72,7 @@ fun VgmPlayerRoot(
     songRepository: SongRepository,
     sortPreferencesRepository: SortPreferencesRepository,
     playerController: PlayerController,
+    lyricsLoader: LocalLyricsLoader? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -81,6 +84,7 @@ fun VgmPlayerRoot(
             songRepository = songRepository,
             sortPreferencesRepository = sortPreferencesRepository,
             playerController = playerController,
+            lyricsLoader = lyricsLoader,
             initialPermissionGranted = initialGranted
         )
     )
@@ -169,13 +173,15 @@ fun VgmPlayerRoot(
                 onCloseSearch = viewModel::onCloseSearch,
                 onSearchQueryChange = viewModel::onSearchQueryChange,
                 onSortOptionChange = viewModel::onSortOptionChange,
-                onSongClick = { song, queue ->
+                onToggleFavoritesFilter = viewModel::onToggleFavoritesFilter,
+                onToggleFavorite = viewModel::onToggleFavorite,
+                onSongClick = { song, queue, source ->
                     requestNotificationPermissionIfNeeded()
-                    viewModel.onSongClick(song, queue)
+                    viewModel.onSongClick(song, queue, source)
                 },
-                onPlayAll = { songs ->
+                onPlayAll = { songs, source ->
                     requestNotificationPermissionIfNeeded()
-                    viewModel.onPlayAll(songs)
+                    viewModel.onPlayAll(songs, source)
                 },
                 onShuffleAll = {
                     requestNotificationPermissionIfNeeded()
@@ -197,6 +203,11 @@ fun VgmPlayerRoot(
                 onRemoveQueueItem = viewModel::onRemoveQueueItem,
                 onRestoreQueueItem = viewModel::onRestoreQueueItem,
                 onClearQueue = viewModel::onClearQueue,
+                onSetSleepTimerMinutes = viewModel::onSetSleepTimerMinutes,
+                onSetSleepTimerEndOfTrack = viewModel::onSetSleepTimerEndOfTrack,
+                onCancelSleepTimer = viewModel::onCancelSleepTimer,
+                onSelectAudioOutputDevice = viewModel::onSelectAudioOutputDevice,
+                onLoadLyrics = viewModel::loadLyrics,
                 onDismissPlaybackError = viewModel::clearPlaybackError,
                 modifier = modifier
             )

@@ -4,6 +4,7 @@ import android.content.Context
 import com.example.data.local.QueueDao
 import com.example.data.local.SongDao
 import com.example.data.local.VgmDatabase
+import com.example.data.lyrics.LocalLyricsLoader
 import com.example.data.preferences.DataStorePlaybackPreferencesRepository
 import com.example.data.preferences.DataStoreSortPreferencesRepository
 import com.example.data.preferences.PlaybackPreferencesRepository
@@ -22,6 +23,7 @@ interface AppContainer {
     val sortPreferencesRepository: SortPreferencesRepository
     val playbackPreferencesRepository: PlaybackPreferencesRepository
     val playerController: PlayerController
+    val localLyricsLoader: LocalLyricsLoader
 }
 
 class DefaultAppContainer(context: Context) : AppContainer {
@@ -65,5 +67,9 @@ class DefaultAppContainer(context: Context) : AppContainer {
             playbackPreferencesRepository = playbackPreferencesRepository,
             queueDao = queueDao
         )
+    }
+
+    override val localLyricsLoader: LocalLyricsLoader by lazy {
+        LocalLyricsLoader(appContext)
     }
 }

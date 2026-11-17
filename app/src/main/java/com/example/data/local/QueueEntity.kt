@@ -2,6 +2,7 @@ package com.example.data.local
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import com.example.domain.model.PlayerState
 import com.example.domain.model.Song
 
 @Entity(tableName = "saved_queue_items")
@@ -58,5 +59,6 @@ data class PlaybackSnapshotEntity(
     @PrimaryKey
     val id: Int = 0,
     val currentIndex: Int,
-    val positionMs: Long
+    val positionMs: Long,
+    val playbackSource: String = PlayerState.DEFAULT_PLAYBACK_SOURCE
 )

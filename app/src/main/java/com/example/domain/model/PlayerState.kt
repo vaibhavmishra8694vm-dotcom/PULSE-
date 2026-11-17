@@ -15,6 +15,48 @@ enum class RepeatMode {
     }
 }
 
+enum class SleepTimerMode {
+    OFF,
+    DURATION,
+    END_OF_TRACK
+}
+
+@Immutable
+data class SleepTimerState(
+    val mode: SleepTimerMode = SleepTimerMode.OFF,
+    val remainingMs: Long = 0L,
+    val totalDurationMs: Long = 0L
+) {
+    val isActive: Boolean
+        get() = mode != SleepTimerMode.OFF
+
+    fun formatBadge(): String? = when (mode) {
+        SleepTimerMode.OFF -> null
+        SleepTimerMode.END_OF_TRACK -> "1T"
+        SleepTimerMode.DURATION -> {
+            val totalSeconds = ((remainingMs + 999L) / 1000L).coerceAtLeast(1L)
+            val minutes = totalSeconds / 60L
+            val seconds = totalSeconds % 60L
+            if (minutes >= 1L) {
+                "${minutes}m"
+            } else {
+                "${seconds}s"
+            }
+        }
+    }
+
+    fun formatDetailedRemaining(): String? = when (mode) {
+        SleepTimerMode.OFF -> null
+        SleepTimerMode.END_OF_TRACK -> "Ends after current track"
+        SleepTimerMode.DURATION -> {
+            val totalSeconds = ((remainingMs + 999L) / 1000L).coerceAtLeast(0L)
+            val minutes = totalSeconds / 60L
+            val seconds = totalSeconds % 60L
+            String.format(Locale.US, "%02d:%02d remaining", minutes, seconds)
+        }
+    }
+}
+
 @Immutable
 data class QueueItem(
     val queueId: Long,
@@ -42,6 +84,9 @@ data class PlayerState(
     val currentQueueIndex: Int = -1,
     val shuffleEnabled: Boolean = false,
     val repeatMode: RepeatMode = RepeatMode.OFF,
+    val playbackSource: String = DEFAULT_PLAYBACK_SOURCE,
+    val sleepTimer: SleepTimerState = SleepTimerState(),
+    val activeAudioDeviceId: Int? = null,
     val errorMessage: String? = null
 ) {
     val progress: Float
@@ -52,6 +97,8 @@ data class PlayerState(
         }
 
     companion object {
+        const val DEFAULT_PLAYBACK_SOURCE = "Library"
+
         fun formatQueueSummary(songs: List<Song>): String {
             val count = songs.size
             val countLabel = if (count == 1) "1 song" else "$count songs"

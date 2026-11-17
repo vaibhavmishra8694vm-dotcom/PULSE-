@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -27,6 +28,7 @@ import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
@@ -38,7 +40,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
@@ -83,6 +84,11 @@ import com.example.R
 import com.example.domain.model.PlayerState
 import com.example.domain.model.QueueItem
 import com.example.domain.model.RemovedQueueItem
+import com.example.ui.components.AmbientGlassBackground
+import com.example.ui.components.GlassIconButton
+import com.example.ui.components.GlassSurface
+import com.example.ui.theme.VgmGlassBase
+import com.example.ui.theme.VgmGlassElevated
 import kotlinx.coroutines.launch
 
 private const val SONG_KEY_PREFIX = "queue_song_"
@@ -106,7 +112,6 @@ fun QueueScreen(
 
     var showClearDialog by remember { mutableStateOf(false) }
 
-    // Local display queue mirrors PlayerState when not actively dragging
     var localQueue by remember { mutableStateOf(playerState.orderedQueue) }
     var draggingQueueId by remember { mutableStateOf<Long?>(null) }
     var dragStartOrderedIndex by remember { mutableIntStateOf(-1) }
@@ -119,7 +124,6 @@ fun QueueScreen(
         }
     }
 
-    // Automatically close Queue screen if queue becomes empty
     LaunchedEffect(playerState.currentSong, playerState.orderedQueue.size) {
         if (playerState.currentSong == null || playerState.orderedQueue.isEmpty()) {
             onClose()
@@ -142,14 +146,12 @@ fun QueueScreen(
         }
     }
 
-    // Auto-scroll so the Now Playing song is visible when the queue screen opens
     var hasAutoScrolled by remember { mutableStateOf(false) }
     LaunchedEffect(localQueue.isNotEmpty(), currentIndexInLocal) {
         if (!hasAutoScrolled && localQueue.isNotEmpty() && currentIndexInLocal >= 0) {
             hasAutoScrolled = true
-            // Count headers before current song: if currentIndexInLocal > 0, there is an "Earlier" header + N previous items, then "Now Playing" header
             val targetLazyIndex = if (currentIndexInLocal > 0) {
-                1 + currentIndexInLocal // "Earlier" header + previous items -> lands on "Now Playing" header
+                1 + currentIndexInLocal
             } else {
                 0
             }
@@ -177,280 +179,298 @@ fun QueueScreen(
         }
     }
 
-    Scaffold(
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .testTag("queue_screen"),
-        contentWindowInsets = WindowInsets.safeDrawing,
-        containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = {
-            SnackbarHost(hostState = snackbarHostState) { data ->
-                Snackbar(
-                    snackbarData = data,
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    actionColor = MaterialTheme.colorScheme.primary
-                )
-            }
-        },
-        topBar = {
-            QueueTopBar(
-                summaryText = summaryText,
-                hasItems = localQueue.isNotEmpty(),
-                onClose = onClose,
-                onClearClick = { showClearDialog = true }
-            )
-        }
-    ) { innerPadding ->
-        Box(
+            .testTag("queue_screen")
+    ) {
+        AmbientGlassBackground()
+
+        // 28.dp top-rounded frosted glass sheet framing the queue
+        GlassSurface(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
-            contentAlignment = Alignment.TopCenter
+                .statusBarsPadding()
+                .padding(top = 8.dp),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = VgmGlassBase,
+            containerAlpha = 0.72f,
+            enableBackdropBlur = true,
+            blurRadiusDp = 18f
         ) {
-            val handleSwipeRemove: (QueueItem) -> Unit = { item ->
-                val remainingCount = localQueue.size - 1
-                val removed = onRemoveQueueItem(item.queueId)
-                if (removed != null && remainingCount > 0) {
-                    coroutineScope.launch {
-                        snackbarHostState.currentSnackbarData?.dismiss()
-                        val result = snackbarHostState.showSnackbar(
-                            message = context.getString(R.string.queue_removed_snackbar, removed.song.title),
-                            actionLabel = context.getString(R.string.undo_action),
-                            duration = SnackbarDuration.Short
-                        )
-                        if (result == SnackbarResult.ActionPerformed) {
-                            onRestoreQueueItem(removed)
-                        }
-                    }
-                }
-            }
-
-            LazyColumn(
-                state = listState,
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 8.dp,
-                    bottom = 28.dp
-                ),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .widthIn(max = 720.dp)
-                    .testTag("queue_lazy_column")
-            ) {
-                if (previousItems.isNotEmpty()) {
-                    item(key = "header_previous") {
-                        QueueSectionHeader(
-                            title = stringResource(R.string.queue_section_previous),
-                            modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                contentWindowInsets = WindowInsets.safeDrawing,
+                containerColor = Color.Transparent,
+                snackbarHost = {
+                    SnackbarHost(hostState = snackbarHostState) { data ->
+                        Snackbar(
+                            snackbarData = data,
+                            shape = RoundedCornerShape(20.dp),
+                            containerColor = VgmGlassElevated.copy(alpha = 0.94f),
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            actionColor = MaterialTheme.colorScheme.primary
                         )
                     }
-
-                    itemsIndexed(
-                        items = previousItems,
-                        key = { _, item -> "$SONG_KEY_PREFIX${item.queueId}" }
-                    ) { idx, item ->
-                        val orderedIndex = idx
-                        DraggableSwipeableQueueRow(
-                            item = item,
-                            orderedIndex = orderedIndex,
-                            isCurrent = false,
-                            isPlaying = false,
-                            isDragging = draggingQueueId == item.queueId,
-                            dragOffsetY = if (draggingQueueId == item.queueId) dragOffsetY else 0f,
-                            gesturesEnabledForSwipe = draggingQueueId == null,
-                            listState = listState,
-                            onRowClick = { onPlayQueueItem(item.queueId) },
-                            onSwipeRemove = { handleSwipeRemove(item) },
-                            onDragStart = { startIdx ->
-                                draggingQueueId = item.queueId
-                                dragStartOrderedIndex = startIdx
-                                currentDragOrderedIndex = startIdx
-                                dragOffsetY = 0f
-                            },
-                            onDragDelta = { deltaY ->
-                                dragOffsetY += deltaY
-                                val moveResult = computeDragSwap(
-                                    listState = listState,
-                                    localQueue = localQueue,
-                                    draggingQueueId = item.queueId,
-                                    currentOrderedIndex = currentDragOrderedIndex,
-                                    dragOffsetY = dragOffsetY
-                                )
-                                if (moveResult != null) {
-                                    val mutable = localQueue.toMutableList()
-                                    val moved = mutable.removeAt(currentDragOrderedIndex)
-                                    mutable.add(moveResult.targetOrderedIndex, moved)
-                                    localQueue = mutable
-                                    currentDragOrderedIndex = moveResult.targetOrderedIndex
-                                    dragOffsetY -= moveResult.offsetAdjustment
-                                }
-                            },
-                            onDragEnd = {
-                                val from = dragStartOrderedIndex
-                                val to = currentDragOrderedIndex
-                                draggingQueueId = null
-                                dragStartOrderedIndex = -1
-                                currentDragOrderedIndex = -1
-                                dragOffsetY = 0f
-                                if (from >= 0 && to >= 0 && from != to) {
-                                    onMoveQueueItem(from, to)
-                                }
-                            },
-                            modifier = if (draggingQueueId == null) {
-                                Modifier.animateItem()
-                            } else {
-                                Modifier
-                            }
-                        )
-                    }
-                }
-
-                if (nowPlayingItem != null) {
-                    item(key = "header_now_playing") {
-                        QueueSectionHeader(
-                            title = stringResource(R.string.queue_section_now_playing),
-                            accented = true,
-                            modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
-                        )
-                    }
-
-                    item(key = "$SONG_KEY_PREFIX${nowPlayingItem.queueId}") {
-                        val orderedIndex = currentIndexInLocal
-                        DraggableSwipeableQueueRow(
-                            item = nowPlayingItem,
-                            orderedIndex = orderedIndex,
-                            isCurrent = true,
-                            isPlaying = playerState.isPlaying,
-                            isDragging = draggingQueueId == nowPlayingItem.queueId,
-                            dragOffsetY = if (draggingQueueId == nowPlayingItem.queueId) dragOffsetY else 0f,
-                            gesturesEnabledForSwipe = draggingQueueId == null,
-                            listState = listState,
-                            onRowClick = { onPlayQueueItem(nowPlayingItem.queueId) },
-                            onSwipeRemove = { handleSwipeRemove(nowPlayingItem) },
-                            onDragStart = { startIdx ->
-                                draggingQueueId = nowPlayingItem.queueId
-                                dragStartOrderedIndex = startIdx
-                                currentDragOrderedIndex = startIdx
-                                dragOffsetY = 0f
-                            },
-                            onDragDelta = { deltaY ->
-                                dragOffsetY += deltaY
-                                val moveResult = computeDragSwap(
-                                    listState = listState,
-                                    localQueue = localQueue,
-                                    draggingQueueId = nowPlayingItem.queueId,
-                                    currentOrderedIndex = currentDragOrderedIndex,
-                                    dragOffsetY = dragOffsetY
-                                )
-                                if (moveResult != null) {
-                                    val mutable = localQueue.toMutableList()
-                                    val moved = mutable.removeAt(currentDragOrderedIndex)
-                                    mutable.add(moveResult.targetOrderedIndex, moved)
-                                    localQueue = mutable
-                                    currentDragOrderedIndex = moveResult.targetOrderedIndex
-                                    dragOffsetY -= moveResult.offsetAdjustment
-                                }
-                            },
-                            onDragEnd = {
-                                val from = dragStartOrderedIndex
-                                val to = currentDragOrderedIndex
-                                draggingQueueId = null
-                                dragStartOrderedIndex = -1
-                                currentDragOrderedIndex = -1
-                                dragOffsetY = 0f
-                                if (from >= 0 && to >= 0 && from != to) {
-                                    onMoveQueueItem(from, to)
-                                }
-                            },
-                            modifier = if (draggingQueueId == null) {
-                                Modifier.animateItem()
-                            } else {
-                                Modifier
-                            }
-                        )
-                    }
-                }
-
-                item(key = "header_up_next") {
-                    QueueSectionHeader(
-                        title = stringResource(R.string.queue_section_up_next),
-                        modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)
+                },
+                topBar = {
+                    QueueTopBar(
+                        summaryText = summaryText,
+                        hasItems = localQueue.isNotEmpty(),
+                        onClose = onClose,
+                        onClearClick = { showClearDialog = true }
                     )
                 }
-
-                if (upNextItems.isEmpty()) {
-                    item(key = "up_next_empty") {
-                        Text(
-                            text = stringResource(R.string.queue_up_next_empty),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .padding(horizontal = 8.dp, vertical = 12.dp)
-                                .testTag("queue_up_next_empty")
-                        )
-                    }
-                } else {
-                    val upNextBaseIndex = (currentIndexInLocal + 1).coerceAtLeast(0)
-                    itemsIndexed(
-                        items = upNextItems,
-                        key = { _, item -> "$SONG_KEY_PREFIX${item.queueId}" }
-                    ) { idx, item ->
-                        val orderedIndex = upNextBaseIndex + idx
-                        DraggableSwipeableQueueRow(
-                            item = item,
-                            orderedIndex = orderedIndex,
-                            isCurrent = false,
-                            isPlaying = false,
-                            isDragging = draggingQueueId == item.queueId,
-                            dragOffsetY = if (draggingQueueId == item.queueId) dragOffsetY else 0f,
-                            gesturesEnabledForSwipe = draggingQueueId == null,
-                            listState = listState,
-                            onRowClick = { onPlayQueueItem(item.queueId) },
-                            onSwipeRemove = { handleSwipeRemove(item) },
-                            onDragStart = { startIdx ->
-                                draggingQueueId = item.queueId
-                                dragStartOrderedIndex = startIdx
-                                currentDragOrderedIndex = startIdx
-                                dragOffsetY = 0f
-                            },
-                            onDragDelta = { deltaY ->
-                                dragOffsetY += deltaY
-                                val moveResult = computeDragSwap(
-                                    listState = listState,
-                                    localQueue = localQueue,
-                                    draggingQueueId = item.queueId,
-                                    currentOrderedIndex = currentDragOrderedIndex,
-                                    dragOffsetY = dragOffsetY
+            ) { innerPadding ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    val handleSwipeRemove: (QueueItem) -> Unit = { item ->
+                        val remainingCount = localQueue.size - 1
+                        val removed = onRemoveQueueItem(item.queueId)
+                        if (removed != null && remainingCount > 0) {
+                            coroutineScope.launch {
+                                snackbarHostState.currentSnackbarData?.dismiss()
+                                val result = snackbarHostState.showSnackbar(
+                                    message = context.getString(R.string.queue_removed_snackbar, removed.song.title),
+                                    actionLabel = context.getString(R.string.undo_action),
+                                    duration = SnackbarDuration.Short
                                 )
-                                if (moveResult != null) {
-                                    val mutable = localQueue.toMutableList()
-                                    val moved = mutable.removeAt(currentDragOrderedIndex)
-                                    mutable.add(moveResult.targetOrderedIndex, moved)
-                                    localQueue = mutable
-                                    currentDragOrderedIndex = moveResult.targetOrderedIndex
-                                    dragOffsetY -= moveResult.offsetAdjustment
+                                if (result == SnackbarResult.ActionPerformed) {
+                                    onRestoreQueueItem(removed)
                                 }
-                            },
-                            onDragEnd = {
-                                val from = dragStartOrderedIndex
-                                val to = currentDragOrderedIndex
-                                draggingQueueId = null
-                                dragStartOrderedIndex = -1
-                                currentDragOrderedIndex = -1
-                                dragOffsetY = 0f
-                                if (from >= 0 && to >= 0 && from != to) {
-                                    onMoveQueueItem(from, to)
-                                }
-                            },
-                            modifier = if (draggingQueueId == null) {
-                                Modifier.animateItem()
-                            } else {
-                                Modifier
                             }
-                        )
+                        }
+                    }
+
+                    LazyColumn(
+                        state = listState,
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 8.dp,
+                            bottom = 28.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .widthIn(max = 720.dp)
+                            .testTag("queue_lazy_column")
+                    ) {
+                        if (previousItems.isNotEmpty()) {
+                            item(key = "header_previous") {
+                                QueueSectionHeader(
+                                    title = stringResource(R.string.queue_section_previous),
+                                    modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+                                )
+                            }
+
+                            itemsIndexed(
+                                items = previousItems,
+                                key = { _, item -> "$SONG_KEY_PREFIX${item.queueId}" }
+                            ) { idx, item ->
+                                DraggableSwipeableQueueRow(
+                                    item = item,
+                                    orderedIndex = idx,
+                                    isCurrent = false,
+                                    isPlaying = false,
+                                    isDragging = draggingQueueId == item.queueId,
+                                    dragOffsetY = if (draggingQueueId == item.queueId) dragOffsetY else 0f,
+                                    gesturesEnabledForSwipe = draggingQueueId == null,
+                                    listState = listState,
+                                    onRowClick = { onPlayQueueItem(item.queueId) },
+                                    onSwipeRemove = { handleSwipeRemove(item) },
+                                    onDragStart = { startIdx ->
+                                        draggingQueueId = item.queueId
+                                        dragStartOrderedIndex = startIdx
+                                        currentDragOrderedIndex = startIdx
+                                        dragOffsetY = 0f
+                                    },
+                                    onDragDelta = { deltaY ->
+                                        dragOffsetY += deltaY
+                                        val moveResult = computeDragSwap(
+                                            listState = listState,
+                                            localQueue = localQueue,
+                                            draggingQueueId = item.queueId,
+                                            currentOrderedIndex = currentDragOrderedIndex,
+                                            dragOffsetY = dragOffsetY
+                                        )
+                                        if (moveResult != null) {
+                                            val mutable = localQueue.toMutableList()
+                                            val moved = mutable.removeAt(currentDragOrderedIndex)
+                                            mutable.add(moveResult.targetOrderedIndex, moved)
+                                            localQueue = mutable
+                                            currentDragOrderedIndex = moveResult.targetOrderedIndex
+                                            dragOffsetY -= moveResult.offsetAdjustment
+                                        }
+                                    },
+                                    onDragEnd = {
+                                        val from = dragStartOrderedIndex
+                                        val to = currentDragOrderedIndex
+                                        draggingQueueId = null
+                                        dragStartOrderedIndex = -1
+                                        currentDragOrderedIndex = -1
+                                        dragOffsetY = 0f
+                                        if (from >= 0 && to >= 0 && from != to) {
+                                            onMoveQueueItem(from, to)
+                                        }
+                                    },
+                                    modifier = if (draggingQueueId == null) {
+                                        Modifier.animateItem()
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                            }
+                        }
+
+                        if (nowPlayingItem != null) {
+                            item(key = "header_now_playing") {
+                                QueueSectionHeader(
+                                    title = stringResource(R.string.queue_section_now_playing),
+                                    accented = true,
+                                    modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
+                                )
+                            }
+
+                            item(key = "$SONG_KEY_PREFIX${nowPlayingItem.queueId}") {
+                                DraggableSwipeableQueueRow(
+                                    item = nowPlayingItem,
+                                    orderedIndex = currentIndexInLocal,
+                                    isCurrent = true,
+                                    isPlaying = playerState.isPlaying,
+                                    isDragging = draggingQueueId == nowPlayingItem.queueId,
+                                    dragOffsetY = if (draggingQueueId == nowPlayingItem.queueId) dragOffsetY else 0f,
+                                    gesturesEnabledForSwipe = draggingQueueId == null,
+                                    listState = listState,
+                                    onRowClick = { onPlayQueueItem(nowPlayingItem.queueId) },
+                                    onSwipeRemove = { handleSwipeRemove(nowPlayingItem) },
+                                    onDragStart = { startIdx ->
+                                        draggingQueueId = nowPlayingItem.queueId
+                                        dragStartOrderedIndex = startIdx
+                                        currentDragOrderedIndex = startIdx
+                                        dragOffsetY = 0f
+                                    },
+                                    onDragDelta = { deltaY ->
+                                        dragOffsetY += deltaY
+                                        val moveResult = computeDragSwap(
+                                            listState = listState,
+                                            localQueue = localQueue,
+                                            draggingQueueId = nowPlayingItem.queueId,
+                                            currentOrderedIndex = currentDragOrderedIndex,
+                                            dragOffsetY = dragOffsetY
+                                        )
+                                        if (moveResult != null) {
+                                            val mutable = localQueue.toMutableList()
+                                            val moved = mutable.removeAt(currentDragOrderedIndex)
+                                            mutable.add(moveResult.targetOrderedIndex, moved)
+                                            localQueue = mutable
+                                            currentDragOrderedIndex = moveResult.targetOrderedIndex
+                                            dragOffsetY -= moveResult.offsetAdjustment
+                                        }
+                                    },
+                                    onDragEnd = {
+                                        val from = dragStartOrderedIndex
+                                        val to = currentDragOrderedIndex
+                                        draggingQueueId = null
+                                        dragStartOrderedIndex = -1
+                                        currentDragOrderedIndex = -1
+                                        dragOffsetY = 0f
+                                        if (from >= 0 && to >= 0 && from != to) {
+                                            onMoveQueueItem(from, to)
+                                        }
+                                    },
+                                    modifier = if (draggingQueueId == null) {
+                                        Modifier.animateItem()
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                            }
+                        }
+
+                        item(key = "header_up_next") {
+                            QueueSectionHeader(
+                                title = stringResource(R.string.queue_section_up_next),
+                                modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)
+                            )
+                        }
+
+                        if (upNextItems.isEmpty()) {
+                            item(key = "up_next_empty") {
+                                Text(
+                                    text = stringResource(R.string.queue_up_next_empty),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .padding(horizontal = 8.dp, vertical = 12.dp)
+                                        .testTag("queue_up_next_empty")
+                                )
+                            }
+                        } else {
+                            val upNextBaseIndex = (currentIndexInLocal + 1).coerceAtLeast(0)
+                            itemsIndexed(
+                                items = upNextItems,
+                                key = { _, item -> "$SONG_KEY_PREFIX${item.queueId}" }
+                            ) { idx, item ->
+                                val orderedIndex = upNextBaseIndex + idx
+                                DraggableSwipeableQueueRow(
+                                    item = item,
+                                    orderedIndex = orderedIndex,
+                                    isCurrent = false,
+                                    isPlaying = false,
+                                    isDragging = draggingQueueId == item.queueId,
+                                    dragOffsetY = if (draggingQueueId == item.queueId) dragOffsetY else 0f,
+                                    gesturesEnabledForSwipe = draggingQueueId == null,
+                                    listState = listState,
+                                    onRowClick = { onPlayQueueItem(item.queueId) },
+                                    onSwipeRemove = { handleSwipeRemove(item) },
+                                    onDragStart = { startIdx ->
+                                        draggingQueueId = item.queueId
+                                        dragStartOrderedIndex = startIdx
+                                        currentDragOrderedIndex = startIdx
+                                        dragOffsetY = 0f
+                                    },
+                                    onDragDelta = { deltaY ->
+                                        dragOffsetY += deltaY
+                                        val moveResult = computeDragSwap(
+                                            listState = listState,
+                                            localQueue = localQueue,
+                                            draggingQueueId = item.queueId,
+                                            currentOrderedIndex = currentDragOrderedIndex,
+                                            dragOffsetY = dragOffsetY
+                                        )
+                                        if (moveResult != null) {
+                                            val mutable = localQueue.toMutableList()
+                                            val moved = mutable.removeAt(currentDragOrderedIndex)
+                                            mutable.add(moveResult.targetOrderedIndex, moved)
+                                            localQueue = mutable
+                                            currentDragOrderedIndex = moveResult.targetOrderedIndex
+                                            dragOffsetY -= moveResult.offsetAdjustment
+                                        }
+                                    },
+                                    onDragEnd = {
+                                        val from = dragStartOrderedIndex
+                                        val to = currentDragOrderedIndex
+                                        draggingQueueId = null
+                                        dragStartOrderedIndex = -1
+                                        currentDragOrderedIndex = -1
+                                        dragOffsetY = 0f
+                                        if (from >= 0 && to >= 0 && from != to) {
+                                            onMoveQueueItem(from, to)
+                                        }
+                                    },
+                                    modifier = if (draggingQueueId == null) {
+                                        Modifier.animateItem()
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -460,7 +480,8 @@ fun QueueScreen(
     if (showClearDialog) {
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(28.dp),
+            containerColor = VgmGlassElevated.copy(alpha = 0.96f),
             title = {
                 Text(
                     text = stringResource(R.string.queue_clear_dialog_title),
@@ -553,39 +574,49 @@ private fun QueueTopBar(
     onClose: () -> Unit,
     onClearClick: () -> Unit
 ) {
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        // Centered pill drag handle
+        Surface(
+            shape = CircleShape,
+            color = Color.White.copy(alpha = 0.24f),
+            modifier = Modifier
+                .width(42.dp)
+                .height(4.dp)
+        ) {}
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets(0, 0, 0, 0))
-                .padding(horizontal = 8.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(
+            GlassIconButton(
                 onClick = onClose,
-                modifier = Modifier
-                    .size(48.dp)
-                    .testTag("queue_close_button")
+                size = 42.dp,
+                modifier = Modifier.testTag("queue_close_button")
             ) {
                 Icon(
                     imageVector = Icons.Default.KeyboardArrowDown,
                     contentDescription = stringResource(R.string.queue_close_desc),
                     tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.size(26.dp)
                 )
             }
 
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = 6.dp)
+                    .padding(horizontal = 10.dp)
             ) {
                 Text(
                     text = stringResource(R.string.queue_title),
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -601,19 +632,32 @@ private fun QueueTopBar(
             }
 
             if (hasItems) {
-                TextButton(
-                    onClick = onClearClick,
+                GlassSurface(
+                    shape = CircleShape,
+                    containerColor = VgmGlassElevated,
+                    containerAlpha = 0.65f,
                     modifier = Modifier
-                        .height(48.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onClearClick)
                         .testTag("queue_clear_button")
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.DeleteSweep,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(stringResource(R.string.queue_clear_button))
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.DeleteSweep,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.queue_clear_button),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
         }
@@ -626,17 +670,24 @@ private fun QueueSectionHeader(
     accented: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.SemiBold,
-        color = if (accented) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        modifier = modifier.padding(horizontal = 4.dp)
-    )
+    GlassSurface(
+        shape = CircleShape,
+        containerColor = if (accented) MaterialTheme.colorScheme.primaryContainer else VgmGlassElevated,
+        containerAlpha = if (accented) 0.55f else 0.45f,
+        accentBorderColor = if (accented) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f) else null,
+        modifier = modifier
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+            color = if (accented) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -705,7 +756,7 @@ private fun DraggableSwipeableQueueRow(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(20.dp))
                     .background(bgColor)
                     .padding(horizontal = 20.dp),
                 contentAlignment = alignment
@@ -720,28 +771,23 @@ private fun DraggableSwipeableQueueRow(
     ) {
         val context = LocalContext.current
         val placeholderPainter = painterResource(id = R.drawable.ic_music_note_placeholder)
-        val containerColor = when {
-            isDragging -> MaterialTheme.colorScheme.surfaceContainerHighest
-            isCurrent -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-            else -> MaterialTheme.colorScheme.surfaceContainer
-        }
-        val borderColor = when {
-            isDragging -> MaterialTheme.colorScheme.primary
-            isCurrent -> MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-            else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-        }
+        val rowShape = RoundedCornerShape(20.dp)
 
-        Surface(
+        GlassSurface(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
+                .clip(rowShape)
                 .clickable(onClick = onRowClick)
                 .testTag("queue_item_row_${item.queueId}"),
-            shape = RoundedCornerShape(14.dp),
-            color = containerColor,
-            tonalElevation = if (isDragging) 8.dp else if (isCurrent) 3.dp else 1.dp,
-            shadowElevation = if (isDragging) 10.dp else 0.dp,
-            border = BorderStroke(1.dp, borderColor)
+            shape = rowShape,
+            containerColor = if (isDragging || isCurrent) VgmGlassElevated else VgmGlassBase,
+            containerAlpha = if (isDragging) 0.88f else if (isCurrent) 0.72f else 0.56f,
+            tintColor = if (isCurrent) MaterialTheme.colorScheme.primary else null,
+            accentBorderColor = when {
+                isDragging || isCurrent -> MaterialTheme.colorScheme.primary
+                else -> null
+            },
+            shadowElevation = if (isDragging) 12.dp else 0.dp
         ) {
             Row(
                 modifier = Modifier
@@ -752,7 +798,7 @@ private fun DraggableSwipeableQueueRow(
                 Box(
                     modifier = Modifier
                         .size(46.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(12.dp))
                 ) {
                     AsyncImage(
                         model = ImageRequest.Builder(context)
@@ -799,7 +845,9 @@ private fun DraggableSwipeableQueueRow(
                 ) {
                     Text(
                         text = item.song.title,
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold
+                        ),
                         color = if (isCurrent) {
                             MaterialTheme.colorScheme.primary
                         } else {

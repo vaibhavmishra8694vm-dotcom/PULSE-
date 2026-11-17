@@ -8,10 +8,11 @@ import androidx.room.RoomDatabase
 @Database(
     entities = [
         SongEntity::class,
+        LikedSongEntity::class,
         QueueItemEntity::class,
         PlaybackSnapshotEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class VgmDatabase : RoomDatabase() {

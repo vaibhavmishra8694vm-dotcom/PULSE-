@@ -3,12 +3,14 @@ package com.example.ui.library
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.data.lyrics.LocalLyricsLoader
 import com.example.data.preferences.SortPreferencesRepository
 import com.example.domain.model.Album
 import com.example.domain.model.Artist
 import com.example.domain.model.PlayerState
 import com.example.domain.model.RemovedQueueItem
 import com.example.domain.model.Song
+import com.example.domain.model.SongLyrics
 import com.example.domain.model.SortOption
 import com.example.domain.repository.SongRepository
 import com.example.player.PlayerController
@@ -29,6 +31,7 @@ class LibraryViewModel(
     private val songRepository: SongRepository,
     private val sortPreferencesRepository: SortPreferencesRepository,
     private val playerController: PlayerController,
+    private val lyricsLoader: LocalLyricsLoader? = null,
     initialPermissionGranted: Boolean = false
 ) : ViewModel() {
 
@@ -36,6 +39,7 @@ class LibraryViewModel(
         val permissionState: PermissionState,
         val searchQuery: String = "",
         val isSearchExpanded: Boolean = false,
+        val showFavoritesOnly: Boolean = false,
         val isRefreshing: Boolean = false,
         val hasCompletedInitialScan: Boolean = false,
         val errorMessage: String? = null,
@@ -64,16 +68,22 @@ class LibraryViewModel(
 
     val uiState: StateFlow<LibraryUiState> = combine(
         songRepository.observeSongs(),
+        songRepository.observeLikedSongIds(),
         sortPreferencesRepository.sortOption,
         debouncedSearchQuery,
         controlState
-    ) { cachedSongs, sortOption, debouncedQuery, controls ->
+    ) { cachedSongs, likedIds, sortOption, debouncedQuery, controls ->
         val trimmedQuery = debouncedQuery.trim()
+        val scopedSongs = if (controls.showFavoritesOnly) {
+            cachedSongs.filter { it.id in likedIds }
+        } else {
+            cachedSongs
+        }
 
         val filteredSongs = if (trimmedQuery.isEmpty()) {
-            cachedSongs
+            scopedSongs
         } else {
-            cachedSongs.filter { song ->
+            scopedSongs.filter { song ->
                 song.title.contains(trimmedQuery, ignoreCase = true) ||
                     song.artist.contains(trimmedQuery, ignoreCase = true) ||
                     song.album.contains(trimmedQuery, ignoreCase = true)
@@ -106,6 +116,8 @@ class LibraryViewModel(
             }
         }
 
+        val likedCount = cachedSongs.count { it.id in likedIds }
+
         LibraryUiState(
             permissionState = controls.permissionState,
             songs = sortedSongs,
@@ -114,6 +126,9 @@ class LibraryViewModel(
             allAlbums = allAlbums,
             artists = filteredArtists,
             allArtists = allArtists,
+            likedSongIds = likedIds,
+            likedCount = likedCount,
+            showFavoritesOnly = controls.showFavoritesOnly,
             totalCachedSongsCount = cachedSongs.size,
             searchQuery = controls.searchQuery,
             debouncedQuery = trimmedQuery,
@@ -218,20 +233,51 @@ class LibraryViewModel(
         }
     }
 
-    fun onSongClick(song: Song, queue: List<Song> = uiState.value.songs) {
-        playerController.play(song, queue)
+    fun onToggleFavoritesFilter(showFavoritesOnly: Boolean) {
+        controlState.update { it.copy(showFavoritesOnly = showFavoritesOnly) }
     }
 
-    fun onPlayAll(songs: List<Song>) {
+    fun onToggleFavorite(song: Song, onResult: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val isNowLiked = songRepository.toggleLikeSong(song.id)
+            onResult(isNowLiked)
+        }
+    }
+
+    fun onSongClick(
+        song: Song,
+        queue: List<Song> = uiState.value.songs,
+        playbackSource: String? = null
+    ) {
+        val resolvedSource = playbackSource ?: resolveActiveSongsContextSource()
+        playerController.play(song, queue, resolvedSource)
+    }
+
+    fun onPlayAll(
+        songs: List<Song>,
+        playbackSource: String = PlayerState.DEFAULT_PLAYBACK_SOURCE
+    ) {
         if (songs.isEmpty()) return
-        playerController.play(songs.first(), songs)
+        playerController.play(songs.first(), songs, playbackSource)
     }
 
     fun onShuffleAll() {
-        val pool = uiState.value.allSongs.ifEmpty { uiState.value.songs }
+        val state = uiState.value
+        val useFavorites = state.showFavoritesOnly && state.songs.isNotEmpty()
+        val pool = if (useFavorites) state.songs else state.allSongs.ifEmpty { state.songs }
         if (pool.isEmpty()) return
         val shuffled = pool.shuffled()
-        playerController.play(shuffled.first(), shuffled)
+        val source = if (useFavorites) "Favorites" else "Shuffle All"
+        playerController.play(shuffled.first(), shuffled, source)
+    }
+
+    private fun resolveActiveSongsContextSource(): String {
+        val state = uiState.value
+        return when {
+            state.debouncedQuery.isNotBlank() -> "Search Results"
+            state.showFavoritesOnly -> "Favorites"
+            else -> PlayerState.DEFAULT_PLAYBACK_SOURCE
+        }
     }
 
     fun onPlayNext(song: Song) {
@@ -316,6 +362,26 @@ class LibraryViewModel(
 
     fun onClearQueue() {
         playerController.clearQueue()
+    }
+
+    fun onSetSleepTimerMinutes(minutes: Int) {
+        playerController.setSleepTimerMinutes(minutes)
+    }
+
+    fun onSetSleepTimerEndOfTrack() {
+        playerController.setSleepTimerEndOfTrack()
+    }
+
+    fun onCancelSleepTimer() {
+        playerController.cancelSleepTimer()
+    }
+
+    fun onSelectAudioOutputDevice(deviceId: Int?) {
+        playerController.setAudioOutputDevice(deviceId)
+    }
+
+    suspend fun loadLyrics(song: Song): SongLyrics {
+        return lyricsLoader?.loadLyrics(song) ?: SongLyrics.None
     }
 
     fun persistPlaybackState() {
@@ -409,6 +475,7 @@ class LibraryViewModel(
             songRepository: SongRepository,
             sortPreferencesRepository: SortPreferencesRepository,
             playerController: PlayerController,
+            lyricsLoader: LocalLyricsLoader? = null,
             initialPermissionGranted: Boolean
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
@@ -417,6 +484,7 @@ class LibraryViewModel(
                     songRepository = songRepository,
                     sortPreferencesRepository = sortPreferencesRepository,
                     playerController = playerController,
+                    lyricsLoader = lyricsLoader,
                     initialPermissionGranted = initialPermissionGranted
                 ) as T
             }

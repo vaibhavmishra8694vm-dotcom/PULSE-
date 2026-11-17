@@ -80,6 +80,7 @@ class PlaybackService : MediaSessionService() {
                 val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
                     .buildUpon()
                     .add(SessionCommand(ExplicitShuffleOrder.ACTION_SET_SHUFFLE_ORDER, Bundle.EMPTY))
+                    .add(SessionCommand(AudioOutputHelper.ACTION_SET_AUDIO_OUTPUT, Bundle.EMPTY))
                     .build()
                 return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                     .setAvailableSessionCommands(sessionCommands)
@@ -92,13 +93,30 @@ class PlaybackService : MediaSessionService() {
                 customCommand: SessionCommand,
                 args: Bundle
             ): ListenableFuture<SessionResult> {
-                if (customCommand.customAction == ExplicitShuffleOrder.ACTION_SET_SHUFFLE_ORDER) {
-                    val order = args.getIntArray(ExplicitShuffleOrder.EXTRA_SHUFFLE_ORDER)
-                    val exoPlayer = session.player as? ExoPlayer
-                    if (order != null && exoPlayer != null && order.size == exoPlayer.mediaItemCount) {
-                        exoPlayer.setShuffleOrder(ExplicitShuffleOrder(order))
+                when (customCommand.customAction) {
+                    ExplicitShuffleOrder.ACTION_SET_SHUFFLE_ORDER -> {
+                        val order = args.getIntArray(ExplicitShuffleOrder.EXTRA_SHUFFLE_ORDER)
+                        val exoPlayer = session.player as? ExoPlayer
+                        if (order != null && exoPlayer != null && order.size == exoPlayer.mediaItemCount) {
+                            exoPlayer.setShuffleOrder(ExplicitShuffleOrder(order))
+                        }
+                        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                     }
-                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                    AudioOutputHelper.ACTION_SET_AUDIO_OUTPUT -> {
+                        val deviceId = args.getInt(
+                            AudioOutputHelper.EXTRA_AUDIO_DEVICE_ID,
+                            AudioOutputHelper.DEVICE_ID_DEFAULT
+                        )
+                        val exoPlayer = session.player as? ExoPlayer
+                        if (exoPlayer != null) {
+                            val targetDevice = AudioOutputHelper.findOutputDeviceById(
+                                context = this@PlaybackService,
+                                deviceId = deviceId
+                            )
+                            exoPlayer.setPreferredAudioDevice(targetDevice)
+                        }
+                        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                    }
                 }
                 return super.onCustomCommand(session, controller, customCommand, args)
             }

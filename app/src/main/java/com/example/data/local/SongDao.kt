@@ -28,4 +28,16 @@ interface SongDao {
             insertSongs(songs)
         }
     }
+
+    @Query("SELECT songId FROM liked_songs ORDER BY likedAt DESC")
+    fun observeLikedSongIds(): Flow<List<Long>>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM liked_songs WHERE songId = :songId)")
+    suspend fun isSongLiked(songId: Long): Boolean
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun likeSong(entity: LikedSongEntity)
+
+    @Query("DELETE FROM liked_songs WHERE songId = :songId")
+    suspend fun unlikeSong(songId: Long)
 }
