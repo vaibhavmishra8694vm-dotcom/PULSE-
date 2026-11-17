@@ -1,0 +1,6 @@
+{
+  "name": "VGM Player",
+  "description": "An offline local music player with a sleek dark theme that scans, caches, and organizes device audio tracks using MediaStore and Room.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

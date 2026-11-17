@@ -1,0 +1,194 @@
+package com.example
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.preferences.SortPreferencesRepository
+import com.example.domain.repository.SongRepository
+import com.example.player.PlayerController
+import com.example.ui.library.LibraryScreen
+import com.example.ui.library.LibraryViewModel
+import com.example.ui.library.PermissionState
+import com.example.ui.permission.AudioPermissionHelper
+import com.example.ui.permission.PermissionDeniedScreen
+import com.example.ui.permission.PermissionRationaleScreen
+import com.example.ui.theme.VgmPlayerTheme
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        val appContainer = (application as VgmPlayerApp).container
+
+        setContent {
+            VgmPlayerTheme {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background
+                ) {
+                    VgmPlayerRoot(
+                        songRepository = appContainer.songRepository,
+                        sortPreferencesRepository = appContainer.sortPreferencesRepository,
+                        playerController = appContainer.playerController
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun VgmPlayerRoot(
+    songRepository: SongRepository,
+    sortPreferencesRepository: SortPreferencesRepository,
+    playerController: PlayerController,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val initialGranted = AudioPermissionHelper.hasAudioPermission(context)
+
+    val viewModel: LibraryViewModel = viewModel(
+        factory = LibraryViewModel.provideFactory(
+            songRepository = songRepository,
+            sortPreferencesRepository = sortPreferencesRepository,
+            playerController = playerController,
+            initialPermissionGranted = initialGranted
+        )
+    )
+
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val playerState by viewModel.playerState.collectAsStateWithLifecycle()
+
+    var hasRequestedNotificationPermission by rememberSaveable { mutableStateOf(false) }
+
+    val audioPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        viewModel.onPermissionResult(isGranted)
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        // Playback continues regardless of notification permission outcome
+    }
+
+    val requestNotificationPermissionIfNeeded: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !hasRequestedNotificationPermission &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            hasRequestedNotificationPermission = true
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    // Re-check audio permission when returning from system Settings
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        val currentlyGranted = AudioPermissionHelper.hasAudioPermission(context)
+        viewModel.syncPermissionStatus(currentlyGranted)
+    }
+
+    // Lifecycle-aware 500ms position ticker: runs only while playing and UI is STARTED
+    LaunchedEffect(lifecycleOwner, playerState.isPlaying) {
+        if (playerState.isPlaying) {
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (isActive) {
+                    viewModel.refreshPlaybackPosition()
+                    delay(500L)
+                }
+            }
+        }
+    }
+
+    when (uiState.permissionState) {
+        PermissionState.RATIONALE -> {
+            PermissionRationaleScreen(
+                onRequestPermission = {
+                    audioPermissionLauncher.launch(AudioPermissionHelper.getRequiredAudioPermission())
+                },
+                modifier = modifier.safeDrawingPadding()
+            )
+        }
+
+        PermissionState.DENIED -> {
+            PermissionDeniedScreen(
+                onOpenSettings = {
+                    AudioPermissionHelper.openAppSettings(context)
+                },
+                onRetryPermission = {
+                    audioPermissionLauncher.launch(AudioPermissionHelper.getRequiredAudioPermission())
+                },
+                modifier = modifier.safeDrawingPadding()
+            )
+        }
+
+        PermissionState.GRANTED -> {
+            LibraryScreen(
+                uiState = uiState,
+                playerState = playerState,
+                onRefresh = viewModel::rescanLibrary,
+                onOpenSearch = viewModel::onOpenSearch,
+                onCloseSearch = viewModel::onCloseSearch,
+                onSearchQueryChange = viewModel::onSearchQueryChange,
+                onSortOptionChange = viewModel::onSortOptionChange,
+                onSongClick = { song, queue ->
+                    requestNotificationPermissionIfNeeded()
+                    viewModel.onSongClick(song, queue)
+                },
+                onPlayAll = { songs ->
+                    requestNotificationPermissionIfNeeded()
+                    viewModel.onPlayAll(songs)
+                },
+                onShuffleAll = {
+                    requestNotificationPermissionIfNeeded()
+                    viewModel.onShuffleAll()
+                },
+                onPlayNext = viewModel::onPlayNext,
+                onAddToQueue = viewModel::onAddToQueue,
+                onShowSongInfo = viewModel::onShowSongInfo,
+                onDismissSongInfo = viewModel::onDismissSongInfo,
+                onClearQueueFeedback = viewModel::onClearQueueFeedback,
+                onTogglePlayPause = viewModel::onTogglePlayPause,
+                onNextTrack = viewModel::onNextTrack,
+                onMiniPlayerClick = {
+                    // Placeholder callback for Now Playing screen in the next step
+                },
+                onDismissPlaybackError = viewModel::clearPlaybackError,
+                modifier = modifier
+            )
+        }
+    }
+}
