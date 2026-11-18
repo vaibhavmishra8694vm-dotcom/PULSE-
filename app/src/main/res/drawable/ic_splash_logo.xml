@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+    <!-- Transparent background; centered double-beamed music note inside Android 12 SplashScreen circular safe zone -->
+    <path
+        android:fillColor="#1DB954"
+        android:pathData="M188,88 L122,102 C117.6,102.9 114,107.1 114,111.6 L114,173.4 C110.2,171.2 105.6,170 100.5,170 C87.5,170 77,179.4 77,191 C77,202.6 87.5,212 100.5,212 C113.5,212 124,202.6 124,191 L124,129.5 L182,117.2 L182,163.4 C178.2,161.2 173.6,160 168.5,160 C155.5,160 145,169.4 145,181 C145,192.6 155.5,202 168.5,202 C181.5,202 192,192.6 192,181 L192,95.5 C192,90.4 190.2,87.5 188,88 Z" />
+</vector>

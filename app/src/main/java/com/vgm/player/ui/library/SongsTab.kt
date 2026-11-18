@@ -1,0 +1,450 @@
+package com.vgm.player.ui.library
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.MusicOff
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.vgm.player.R
+import com.vgm.player.domain.model.MostPlayedSongStat
+import com.vgm.player.domain.model.RecentPlayRecord
+import com.vgm.player.domain.model.Song
+import com.vgm.player.domain.model.SortOption
+import com.vgm.player.ui.components.AlphabetFastScroller
+import com.vgm.player.ui.components.LibraryEmptyStateView
+import com.vgm.player.ui.components.LibrarySkeletonPlaceholder
+import com.vgm.player.ui.components.SongListItemCard
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SongsTab(
+    songs: List<Song>,
+    totalCachedSongsCount: Int,
+    likedCount: Int,
+    debouncedQuery: String,
+    sortOption: SortOption,
+    isRefreshing: Boolean,
+    hasCompletedInitialLoad: Boolean = true,
+    showQuickAccessGrid: Boolean = false,
+    quickAccessSongs: List<Song> = emptyList(),
+    showAlphabetScroller: Boolean = true,
+    isFavoritesView: Boolean = false,
+    headerTitle: String = stringResource(R.string.filter_all_songs),
+    currentSongId: Long?,
+    isPlaying: Boolean,
+    listState: LazyListState,
+    bottomOverlayPadding: Dp,
+    onRefresh: () -> Unit,
+    onClearSearch: () -> Unit,
+    onSwitchToAllSongs: () -> Unit = {},
+    onSongClick: (Song) -> Unit,
+    onQuickAccessClick: (Song) -> Unit = onSongClick,
+    onShuffleAll: () -> Unit,
+    onPlayNext: (Song) -> Unit,
+    onAddToQueue: (Song) -> Unit,
+    onSongInfo: (Song) -> Unit,
+    onShare: (Song) -> Unit,
+    onAddToPlaylist: (Song) -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val coroutineScope = rememberCoroutineScope()
+    val showAlphabetIndex = hasCompletedInitialLoad &&
+        showAlphabetScroller &&
+        sortOption.isTitleSort &&
+        songs.isNotEmpty()
+    val shouldShowQuickAccess = hasCompletedInitialLoad &&
+        showQuickAccessGrid &&
+        debouncedQuery.isBlank() &&
+        quickAccessSongs.isNotEmpty()
+
+    val quickAccessRows = remember(quickAccessSongs, shouldShowQuickAccess) {
+        if (shouldShowQuickAccess) quickAccessSongs.chunked(2) else emptyList()
+    }
+    val headerOffsetItems = quickAccessRows.size + 1
+
+    val totalDurationFormatted = remember(songs) {
+        Song.formatDuration(songs.sumOf { it.durationMs })
+    }
+
+    val activeLetter by remember(songs, listState, headerOffsetItems) {
+        derivedStateOf {
+            val songIdx = (listState.firstVisibleItemIndex - headerOffsetItems).coerceAtLeast(0)
+            val firstSong = songs.getOrNull(songIdx)
+            val ch = firstSong?.title?.trim()?.firstOrNull()?.uppercaseChar()
+            if (ch != null && ch in 'A'..'Z') ch else if (firstSong != null) '#' else null
+        }
+    }
+
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = onRefresh,
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("songs_tab_pull_refresh")
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            if (!hasCompletedInitialLoad) {
+                LibrarySkeletonPlaceholder(
+                    rowCount = 8,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 720.dp)
+                        .padding(bottom = bottomOverlayPadding)
+                )
+            } else if (songs.isEmpty()) {
+                if (isFavoritesView) {
+                    val isSearchingFavorites = debouncedQuery.isNotBlank() && likedCount > 0
+                    LibraryEmptyStateView(
+                        isSearchFiltered = isSearchingFavorites,
+                        isRefreshing = isRefreshing,
+                        emptyTitle = stringResource(R.string.empty_favorites_title),
+                        emptyBody = stringResource(R.string.empty_favorites_body),
+                        emptyIcon = Icons.Default.FavoriteBorder,
+                        actionLabel = stringResource(R.string.filter_all_songs),
+                        actionIcon = Icons.Default.Favorite,
+                        onRescan = onSwitchToAllSongs,
+                        onClearSearch = onClearSearch,
+                        modifier = Modifier.padding(bottom = bottomOverlayPadding)
+                    )
+                } else {
+                    LibraryEmptyStateView(
+                        isSearchFiltered = debouncedQuery.isNotBlank() && totalCachedSongsCount > 0,
+                        isRefreshing = isRefreshing,
+                        emptyTitle = stringResource(R.string.empty_library_title),
+                        emptyBody = stringResource(R.string.empty_library_body),
+                        emptyIcon = Icons.Default.MusicOff,
+                        onRescan = onRefresh,
+                        onClearSearch = onClearSearch,
+                        modifier = Modifier.padding(bottom = bottomOverlayPadding)
+                    )
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 720.dp)
+                        .testTag("songs_lazy_column"),
+                    contentPadding = PaddingValues(
+                        top = 6.dp,
+                        bottom = bottomOverlayPadding + 16.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    if (quickAccessRows.isNotEmpty()) {
+                        items(
+                            count = quickAccessRows.size,
+                            key = { rowIdx ->
+                                val rowPair = quickAccessRows[rowIdx]
+                                "quick_access_${rowPair.joinToString("_") { it.id.toString() }}"
+                            },
+                            contentType = { "quick_access_row" }
+                        ) { rowIdx ->
+                            val rowPair = quickAccessRows[rowIdx]
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        start = 16.dp,
+                                        end = if (showAlphabetIndex) 34.dp else 16.dp,
+                                        bottom = 6.dp
+                                    ),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                QuickAccessCard(
+                                    song = rowPair[0],
+                                    onClick = { onQuickAccessClick(rowPair[0]) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (rowPair.size > 1) {
+                                    QuickAccessCard(
+                                        song = rowPair[1],
+                                        onClick = { onQuickAccessClick(rowPair[1]) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                } else {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+
+                    item(key = "songs_list_header") {
+                        SongsListHeader(
+                            title = if (debouncedQuery.isNotBlank()) {
+                                stringResource(R.string.playback_source_search)
+                            } else {
+                                headerTitle
+                            },
+                            songCount = songs.size,
+                            totalDurationFormatted = totalDurationFormatted,
+                            onShuffleAll = onShuffleAll,
+                            endExtraPadding = if (showAlphabetIndex) 26.dp else 0.dp
+                        )
+                    }
+
+                    items(
+                        items = songs,
+                        key = { song -> song.id },
+                        contentType = { "song_row" }
+                    ) { song ->
+                        val isCurrent = currentSongId == song.id
+                        SongListItemCard(
+                            song = song,
+                            isCurrentSong = isCurrent,
+                            isPlaying = isCurrent && isPlaying,
+                            onClick = { onSongClick(song) },
+                            onPlayNext = { onPlayNext(song) },
+                            onAddToQueue = { onAddToQueue(song) },
+                            onSongInfo = { onSongInfo(song) },
+                            onShare = { onShare(song) },
+                            onAddToPlaylist = { onAddToPlaylist(song) },
+                            modifier = Modifier.padding(
+                                end = if (showAlphabetIndex) 24.dp else 0.dp
+                            )
+                        )
+                    }
+                }
+
+                if (showAlphabetIndex) {
+                    val headerOffsetItems = quickAccessRows.size + 1
+                    AlphabetFastScroller(
+                        songs = songs,
+                        descending = sortOption == SortOption.TITLE_DESC,
+                        activeLetter = activeLetter,
+                        onJumpToIndex = { index ->
+                            coroutineScope.launch {
+                                listState.scrollToItem(index + headerOffsetItems)
+                            }
+                        },
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .padding(
+                                end = 4.dp,
+                                top = 8.dp,
+                                bottom = bottomOverlayPadding + 12.dp
+                            )
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SongsListHeader(
+    title: String,
+    songCount: Int,
+    totalDurationFormatted: String,
+    onShuffleAll: () -> Unit,
+    endExtraPadding: Dp = 0.dp
+) {
+    val countLabel = when (songCount) {
+        1 -> stringResource(R.string.song_count_single)
+        else -> stringResource(R.string.song_count_header, songCount)
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                start = 16.dp,
+                end = 16.dp + endExtraPadding,
+                top = 8.dp,
+                bottom = 8.dp
+            )
+            .testTag("songs_list_header"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontWeight = FontWeight.Bold
+                ),
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "$countLabel • $totalDurationFormatted",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("song_count_header")
+            )
+        }
+
+        Spacer(modifier = Modifier.width(12.dp))
+
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary)
+                .testTag("shuffle_all_button"),
+            contentAlignment = Alignment.Center
+        ) {
+            IconButton(
+                onClick = onShuffleAll,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Shuffle,
+                    contentDescription = stringResource(R.string.shuffle_all),
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickAccessCard(
+    song: Song,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val placeholderPainter = painterResource(id = R.drawable.ic_music_note_placeholder)
+    val imageRequest = remember(song.albumArtUri) {
+        ImageRequest.Builder(context)
+            .data(song.albumArtUri)
+            .crossfade(true)
+            .size(168)
+            .build()
+    }
+
+    Row(
+        modifier = modifier
+            .defaultMinSize(minHeight = 56.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable(onClick = onClick)
+            .testTag("quick_access_card_${song.id}"),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AsyncImage(
+            model = imageRequest,
+            contentDescription = stringResource(R.string.album_art_desc, song.title),
+            placeholder = placeholderPainter,
+            error = placeholderPainter,
+            fallback = placeholderPainter,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(56.dp)
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+        )
+
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Text(
+                text = song.title,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.5.sp,
+                    lineHeight = 16.sp
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+fun buildQuickAccessSongs(
+    recentPlays: List<RecentPlayRecord>,
+    mostPlayedSongs: List<MostPlayedSongStat>,
+    allSongs: List<Song>,
+    maxItems: Int = 8
+): List<Song> {
+    if (recentPlays.isEmpty() && mostPlayedSongs.isEmpty()) return emptyList()
+    val libraryById = allSongs.associateBy { it.id }
+    val result = ArrayList<Song>(maxItems)
+    val seenIds = HashSet<Long>(maxItems)
+
+    for (recent in recentPlays) {
+        if (result.size >= maxItems) break
+        if (!seenIds.add(recent.songId)) continue
+        val resolved = libraryById[recent.songId] ?: Song(
+            id = recent.songId,
+            title = recent.title,
+            artist = recent.artist,
+            album = recent.album,
+            durationMs = recent.durationMs,
+            albumArtUri = recent.albumArtUri,
+            contentUri = recent.contentUri
+        )
+        result.add(resolved)
+    }
+
+    for (stat in mostPlayedSongs) {
+        if (result.size >= maxItems) break
+        if (!seenIds.add(stat.songId)) continue
+        val resolved = libraryById[stat.songId] ?: continue
+        result.add(resolved)
+    }
+
+    return result
+}

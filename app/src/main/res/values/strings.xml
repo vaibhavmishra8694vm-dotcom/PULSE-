@@ -75,12 +75,12 @@
     <string name="now_playing_indicator_desc">Currently playing</string>
     <string name="playback_error_skip">Unable to play \"%1$s\". Skipping to next track.</string>
     <string name="playback_error_generic">Unable to play \"%1$s\".</string>
+    <string name="playback_error_removed_skipped">\"%1$s\" was removed from device. Skipping to next track.</string>
+    <string name="playback_error_removed_stopped">\"%1$s\" is no longer available on device.</string>
     <string name="now_playing_title">Now Playing</string>
     <string name="now_playing_collapse_desc">Close Now Playing</string>
     <string name="now_playing_menu_desc">Now Playing options</string>
     <string name="now_playing_previous_desc">Previous track</string>
-    <string name="now_playing_shuffle_placeholder_desc">Shuffle (coming soon)</string>
-    <string name="now_playing_repeat_placeholder_desc">Repeat (coming soon)</string>
     <string name="menu_go_to_album">Go to Album</string>
     <string name="menu_go_to_artist">Go to Artist</string>
     <string name="now_playing_shuffle_on_desc">Shuffle on</string>
@@ -113,7 +113,9 @@
     <string name="liked_added_snackbar">Added \"%1$s\" to Favorites</string>
     <string name="liked_removed_snackbar">Removed \"%1$s\" from Favorites</string>
     <string name="exclude_song_desc">Remove from queue and skip</string>
+    <string name="filter_all">All</string>
     <string name="filter_all_songs">All Songs</string>
+    <string name="filter_favorites_label">Favorites</string>
     <string name="filter_favorites">Favorites (%1$d)</string>
     <string name="empty_favorites_title">No favorite songs yet</string>
     <string name="empty_favorites_body">Tap the + button on the Now Playing screen to save your favorite tracks offline.</string>
@@ -214,4 +216,66 @@
     <string name="settings_dynamic_colors_title">System Dynamic Colors</string>
     <string name="settings_dynamic_colors_subtitle">Apply Material You wallpaper colors (Android 12+)</string>
     <string name="settings_dynamic_colors_unsupported">Requires Android 12 or newer</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_search">Search</string>
+    <string name="nav_library">Your Library</string>
+
+    <!-- Search Screen -->
+    <string name="search_screen_title">Search</string>
+    <string name="search_recent_title">Recent searches</string>
+    <string name="search_clear_recent">Clear</string>
+    <string name="search_remove_recent_desc">Remove \"%1$s\" from recent searches</string>
+    <string name="search_empty_prompt_title">Search your offline library</string>
+    <string name="search_empty_prompt_body">Find songs, albums, and artists stored on your device.</string>
+    <string name="search_section_songs">Songs</string>
+    <string name="search_section_albums">Albums</string>
+    <string name="search_section_artists">Artists</string>
+
+    <!-- Your Library Screen -->
+    <string name="library_liked_songs">Liked Songs</string>
+    <string name="library_liked_songs_subtitle">%1$d liked tracks</string>
+    <string name="library_liked_songs_single">1 liked track</string>
+    <string name="library_favorites_section">Favorites</string>
+    <string name="library_albums_section">Albums</string>
+    <string name="library_artists_section">Artists</string>
+    <string name="library_empty_title">Your library is empty</string>
+    <string name="library_empty_body">Scan local audio files on your device to see your albums, artists, and liked songs here.</string>
+
+    <!-- Playlists -->
+    <string name="tab_playlists">Playlists</string>
+    <string name="library_playlists_section">Playlists</string>
+    <string name="playlist_create_button">Create playlist</string>
+    <string name="playlist_new_button">New playlist</string>
+    <string name="playlist_create_title">Create playlist</string>
+    <string name="playlist_rename_title">Rename playlist</string>
+    <string name="playlist_name_label">Playlist name</string>
+    <string name="playlist_name_placeholder">Give your playlist a name</string>
+    <string name="playlist_name_empty_error">Enter a playlist name</string>
+    <string name="create_button">Create</string>
+    <string name="rename_button">Rename</string>
+    <string name="delete_button">Delete</string>
+    <string name="playlist_delete_title">Delete playlist?</string>
+    <string name="playlist_delete_body">\"%1$s\" will be permanently removed. Songs on your device will not be deleted.</string>
+    <string name="playlist_options_desc">Options for %1$s</string>
+    <string name="menu_add_to_playlist">Add to playlist</string>
+    <string name="menu_rename_playlist">Rename playlist</string>
+    <string name="menu_delete_playlist">Delete playlist</string>
+    <string name="menu_remove_from_playlist">Remove from playlist</string>
+    <string name="add_to_playlist_title">Add to playlist</string>
+    <string name="add_to_playlist_empty">No playlists yet. Tap \"New playlist\" to create one.</string>
+    <string name="playlist_added_snackbar">Added to %1$s</string>
+    <string name="playlist_already_exists_snackbar">Already in %1$s</string>
+    <string name="playlist_created_snackbar">Created \"%1$s\"</string>
+    <string name="playlist_renamed_snackbar">Renamed to \"%1$s\"</string>
+    <string name="playlist_deleted_snackbar">Deleted \"%1$s\"</string>
+    <string name="playlist_removed_song_snackbar">Removed \"%1$s\" from %2$s</string>
+    <string name="playlist_play_button">Play</string>
+    <string name="playlist_shuffle_button">Shuffle</string>
+    <string name="playlist_empty_title">This playlist is empty</string>
+    <string name="playlist_empty_body">Use \"Add to playlist\" from any song\'s 3-dot menu or Now Playing to add tracks here.</string>
+    <string name="playlist_empty_section_hint">Create your first playlist to organize tracks your way.</string>
+    <string name="playlist_drag_handle_desc">Reorder %1$s in playlist</string>
+    <string name="playlist_in_playlist_badge">Added</string>
 </resources>

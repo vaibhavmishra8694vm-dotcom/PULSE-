@@ -2,6 +2,8 @@ name: Build APK
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -43,13 +45,23 @@ jobs:
           sed -i "s/versionCode = [0-9]*/versionCode = $N/" app/build.gradle.kts
           sed -i "s/versionName = \"[^\"]*\"/versionName = \"1.0.$N\"/" app/build.gradle.kts
 
+      - name: Run unit tests
+        run: gradle :app:testDebugUnitTest --no-daemon
+
       - name: Build debug APK
         run: gradle assembleDebug --no-daemon
 
       - name: Rename APK
         run: cp app/build/outputs/apk/debug/app-debug.apk VGM-Player-v1.0.${{ github.run_number }}.apk
 
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VGM-Player-v1.0.${{ github.run_number }}
+          path: VGM-Player-v1.0.${{ github.run_number }}.apk
+
       - name: Publish release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}

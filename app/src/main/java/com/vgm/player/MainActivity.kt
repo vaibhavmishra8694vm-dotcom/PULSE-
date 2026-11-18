@@ -1,0 +1,348 @@
+package com.vgm.player
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.os.SystemClock
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.vgm.player.data.lyrics.LocalLyricsLoader
+import com.vgm.player.data.preferences.SearchHistoryRepository
+import com.vgm.player.data.preferences.SettingsPreferencesRepository
+import com.vgm.player.data.preferences.SortPreferencesRepository
+import com.vgm.player.data.repository.ListeningHistoryRepository
+import com.vgm.player.data.scanner.MediaStoreAudioObserver
+import com.vgm.player.domain.repository.PlaylistRepository
+import com.vgm.player.domain.repository.SongRepository
+import com.vgm.player.player.PlayerController
+import com.vgm.player.ui.library.LibraryScreen
+import com.vgm.player.ui.library.LibraryViewModel
+import com.vgm.player.ui.library.PermissionState
+import com.vgm.player.ui.permission.AudioPermissionHelper
+import com.vgm.player.ui.permission.PermissionDeniedScreen
+import com.vgm.player.ui.permission.PermissionRationaleScreen
+import com.vgm.player.ui.theme.VgmPlayerTheme
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+private const val SPLASH_SAFETY_TIMEOUT_MS = 1500L
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        val splashScreen = installSplashScreen()
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        var isInitialLoadComplete by mutableStateOf(false)
+        var hasSplashTimedOut by mutableStateOf(false)
+        val splashStartUptimeMs = SystemClock.uptimeMillis()
+
+        splashScreen.setKeepOnScreenCondition {
+            val timedOut = hasSplashTimedOut ||
+                (SystemClock.uptimeMillis() - splashStartUptimeMs) >= SPLASH_SAFETY_TIMEOUT_MS
+            !isInitialLoadComplete && !timedOut
+        }
+
+        lifecycleScope.launch {
+            delay(SPLASH_SAFETY_TIMEOUT_MS)
+            hasSplashTimedOut = true
+        }
+
+        val appContainer = (application as VgmPlayerApp).container
+
+        setContent {
+            VgmPlayerRoot(
+                songRepository = appContainer.songRepository,
+                sortPreferencesRepository = appContainer.sortPreferencesRepository,
+                playerController = appContainer.playerController,
+                lyricsLoader = appContainer.localLyricsLoader,
+                settingsPreferencesRepository = appContainer.settingsPreferencesRepository,
+                listeningHistoryRepository = appContainer.listeningHistoryRepository,
+                searchHistoryRepository = appContainer.searchHistoryRepository,
+                playlistRepository = appContainer.playlistRepository,
+                onInitialLoadCompleteChanged = { complete ->
+                    isInitialLoadComplete = complete
+                }
+            )
+        }
+    }
+}
+
+@Composable
+fun VgmPlayerRoot(
+    songRepository: SongRepository,
+    sortPreferencesRepository: SortPreferencesRepository,
+    playerController: PlayerController,
+    lyricsLoader: LocalLyricsLoader? = null,
+    settingsPreferencesRepository: SettingsPreferencesRepository? = null,
+    listeningHistoryRepository: ListeningHistoryRepository? = null,
+    searchHistoryRepository: SearchHistoryRepository? = null,
+    playlistRepository: PlaylistRepository? = null,
+    onInitialLoadCompleteChanged: (Boolean) -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val initialGranted = AudioPermissionHelper.hasAudioPermission(context)
+
+    val viewModel: LibraryViewModel = viewModel(
+        factory = LibraryViewModel.provideFactory(
+            songRepository = songRepository,
+            sortPreferencesRepository = sortPreferencesRepository,
+            playerController = playerController,
+            lyricsLoader = lyricsLoader,
+            settingsPreferencesRepository = settingsPreferencesRepository,
+            listeningHistoryRepository = listeningHistoryRepository,
+            searchHistoryRepository = searchHistoryRepository,
+            playlistRepository = playlistRepository,
+            initialPermissionGranted = initialGranted
+        )
+    )
+
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val playerState by viewModel.playerState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(uiState.hasCompletedInitialLoad) {
+        onInitialLoadCompleteChanged(uiState.hasCompletedInitialLoad)
+    }
+
+    var hasRequestedNotificationPermission by rememberSaveable { mutableStateOf(false) }
+
+    val audioPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        viewModel.onPermissionResult(isGranted)
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        // Playback continues regardless of notification permission outcome
+    }
+
+    val requestNotificationPermissionIfNeeded: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !hasRequestedNotificationPermission &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            hasRequestedNotificationPermission = true
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    // Re-check audio permission when returning from system Settings
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        val currentlyGranted = AudioPermissionHelper.hasAudioPermission(context)
+        viewModel.syncPermissionStatus(currentlyGranted)
+    }
+
+    // Persist playback index and position when app goes to background
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        viewModel.persistPlaybackState()
+    }
+
+    // Permission-aware, debounced MediaStore ContentObserver while UI is foregrounded
+    val observerScope = rememberCoroutineScope()
+    val isAudioPermissionGranted = uiState.permissionState == PermissionState.GRANTED
+    DisposableEffect(lifecycleOwner, isAudioPermissionGranted) {
+        if (!isAudioPermissionGranted) {
+            onDispose { }
+        } else {
+            val mediaObserver = MediaStoreAudioObserver(
+                contentResolver = context.contentResolver,
+                scope = observerScope,
+                onMediaStoreChanged = {
+                    viewModel.rescanLibrary(showFeedbackSnackbar = false)
+                }
+            )
+            if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                mediaObserver.startObserving()
+            }
+            val lifecycleObserver = LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_START -> mediaObserver.startObserving()
+                    Lifecycle.Event.ON_STOP -> mediaObserver.stopObserving()
+                    else -> Unit
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
+            onDispose {
+                lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
+                mediaObserver.stopObserving()
+            }
+        }
+    }
+
+    // Lifecycle-aware 500ms position ticker: runs only while playing and UI is STARTED
+    LaunchedEffect(lifecycleOwner, playerState.isPlaying) {
+        if (playerState.isPlaying) {
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (isActive) {
+                    viewModel.refreshPlaybackPosition()
+                    delay(500L)
+                }
+            }
+        }
+    }
+
+    VgmPlayerTheme(
+        themeMode = uiState.settings.themeMode,
+        dynamicColor = uiState.settings.dynamicSystemColors
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background
+        ) {
+            when (uiState.permissionState) {
+                PermissionState.RATIONALE -> {
+                    PermissionRationaleScreen(
+                        onRequestPermission = {
+                            audioPermissionLauncher.launch(AudioPermissionHelper.getRequiredAudioPermission())
+                        },
+                        modifier = modifier.safeDrawingPadding()
+                    )
+                }
+
+                PermissionState.DENIED -> {
+                    PermissionDeniedScreen(
+                        onOpenSettings = {
+                            AudioPermissionHelper.openAppSettings(context)
+                        },
+                        onRetryPermission = {
+                            audioPermissionLauncher.launch(AudioPermissionHelper.getRequiredAudioPermission())
+                        },
+                        modifier = modifier.safeDrawingPadding()
+                    )
+                }
+
+                PermissionState.GRANTED -> {
+                    LibraryScreen(
+                        uiState = uiState,
+                        playerState = playerState,
+                        onRefresh = { viewModel.rescanLibrary(showFeedbackSnackbar = false) },
+                        onRefreshWithFeedback = { viewModel.rescanLibrary(showFeedbackSnackbar = true) },
+                        onOpenSearch = viewModel::onOpenSearch,
+                        onCloseSearch = viewModel::onCloseSearch,
+                        onSearchQueryChange = viewModel::onSearchQueryChange,
+                        onCommitRecentSearch = viewModel::onCommitRecentSearch,
+                        onRemoveRecentSearch = viewModel::onRemoveRecentSearch,
+                        onClearRecentSearches = viewModel::onClearRecentSearches,
+                        onSortOptionChange = viewModel::onSortOptionChange,
+                        onToggleFavoritesFilter = viewModel::onToggleFavoritesFilter,
+                        onToggleFavorite = viewModel::onToggleFavorite,
+                        onSongClick = { song, queue, source ->
+                            requestNotificationPermissionIfNeeded()
+                            viewModel.onSongClick(song, queue, source)
+                        },
+                        onPlayAll = { songs, source ->
+                            requestNotificationPermissionIfNeeded()
+                            viewModel.onPlayAll(songs, source)
+                        },
+                        onShuffleAll = {
+                            requestNotificationPermissionIfNeeded()
+                            viewModel.onShuffleAll()
+                        },
+                        onPlayNext = viewModel::onPlayNext,
+                        onAddToQueue = viewModel::onAddToQueue,
+                        onShowSongInfo = viewModel::onShowSongInfo,
+                        onDismissSongInfo = viewModel::onDismissSongInfo,
+                        onClearQueueFeedback = viewModel::onClearQueueFeedback,
+                        onClearStatusSnackbar = viewModel::onClearStatusSnackbar,
+                        onTogglePlayPause = viewModel::onTogglePlayPause,
+                        onNextTrack = viewModel::onNextTrack,
+                        onPreviousTrack = viewModel::onPreviousTrack,
+                        onSeekTo = viewModel::onSeekTo,
+                        onToggleShuffle = viewModel::onToggleShuffle,
+                        onCycleRepeatMode = viewModel::onCycleRepeatMode,
+                        onPlayQueueItem = viewModel::onPlayQueueItem,
+                        onMoveQueueItem = viewModel::onMoveQueueItem,
+                        onRemoveQueueItem = viewModel::onRemoveQueueItem,
+                        onRestoreQueueItem = viewModel::onRestoreQueueItem,
+                        onClearQueue = viewModel::onClearQueue,
+                        onSetSleepTimerMinutes = viewModel::onSetSleepTimerMinutes,
+                        onSetSleepTimerEndOfTrack = viewModel::onSetSleepTimerEndOfTrack,
+                        onCancelSleepTimer = viewModel::onCancelSleepTimer,
+                        onSelectAudioOutputDevice = viewModel::onSelectAudioOutputDevice,
+                        onLoadLyrics = viewModel::loadLyrics,
+                        onDismissPlaybackError = viewModel::clearPlaybackError,
+                        onUpdateProfile = { name, accentIdx ->
+                            viewModel.onUpdateDisplayName(name)
+                            viewModel.onUpdateAvatarAccent(accentIdx)
+                        },
+                        onSetGaplessPlayback = viewModel::onSetGaplessPlayback,
+                        onSetCrossfadeSeconds = viewModel::onSetCrossfadeSeconds,
+                        onSetAutoplaySimilarTracks = viewModel::onSetAutoplaySimilarTracks,
+                        onSetAudioFocusAndHeadset = viewModel::onSetAudioFocusAndHeadset,
+                        onSetPlaybackSpeed = viewModel::onSetPlaybackSpeed,
+                        onSetMinTrackDurationSeconds = viewModel::onSetMinTrackDurationSeconds,
+                        onLoadDeviceFolders = viewModel::onLoadDeviceFolders,
+                        onToggleExcludedFolder = viewModel::onToggleExcludedFolder,
+                        onClearCacheAndRescan = viewModel::onClearCacheAndRescan,
+                        onSetThemeMode = viewModel::onSetThemeMode,
+                        onSetDynamicSystemColors = viewModel::onSetDynamicSystemColors,
+                        onSetDynamicAlbumArtColors = viewModel::onSetDynamicAlbumArtColors,
+                        onSetKeepScreenOnNowPlaying = viewModel::onSetKeepScreenOnNowPlaying,
+                        onSetPrivateSession = viewModel::onSetPrivateSession,
+                        onSetEqualizerEnabled = viewModel::onSetEqualizerEnabled,
+                        onSelectEqualizerPreset = viewModel::onSelectEqualizerPreset,
+                        onSetEqualizerBandLevel = viewModel::onSetEqualizerBandLevel,
+                        onSetBassBoostStrength = viewModel::onSetBassBoostStrength,
+                        onClearListeningHistoryAndStats = viewModel::onClearListeningHistoryAndStats,
+                        onPlayRecentRecord = viewModel::onPlayRecentRecord,
+                        onPlayStatSong = viewModel::onPlayStatSong,
+                        onCreatePlaylist = viewModel::onCreatePlaylist,
+                        onRenamePlaylist = viewModel::onRenamePlaylist,
+                        onDeletePlaylist = viewModel::onDeletePlaylist,
+                        onAddSongToPlaylist = viewModel::onAddSongToPlaylist,
+                        onCreatePlaylistAndAddSong = viewModel::onCreatePlaylistAndAddSong,
+                        onReorderPlaylistSongs = viewModel::onReorderPlaylistSongs,
+                        onRemoveSongFromPlaylist = viewModel::removeSongFromPlaylist,
+                        onRestoreSongToPlaylist = viewModel::onRestoreSongToPlaylist,
+                        onPlayPlaylist = { playlist, shuffle ->
+                            requestNotificationPermissionIfNeeded()
+                            viewModel.onPlayPlaylist(playlist, shuffle)
+                        },
+                        onPlayPlaylistSong = { playlist, song ->
+                            requestNotificationPermissionIfNeeded()
+                            viewModel.onPlayPlaylistSong(playlist, song)
+                        },
+                        modifier = modifier
+                    )
+                }
+            }
+        }
+    }
+}
