@@ -107,6 +107,7 @@ fun YourLibraryScreen(
     onAddToPlaylist: (Song) -> Unit = {},
     onSongInfo: (Song) -> Unit,
     onShare: (Song) -> Unit,
+    onDeleteSong: (Song) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var selectedFilter by rememberSaveable { mutableStateOf(YourLibraryFilter.ALL) }
@@ -358,7 +359,8 @@ fun YourLibraryScreen(
                                     onAddToQueue = { onAddToQueue(song) },
                                     onSongInfo = { onSongInfo(song) },
                                     onShare = { onShare(song) },
-                                    onAddToPlaylist = { onAddToPlaylist(song) }
+                                    onAddToPlaylist = { onAddToPlaylist(song) },
+                                    onDelete = { onDeleteSong(song) }
                                 )
                             }
                         }

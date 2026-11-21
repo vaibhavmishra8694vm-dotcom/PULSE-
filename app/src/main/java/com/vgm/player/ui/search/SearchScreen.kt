@@ -85,6 +85,7 @@ fun SearchScreen(
     onShare: (Song) -> Unit,
     onOpenDrawer: () -> Unit,
     onAddToPlaylist: (Song) -> Unit = {},
+    onDeleteSong: (Song) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -384,7 +385,8 @@ fun SearchScreen(
                                 onAddToQueue = { onAddToQueue(song) },
                                 onSongInfo = { onSongInfo(song) },
                                 onShare = { onShare(song) },
-                                onAddToPlaylist = { onAddToPlaylist(song) }
+                                onAddToPlaylist = { onAddToPlaylist(song) },
+                                onDelete = { onDeleteSong(song) }
                             )
                         }
                     }

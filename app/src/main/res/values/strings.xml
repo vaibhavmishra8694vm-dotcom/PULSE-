@@ -278,4 +278,12 @@
     <string name="playlist_empty_section_hint">Create your first playlist to organize tracks your way.</string>
     <string name="playlist_drag_handle_desc">Reorder %1$s in playlist</string>
     <string name="playlist_in_playlist_badge">Added</string>
+
+    <!-- Permanent Song Deletion -->
+    <string name="menu_delete">Delete</string>
+    <string name="menu_remove_from_queue">Remove from queue</string>
+    <string name="delete_song_dialog_title">Delete permanently?</string>
+    <string name="delete_song_dialog_body">%1$s will be removed from this device and cannot be recovered.</string>
+    <string name="song_deleted_snackbar">Song deleted</string>
+    <string name="song_delete_failed_snackbar">Could not delete</string>
 </resources>

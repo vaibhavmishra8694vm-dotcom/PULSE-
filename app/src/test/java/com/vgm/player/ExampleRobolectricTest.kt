@@ -15,7 +15,11 @@ import com.vgm.player.data.local.toQueueEntity
 import com.vgm.player.data.preferences.DataStorePlaybackPreferencesRepository
 import com.vgm.player.data.preferences.DataStoreSortPreferencesRepository
 import com.vgm.player.data.repository.RoomPlaylistRepository
+import com.vgm.player.data.repository.SongRepositoryImpl
+import com.vgm.player.data.scanner.DeleteAudioOutcome
+import com.vgm.player.data.scanner.DeviceAudioDeleter
 import com.vgm.player.data.scanner.MediaStoreAudioObserver
+import com.vgm.player.data.scanner.MediaStoreAudioScanner
 import com.vgm.player.domain.model.AddToPlaylistOutcome
 import com.vgm.player.domain.model.RepeatMode
 import com.vgm.player.domain.model.Song
@@ -594,7 +598,94 @@ class ExampleRobolectricTest {
             android.content.pm.PackageManager.GET_PERMISSIONS
         )
         assertTrue(Manifest.permission.WAKE_LOCK in (pkgInfo.requestedPermissions ?: emptyArray()))
+        assertTrue(Manifest.permission.WRITE_EXTERNAL_STORAGE in (pkgInfo.requestedPermissions ?: emptyArray()))
         assertTrue(BuildConfig.VERSION_NAME.isNotBlank())
         assertTrue(BuildConfig.VERSION_CODE >= 1)
+    }
+
+    @Test
+    fun `purgeDeletedSong cleans songs liked history stats playlists and saved queue in Room`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, VgmDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val songDao = db.songDao()
+        val historyDao = db.historyDao()
+        val playlistDao = db.playlistDao()
+        val queueDao = db.queueDao()
+        val repo = SongRepositoryImpl(
+            appContext = context,
+            songDao = songDao,
+            mediaStoreScanner = MediaStoreAudioScanner(context.contentResolver),
+            playlistDao = playlistDao,
+            historyDao = historyDao,
+            queueDao = queueDao
+        )
+
+        val e1 = SongEntity(101L, "Delete Me", "Composer A", "Album A", 120_000L, null, "content://media/external/audio/media/101", 10L)
+        val e2 = SongEntity(102L, "Keep Me", "Composer B", "Album B", 150_000L, null, "content://media/external/audio/media/102", 20L)
+        songDao.replaceAllSongs(listOf(e1, e2))
+        songDao.likeSong(com.vgm.player.data.local.LikedSongEntity(songId = 101L, likedAt = 1_000L))
+        songDao.likeSong(com.vgm.player.data.local.LikedSongEntity(songId = 102L, likedAt = 2_000L))
+        historyDao.recordTrackStart(e1.toDomain(), 5_000L)
+        historyDao.recordTrackStart(e2.toDomain(), 6_000L)
+
+        val playlistId = playlistDao.insertPlaylist(
+            com.vgm.player.data.local.PlaylistEntity(name = "Boss Mix", createdAt = 1_000L)
+        )
+        playlistDao.addSongToPlaylist(playlistId, 101L)
+        playlistDao.addSongToPlaylist(playlistId, 102L)
+
+        queueDao.saveQueueState(
+            items = listOf(e1.toDomain().toQueueEntity(0), e2.toDomain().toQueueEntity(1)),
+            snapshot = PlaybackSnapshotEntity(id = 0, currentIndex = 0, positionMs = 30_000L, playbackSource = "Library")
+        )
+
+        // Purge song 101 -> removed from all tables, remaining entries reindexed cleanly
+        repo.purgeDeletedSong(101L)
+
+        assertEquals(listOf(102L), songDao.observeAllSongs().first().map { it.id })
+        assertEquals(listOf(102L), songDao.observeLikedSongIds().first())
+        assertEquals(listOf(102L), historyDao.observeRecentPlays().first().map { it.songId })
+        assertNull(historyDao.getSongStat(101L))
+        assertNotNull(historyDao.getSongStat(102L))
+
+        val remainingPlaylistEntries = playlistDao.getSongsForPlaylist(playlistId)
+        assertEquals(listOf(102L), remainingPlaylistEntries.map { it.songId })
+        assertEquals(listOf(0), remainingPlaylistEntries.map { it.position })
+
+        val remainingQueue = queueDao.getSavedQueueItems()
+        assertEquals(listOf(102L), remainingQueue.map { it.songId })
+        assertEquals(listOf(0), remainingQueue.map { it.position })
+        assertEquals(0, queueDao.getSnapshot()?.currentIndex)
+        assertEquals(0L, queueDao.getSnapshot()?.positionMs)
+
+        // Purge final song 102 -> saved queue & snapshot cleared completely
+        repo.purgeDeletedSong(102L)
+        assertTrue(queueDao.getSavedQueueItems().isEmpty())
+        assertNull(queueDao.getSnapshot())
+
+        db.close()
+    }
+
+    @Test
+    fun `deviceAudioDeleter requests write permission on API 28 and resolves content URI`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val deleter = DeviceAudioDeleter(context = context, sdkIntProvider = { 28 })
+        val song = Song(
+            id = 42L,
+            title = "Legacy Track",
+            artist = "Artist",
+            album = "Album",
+            durationMs = 120_000L,
+            albumArtUri = null,
+            contentUri = "content://media/external/audio/media/42"
+        )
+
+        assertEquals(
+            "content://media/external/audio/media/42",
+            deleter.resolveMediaUri(song).toString()
+        )
+        assertEquals(DeleteAudioOutcome.RequiresWritePermission, deleter.attemptDelete(song))
     }
 }

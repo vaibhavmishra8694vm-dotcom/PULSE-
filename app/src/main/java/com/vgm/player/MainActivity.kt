@@ -1,6 +1,7 @@
 package com.vgm.player
 
 import android.Manifest
+import android.app.Activity
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -9,6 +10,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -40,7 +42,10 @@ import com.vgm.player.data.preferences.SearchHistoryRepository
 import com.vgm.player.data.preferences.SettingsPreferencesRepository
 import com.vgm.player.data.preferences.SortPreferencesRepository
 import com.vgm.player.data.repository.ListeningHistoryRepository
+import com.vgm.player.data.scanner.DeleteAudioOutcome
+import com.vgm.player.data.scanner.DeviceAudioDeleter
 import com.vgm.player.data.scanner.MediaStoreAudioObserver
+import com.vgm.player.domain.model.Song
 import com.vgm.player.domain.repository.PlaylistRepository
 import com.vgm.player.domain.repository.SongRepository
 import com.vgm.player.player.PlayerController
@@ -51,9 +56,11 @@ import com.vgm.player.ui.permission.AudioPermissionHelper
 import com.vgm.player.ui.permission.PermissionDeniedScreen
 import com.vgm.player.ui.permission.PermissionRationaleScreen
 import com.vgm.player.ui.theme.VgmPlayerTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val SPLASH_SAFETY_TIMEOUT_MS = 1500L
 
@@ -160,6 +167,111 @@ fun VgmPlayerRoot(
         ) {
             hasRequestedNotificationPermission = true
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    val deleteScope = rememberCoroutineScope()
+    val deviceAudioDeleter = remember(context) { DeviceAudioDeleter(context.applicationContext) }
+    var pendingConsentDeleteSong by remember { mutableStateOf<Song?>(null) }
+    var retryDeleteAfterConsent by remember { mutableStateOf(false) }
+    var pendingWritePermissionSong by remember { mutableStateOf<Song?>(null) }
+
+    val deleteIntentSenderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        val targetSong = pendingConsentDeleteSong
+        val shouldRetry = retryDeleteAfterConsent
+        pendingConsentDeleteSong = null
+        retryDeleteAfterConsent = false
+        if (targetSong == null) return@rememberLauncherForActivityResult
+
+        if (result.resultCode != Activity.RESULT_OK) {
+            viewModel.onSongDeleteFailed(context.getString(R.string.song_delete_failed_snackbar))
+            return@rememberLauncherForActivityResult
+        }
+
+        if (shouldRetry) {
+            deleteScope.launch {
+                val deleted = withContext(Dispatchers.IO) {
+                    deviceAudioDeleter.retryDeleteAfterConsent(targetSong)
+                }
+                if (deleted) {
+                    viewModel.onSongDeletedFromDevice(
+                        song = targetSong,
+                        successMessage = context.getString(R.string.song_deleted_snackbar)
+                    )
+                } else {
+                    viewModel.onSongDeleteFailed(context.getString(R.string.song_delete_failed_snackbar))
+                }
+            }
+        } else {
+            viewModel.onSongDeletedFromDevice(
+                song = targetSong,
+                successMessage = context.getString(R.string.song_deleted_snackbar)
+            )
+        }
+    }
+
+    val writeStoragePermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val targetSong = pendingWritePermissionSong
+        pendingWritePermissionSong = null
+        if (targetSong == null) return@rememberLauncherForActivityResult
+
+        if (!granted) {
+            viewModel.onSongDeleteFailed(context.getString(R.string.song_delete_failed_snackbar))
+            return@rememberLauncherForActivityResult
+        }
+
+        deleteScope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                deviceAudioDeleter.attemptDelete(targetSong)
+            }
+            if (outcome is DeleteAudioOutcome.Deleted) {
+                viewModel.onSongDeletedFromDevice(
+                    song = targetSong,
+                    successMessage = context.getString(R.string.song_deleted_snackbar)
+                )
+            } else {
+                viewModel.onSongDeleteFailed(context.getString(R.string.song_delete_failed_snackbar))
+            }
+        }
+    }
+
+    val handleDeleteSongConfirmed: (Song) -> Unit = { song ->
+        deleteScope.launch {
+            when (val outcome = withContext(Dispatchers.IO) { deviceAudioDeleter.attemptDelete(song) }) {
+                DeleteAudioOutcome.Deleted -> {
+                    viewModel.onSongDeletedFromDevice(
+                        song = song,
+                        successMessage = context.getString(R.string.song_deleted_snackbar)
+                    )
+                }
+
+                is DeleteAudioOutcome.RequiresUserConsent -> {
+                    pendingConsentDeleteSong = song
+                    retryDeleteAfterConsent = outcome.retryDeleteAfterConsent
+                    runCatching {
+                        deleteIntentSenderLauncher.launch(
+                            IntentSenderRequest.Builder(outcome.intentSender).build()
+                        )
+                    }.onFailure {
+                        pendingConsentDeleteSong = null
+                        retryDeleteAfterConsent = false
+                        viewModel.onSongDeleteFailed(context.getString(R.string.song_delete_failed_snackbar))
+                    }
+                }
+
+                DeleteAudioOutcome.RequiresWritePermission -> {
+                    pendingWritePermissionSong = song
+                    writeStoragePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                }
+
+                DeleteAudioOutcome.Failed -> {
+                    viewModel.onSongDeleteFailed(context.getString(R.string.song_delete_failed_snackbar))
+                }
+            }
         }
     }
 
@@ -339,6 +451,7 @@ fun VgmPlayerRoot(
                             requestNotificationPermissionIfNeeded()
                             viewModel.onPlayPlaylistSong(playlist, song)
                         },
+                        onDeleteSongConfirmed = handleDeleteSongConfirmed,
                         modifier = modifier
                     )
                 }

@@ -34,6 +34,7 @@ interface PlayerController {
     fun setAudioOutputDevice(deviceId: Int?)
     fun persistCurrentState()
     fun reconcileLibrarySongs(validSongIds: Set<Long>) = Unit
+    fun removeSongFromQueuePermanently(songId: Long) = Unit
     fun stop()
     fun refreshPosition()
     fun clearError()

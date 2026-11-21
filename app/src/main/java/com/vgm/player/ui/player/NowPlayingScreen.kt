@@ -88,6 +88,7 @@ fun NowPlayingScreen(
     onGoToAlbum: (Song) -> Unit,
     onGoToArtist: (Song) -> Unit,
     onAddToPlaylist: (Song) -> Unit = {},
+    onDeleteSong: (Song) -> Unit = {},
     externalSnackbarMessage: String? = null,
     onConsumeExternalSnackbar: () -> Unit = {},
     dynamicAlbumArtColors: Boolean = true,
@@ -244,7 +245,8 @@ fun NowPlayingScreen(
                             onShowSongInfo = { onShowSongInfo(currentSong) },
                             onGoToAlbum = { onGoToAlbum(currentSong) },
                             onGoToArtist = { onGoToArtist(currentSong) },
-                            onAddToPlaylist = { onAddToPlaylist(currentSong) }
+                            onAddToPlaylist = { onAddToPlaylist(currentSong) },
+                            onDelete = { onDeleteSong(currentSong) }
                         )
 
                         Spacer(modifier = Modifier.height(8.dp))
@@ -353,7 +355,8 @@ fun NowPlayingScreen(
                             onShowSongInfo = { onShowSongInfo(currentSong) },
                             onGoToAlbum = { onGoToAlbum(currentSong) },
                             onGoToArtist = { onGoToArtist(currentSong) },
-                            onAddToPlaylist = { onAddToPlaylist(currentSong) }
+                            onAddToPlaylist = { onAddToPlaylist(currentSong) },
+                            onDelete = { onDeleteSong(currentSong) }
                         )
 
                         Spacer(modifier = Modifier.height(14.dp))

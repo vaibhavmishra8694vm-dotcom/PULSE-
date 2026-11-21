@@ -46,4 +46,9 @@ interface SongRepository {
      * Enriches missing metadata (such as bitrate or MIME type) on demand.
      */
     suspend fun enrichSongMetadata(song: Song): Song = song
+
+    /**
+     * Purges all local database records for a song after its audio file was deleted from device storage.
+     */
+    suspend fun purgeDeletedSong(songId: Long) = Unit
 }

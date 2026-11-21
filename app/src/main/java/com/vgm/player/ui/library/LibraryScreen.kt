@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
@@ -34,6 +36,8 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -194,6 +198,7 @@ fun LibraryScreen(
     onRestoreSongToPlaylist: (RemovedPlaylistSong) -> Unit = {},
     onPlayPlaylist: (Playlist, Boolean) -> Unit = { _, _ -> },
     onPlayPlaylistSong: (Playlist, Song) -> Unit = { _, _ -> },
+    onDeleteSongConfirmed: (Song) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -209,9 +214,13 @@ fun LibraryScreen(
     var selectedPill by rememberSaveable { mutableStateOf(LibraryFilterPill.ALL) }
     var songForPlaylistSheet by remember { mutableStateOf<Song?>(null) }
     var showNewPlaylistDialogForSheet by remember { mutableStateOf(false) }
+    var songPendingDelete by remember { mutableStateOf<Song?>(null) }
     val openAddToPlaylistSheet: (Song) -> Unit = { song ->
         showNewPlaylistDialogForSheet = false
         songForPlaylistSheet = song
+    }
+    val requestDeleteConfirmation: (Song) -> Unit = { song ->
+        songPendingDelete = song
     }
 
     // Hoist scroll states per pill so every filter preserves its exact scroll position
@@ -268,9 +277,9 @@ fun LibraryScreen(
     val isQueueVisible = isQueueOpen && playerState.currentSong != null
     val isDrawerOverlayVisible = activeOverlay != DrawerOverlayDestination.NONE
 
-    LaunchedEffect(uiState.statusSnackbarMessage, isNowPlayingVisible) {
+    LaunchedEffect(uiState.statusSnackbarMessage, isNowPlayingVisible, isQueueVisible) {
         val statusMsg = uiState.statusSnackbarMessage ?: return@LaunchedEffect
-        if (!isNowPlayingVisible) {
+        if (!isNowPlayingVisible && !isQueueVisible) {
             snackbarHostState.currentSnackbarData?.dismiss()
             snackbarHostState.showSnackbar(
                 message = statusMsg,
@@ -474,7 +483,8 @@ fun LibraryScreen(
                                         onAddToQueue = onAddToQueue,
                                         onSongInfo = onShowSongInfo,
                                         onShare = shareSong,
-                                        onAddToPlaylist = openAddToPlaylistSheet
+                                        onAddToPlaylist = openAddToPlaylistSheet,
+                                        onDeleteSong = requestDeleteConfirmation
                                     )
                                 }
 
@@ -503,7 +513,8 @@ fun LibraryScreen(
                                         onAddToQueue = onAddToQueue,
                                         onSongInfo = onShowSongInfo,
                                         onShare = shareSong,
-                                        onAddToPlaylist = openAddToPlaylistSheet
+                                        onAddToPlaylist = openAddToPlaylistSheet,
+                                        onDeleteSong = requestDeleteConfirmation
                                     )
                                 }
 
@@ -572,7 +583,8 @@ fun LibraryScreen(
                                         onAddToQueue = onAddToQueue,
                                         onSongInfo = onShowSongInfo,
                                         onShare = shareSong,
-                                        onAddToPlaylist = openAddToPlaylistSheet
+                                        onAddToPlaylist = openAddToPlaylistSheet,
+                                        onDeleteSong = requestDeleteConfirmation
                                     )
                                 }
                             }
@@ -609,7 +621,8 @@ fun LibraryScreen(
                                         onOpenDrawer = {
                                             coroutineScope.launch { drawerState.open() }
                                         },
-                                        onAddToPlaylist = openAddToPlaylistSheet
+                                        onAddToPlaylist = openAddToPlaylistSheet,
+                                        onDeleteSong = requestDeleteConfirmation
                                     )
                                 }
 
@@ -647,7 +660,8 @@ fun LibraryScreen(
                                         onAddToQueue = onAddToQueue,
                                         onAddToPlaylist = openAddToPlaylistSheet,
                                         onSongInfo = onShowSongInfo,
-                                        onShare = shareSong
+                                        onShare = shareSong,
+                                        onDeleteSong = requestDeleteConfirmation
                                     )
                                 }
                             }
@@ -673,7 +687,8 @@ fun LibraryScreen(
                                 onAddToQueue = onAddToQueue,
                                 onSongInfo = onShowSongInfo,
                                 onShare = shareSong,
-                                onAddToPlaylist = openAddToPlaylistSheet
+                                onAddToPlaylist = openAddToPlaylistSheet,
+                                onDeleteSong = requestDeleteConfirmation
                             )
                         }
 
@@ -697,7 +712,8 @@ fun LibraryScreen(
                                 onAddToQueue = onAddToQueue,
                                 onSongInfo = onShowSongInfo,
                                 onShare = shareSong,
-                                onAddToPlaylist = openAddToPlaylistSheet
+                                onAddToPlaylist = openAddToPlaylistSheet,
+                                onDeleteSong = requestDeleteConfirmation
                             )
                         }
 
@@ -725,7 +741,8 @@ fun LibraryScreen(
                                 onDeletePlaylist = onDeletePlaylist,
                                 onReorderSongs = onReorderPlaylistSongs,
                                 onRemoveSong = onRemoveSongFromPlaylist,
-                                onRestoreSong = onRestoreSongToPlaylist
+                                onRestoreSong = onRestoreSongToPlaylist,
+                                onDeleteSong = requestDeleteConfirmation
                             )
                         }
                     }
@@ -844,7 +861,12 @@ fun LibraryScreen(
                             }
                         },
                         onAddToPlaylist = openAddToPlaylistSheet,
-                        externalSnackbarMessage = if (isNowPlayingVisible) uiState.statusSnackbarMessage else null,
+                        onDeleteSong = requestDeleteConfirmation,
+                        externalSnackbarMessage = if (isNowPlayingVisible && !isQueueVisible) {
+                            uiState.statusSnackbarMessage
+                        } else {
+                            null
+                        },
                         onConsumeExternalSnackbar = onClearStatusSnackbar,
                         dynamicAlbumArtColors = uiState.settings.dynamicAlbumArtColors,
                         keepScreenOn = uiState.settings.keepScreenOnNowPlaying
@@ -869,7 +891,13 @@ fun LibraryScreen(
                         onMoveQueueItem = onMoveQueueItem,
                         onRemoveQueueItem = onRemoveQueueItem,
                         onRestoreQueueItem = onRestoreQueueItem,
-                        onClearQueue = onClearQueue
+                        onClearQueue = onClearQueue,
+                        onAddToPlaylist = openAddToPlaylistSheet,
+                        onShowSongInfo = onShowSongInfo,
+                        onShare = shareSong,
+                        onDeleteSong = requestDeleteConfirmation,
+                        externalSnackbarMessage = if (isQueueVisible) uiState.statusSnackbarMessage else null,
+                        onConsumeExternalSnackbar = onClearStatusSnackbar
                     )
                 }
 
@@ -999,6 +1027,49 @@ fun LibraryScreen(
                             }
                         )
                     }
+                }
+
+                songPendingDelete?.let { targetSong ->
+                    AlertDialog(
+                        onDismissRequest = { songPendingDelete = null },
+                        shape = RoundedCornerShape(24.dp),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        title = {
+                            Text(
+                                text = stringResource(R.string.delete_song_dialog_title),
+                                style = MaterialTheme.typography.titleLarge
+                            )
+                        },
+                        text = {
+                            Text(
+                                text = stringResource(R.string.delete_song_dialog_body, targetSong.title),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(
+                                onClick = {
+                                    songPendingDelete = null
+                                    onDeleteSongConfirmed(targetSong)
+                                },
+                                colors = ButtonDefaults.textButtonColors(
+                                    contentColor = MaterialTheme.colorScheme.error
+                                ),
+                                modifier = Modifier.testTag("delete_song_confirm_button")
+                            ) {
+                                Text(stringResource(R.string.delete_button))
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(
+                                onClick = { songPendingDelete = null },
+                                modifier = Modifier.testTag("delete_song_cancel_button")
+                            ) {
+                                Text(stringResource(R.string.cancel_button))
+                            }
+                        }
+                    )
                 }
             }
         }

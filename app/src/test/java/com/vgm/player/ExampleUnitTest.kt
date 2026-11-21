@@ -90,6 +90,7 @@ class ExampleUnitTest {
 
         var connected = false
         val reconciledSongIdSets = mutableListOf<Set<Long>>()
+        val permanentlyRemovedSongIds = mutableListOf<Long>()
 
         override fun connect() {
             connected = true
@@ -267,6 +268,21 @@ class ExampleUnitTest {
 
         override fun reconcileLibrarySongs(validSongIds: Set<Long>) {
             reconciledSongIdSets.add(validSongIds)
+        }
+
+        override fun removeSongFromQueuePermanently(songId: Long) {
+            permanentlyRemovedSongIds.add(songId)
+            val remaining = _playerState.value.queue.filterNot { it.id == songId }
+            if (remaining.isEmpty()) {
+                stop()
+            } else {
+                val nextCurrent = if (_playerState.value.currentSong?.id == songId) {
+                    remaining.first()
+                } else {
+                    _playerState.value.currentSong
+                }
+                _playerState.update { it.copy(queue = remaining, currentSong = nextCurrent) }
+            }
         }
 
         override fun release() = Unit
@@ -1268,6 +1284,65 @@ class ExampleUnitTest {
         assertEquals(PermissionState.RATIONALE, viewModel.uiState.value.permissionState)
         assertEquals("", viewModel.uiState.value.searchQuery)
         assertFalse(viewModel.uiState.value.isRefreshing)
+
+        job.cancel()
+    }
+
+    @Test
+    fun libraryViewModel_songDeleteCleansLibraryAlbumsArtistsQueueAndHandlesFailure() = runTest {
+        val soloSong = Song(10L, "Solo Boss", "Unique Artist", "Unique Album", 140_000L, null, "content://audio/10")
+        val keptSong = Song(20L, "Overworld", "Kept Artist", "Kept Album", 180_000L, null, "content://audio/20")
+        val songsFlow = MutableStateFlow(listOf(soloSong, keptSong))
+        val purgedIds = mutableListOf<Long>()
+
+        val songRepo = object : SongRepository {
+            override fun observeSongs(): Flow<List<Song>> = songsFlow
+            override suspend fun getCachedSongCount(): Int = songsFlow.value.size
+            override suspend fun rescanDeviceAudio(): Result<Int> = Result.success(songsFlow.value.size)
+            override suspend fun purgeDeletedSong(songId: Long) {
+                purgedIds.add(songId)
+                songsFlow.value = songsFlow.value.filterNot { it.id == songId }
+            }
+        }
+        val fakePlayer = FakePlayerController()
+        val viewModel = LibraryViewModel(
+            songRepository = songRepo,
+            sortPreferencesRepository = FakeSortPreferencesRepository(),
+            playerController = fakePlayer,
+            initialPermissionGranted = true
+        )
+        val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect()
+        }
+
+        viewModel.onSongClick(soloSong, listOf(soloSong, keptSong))
+        viewModel.onShowSongInfo(soloSong)
+
+        // Cancelled / failed delete changes nothing and shows "Could not delete"
+        viewModel.onSongDeleteFailed()
+        assertEquals("Could not delete", viewModel.uiState.value.statusSnackbarMessage)
+        assertEquals(2, viewModel.uiState.value.songs.size)
+        assertEquals(2, viewModel.uiState.value.albums.size)
+        assertEquals(2, viewModel.uiState.value.artists.size)
+        assertEquals(soloSong.id, viewModel.playerState.value.currentSong?.id)
+
+        // Confirmed delete removes song from repo, queue (skipping to next), drops empty album/artist, shows "Song deleted"
+        viewModel.onSongDeletedFromDevice(soloSong)
+        assertEquals(listOf(10L), purgedIds)
+        assertEquals(listOf(10L), fakePlayer.permanentlyRemovedSongIds)
+        assertEquals(listOf(20L), viewModel.uiState.value.songs.map { it.id })
+        assertEquals(listOf("Kept Album"), viewModel.uiState.value.albums.map { it.name })
+        assertEquals(listOf("Kept Artist"), viewModel.uiState.value.artists.map { it.name })
+        assertEquals(keptSong.id, viewModel.playerState.value.currentSong?.id)
+        assertNull(viewModel.uiState.value.songForInfoDialog)
+        assertEquals("Song deleted", viewModel.uiState.value.statusSnackbarMessage)
+
+        // Deleting the last remaining song stops playback cleanly
+        viewModel.onSongDeletedFromDevice(keptSong)
+        assertNull(viewModel.playerState.value.currentSong)
+        assertTrue(viewModel.uiState.value.songs.isEmpty())
+        assertTrue(viewModel.uiState.value.albums.isEmpty())
+        assertTrue(viewModel.uiState.value.artists.isEmpty())
 
         job.cancel()
     }

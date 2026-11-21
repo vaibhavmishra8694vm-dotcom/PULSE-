@@ -79,7 +79,9 @@ class DefaultAppContainer(context: Context) : AppContainer {
             songDao = songDao,
             mediaStoreScanner = mediaStoreAudioScanner,
             settingsPreferencesRepository = settingsPreferencesRepository,
-            playlistDao = playlistDao
+            playlistDao = playlistDao,
+            historyDao = historyDao,
+            queueDao = queueDao
         )
     }
 

@@ -726,6 +726,75 @@ class Media3PlayerController(
         }
     }
 
+    override fun removeSongFromQueuePermanently(songId: Long) {
+        runOnMainThread {
+            val entries = queueManager.entries
+            val matchingEntries = entries.filter { it.song.id == songId }
+            if (matchingEntries.isEmpty()) return@runOnMainThread
+
+            val controller = mediaController
+            if (controller == null || controller.mediaItemCount == 0) {
+                val remaining = entries.map { it.song }.filterNot { it.id == songId }
+                if (remaining.isEmpty()) {
+                    stop()
+                } else {
+                    queueManager.replaceAll(remaining)
+                    queueManager.persistFullQueueState(
+                        currentIndex = 0,
+                        positionMs = 0L,
+                        playbackSource = _playerState.value.playbackSource
+                    )
+                }
+                return@runOnMainThread
+            }
+
+            val currentSong = queueManager.resolveCurrentSong(controller)
+            val isDeletingCurrent = currentSong?.id == songId
+
+            if (!isDeletingCurrent) {
+                matchingEntries.asReversed().forEach { entry ->
+                    removeQueueItem(entry.queueId)
+                }
+                return@runOnMainThread
+            }
+
+            val orderedQueue = _playerState.value.orderedQueue
+            val currentOrdIdx = _playerState.value.currentQueueIndex
+            val nextValidSong = (
+                orderedQueue.drop((currentOrdIdx + 1).coerceAtLeast(0)) +
+                    orderedQueue.take(currentOrdIdx.coerceAtLeast(0))
+                )
+                .map { it.song }
+                .firstOrNull { it.id != songId }
+
+            val remainingSongs = entries.map { it.song }.filterNot { it.id == songId }
+            if (remainingSongs.isEmpty() || nextValidSong == null) {
+                stop()
+                return@runOnMainThread
+            }
+
+            val wasPlaying = controller.isPlaying || controller.playWhenReady
+            val nextRawIdx = remainingSongs.indexOfFirst { it.id == nextValidSong.id }.coerceAtLeast(0)
+            historyTracker.resetTrackDeduplication()
+            autoplayTriggeredForSongId = null
+            queueManager.replaceAll(remainingSongs)
+            controller.playWhenReady = wasPlaying
+            controller.setMediaItems(remainingSongs.map { it.toMediaItem() }, nextRawIdx, 0L)
+            if (controller.shuffleModeEnabled && remainingSongs.size > 1) {
+                sendCustomShuffleOrder(
+                    controller,
+                    ExplicitShuffleOrder.createShuffledKeepingCurrentFirst(remainingSongs.size, nextRawIdx)
+                )
+            }
+            controller.prepare()
+            if (wasPlaying) {
+                controller.play()
+            }
+            syncStateFromController()
+            queueManager.persistFullQueueState(nextRawIdx, 0L, _playerState.value.playbackSource)
+        }
+    }
+
     override fun clearError() {
         _playerState.update { it.copy(errorMessage = null) }
     }

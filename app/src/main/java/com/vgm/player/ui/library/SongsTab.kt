@@ -94,6 +94,7 @@ fun SongsTab(
     onSongInfo: (Song) -> Unit,
     onShare: (Song) -> Unit,
     onAddToPlaylist: (Song) -> Unit = {},
+    onDeleteSong: (Song) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val coroutineScope = rememberCoroutineScope()
@@ -251,6 +252,7 @@ fun SongsTab(
                             onSongInfo = { onSongInfo(song) },
                             onShare = { onShare(song) },
                             onAddToPlaylist = { onAddToPlaylist(song) },
+                            onDelete = { onDeleteSong(song) },
                             modifier = Modifier.padding(
                                 end = if (showAlphabetIndex) 24.dp else 0.dp
                             )

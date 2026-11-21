@@ -41,6 +41,40 @@ interface QueueDao {
     }
 
     @Transaction
+    suspend fun removeSongFromSavedQueue(songId: Long) {
+        val existing = getSavedQueueItems()
+        if (existing.none { it.songId == songId }) return
+        val snapshot = getSnapshot()
+        val removedBeforeCurrent = if (snapshot != null) {
+            existing.count { it.songId == songId && it.position < snapshot.currentIndex }
+        } else {
+            0
+        }
+        val wasCurrentRemoved = snapshot != null &&
+            existing.getOrNull(snapshot.currentIndex)?.songId == songId
+        val remaining = existing
+            .filterNot { it.songId == songId }
+            .mapIndexed { index, item -> item.copy(position = index) }
+        clearQueueItems()
+        if (remaining.isEmpty()) {
+            clearSnapshot()
+        } else {
+            insertQueueItems(remaining)
+            if (snapshot != null) {
+                val adjustedIndex = (snapshot.currentIndex - removedBeforeCurrent)
+                    .coerceIn(0, remaining.lastIndex)
+                val adjustedPos = if (wasCurrentRemoved) 0L else snapshot.positionMs
+                upsertSnapshot(
+                    snapshot.copy(
+                        currentIndex = adjustedIndex,
+                        positionMs = adjustedPos
+                    )
+                )
+            }
+        }
+    }
+
+    @Transaction
     suspend fun clearAllQueueState() {
         clearQueueItems()
         clearSnapshot()

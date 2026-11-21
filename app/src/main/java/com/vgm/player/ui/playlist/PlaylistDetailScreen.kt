@@ -118,6 +118,7 @@ fun PlaylistDetailScreen(
     onReorderSongs: (Long, List<Long>) -> Unit,
     onRemoveSong: suspend (Long, Song) -> RemovedPlaylistSong?,
     onRestoreSong: (RemovedPlaylistSong) -> Unit,
+    onDeleteSong: (Song) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -377,6 +378,7 @@ fun PlaylistDetailScreen(
                                         onRemoveFromPlaylist = { handleRemoveSong(song) },
                                         onSongInfo = { onSongInfo(song) },
                                         onShare = { onShare(song) },
+                                        onDelete = { onDeleteSong(song) },
                                         onDragStart = { startIdx ->
                                             draggingSongId = song.id
                                             dragStartIndex = startIdx
@@ -650,6 +652,7 @@ private fun PlaylistSongRow(
     onRemoveFromPlaylist: () -> Unit,
     onSongInfo: () -> Unit,
     onShare: () -> Unit,
+    onDelete: () -> Unit,
     onDragStart: (Int) -> Unit,
     onDragDelta: (Float) -> Unit,
     onDragEnd: () -> Unit,
@@ -949,6 +952,26 @@ private fun PlaylistSongRow(
                                 menuExpanded = false
                                 onShare()
                             }
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.menu_delete),
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onDelete()
+                            },
+                            modifier = Modifier.testTag("playlist_menu_delete_${song.id}")
                         )
                     }
                 }

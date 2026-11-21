@@ -934,6 +934,37 @@ class LibraryViewModel(
         controlState.update { it.copy(songForInfoDialog = null) }
     }
 
+    fun onSongDeletedFromDevice(
+        song: Song,
+        successMessage: String = "Song deleted"
+    ) {
+        playerController.removeSongFromQueuePermanently(song.id)
+        viewModelScope.launch {
+            songRepository.purgeDeletedSong(song.id)
+            if (playlistRepository == null) {
+                fallbackPlaylists.update { list ->
+                    list.map { playlist ->
+                        playlist.copy(songs = playlist.songs.filterNot { it.id == song.id })
+                    }
+                }
+            }
+            controlState.update { current ->
+                current.copy(
+                    songForInfoDialog = if (current.songForInfoDialog?.id == song.id) {
+                        null
+                    } else {
+                        current.songForInfoDialog
+                    },
+                    statusSnackbarMessage = successMessage
+                )
+            }
+        }
+    }
+
+    fun onSongDeleteFailed(failureMessage: String = "Could not delete") {
+        controlState.update { it.copy(statusSnackbarMessage = failureMessage) }
+    }
+
     fun onClearQueueFeedback() {
         controlState.update { it.copy(queueFeedback = null) }
     }

@@ -63,6 +63,18 @@ interface HistoryDao {
     @Query("DELETE FROM playback_history WHERE id NOT IN (SELECT id FROM playback_history ORDER BY playedAtMs DESC LIMIT :keepLimit)")
     suspend fun trimOldHistory(keepLimit: Int = 200)
 
+    @Query("DELETE FROM playback_history WHERE songId = :songId")
+    suspend fun deleteHistoryForSong(songId: Long)
+
+    @Query("DELETE FROM song_play_stats WHERE songId = :songId")
+    suspend fun deleteStatsForSong(songId: Long)
+
+    @Transaction
+    suspend fun deleteSongHistoryAndStats(songId: Long) {
+        deleteHistoryForSong(songId)
+        deleteStatsForSong(songId)
+    }
+
     @Query("DELETE FROM playback_history")
     suspend fun clearHistory()
 

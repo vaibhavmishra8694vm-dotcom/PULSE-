@@ -1,8 +1,10 @@
 package com.vgm.player.data.repository
 
 import android.content.Context
+import com.vgm.player.data.local.HistoryDao
 import com.vgm.player.data.local.LikedSongEntity
 import com.vgm.player.data.local.PlaylistDao
+import com.vgm.player.data.local.QueueDao
 import com.vgm.player.data.local.SongDao
 import com.vgm.player.data.local.toEntity
 import com.vgm.player.data.preferences.SettingsPreferencesRepository
@@ -21,7 +23,9 @@ class SongRepositoryImpl(
     private val songDao: SongDao,
     private val mediaStoreScanner: MediaStoreAudioScanner,
     private val settingsPreferencesRepository: SettingsPreferencesRepository? = null,
-    private val playlistDao: PlaylistDao? = null
+    private val playlistDao: PlaylistDao? = null,
+    private val historyDao: HistoryDao? = null,
+    private val queueDao: QueueDao? = null
 ) : SongRepository {
 
     override fun observeSongs(): Flow<List<Song>> {
@@ -95,5 +99,15 @@ class SongRepositoryImpl(
 
     override suspend fun enrichSongMetadata(song: Song): Song {
         return mediaStoreScanner.enrichSongMetadata(appContext, song)
+    }
+
+    override suspend fun purgeDeletedSong(songId: Long) {
+        withContext(Dispatchers.IO) {
+            songDao.deleteSongById(songId)
+            songDao.unlikeSong(songId)
+            historyDao?.deleteSongHistoryAndStats(songId)
+            playlistDao?.removeSongFromAllPlaylists(songId)
+            queueDao?.removeSongFromSavedQueue(songId)
+        }
     }
 }

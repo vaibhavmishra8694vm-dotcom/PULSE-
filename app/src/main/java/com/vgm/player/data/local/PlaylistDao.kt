@@ -45,6 +45,26 @@ interface PlaylistDao {
     @Query("DELETE FROM playlist_songs WHERE playlistId = :playlistId AND songId = :songId")
     suspend fun deletePlaylistSong(playlistId: Long, songId: Long)
 
+    @Query("SELECT DISTINCT playlistId FROM playlist_songs WHERE songId = :songId")
+    suspend fun getPlaylistIdsContainingSong(songId: Long): List<Long>
+
+    @Query("DELETE FROM playlist_songs WHERE songId = :songId")
+    suspend fun deleteSongFromAllPlaylists(songId: Long)
+
+    @Transaction
+    suspend fun removeSongFromAllPlaylists(songId: Long) {
+        val affectedPlaylistIds = getPlaylistIdsContainingSong(songId)
+        if (affectedPlaylistIds.isEmpty()) return
+        deleteSongFromAllPlaylists(songId)
+        affectedPlaylistIds.forEach { playlistId ->
+            val remaining = getSongsForPlaylist(playlistId)
+                .mapIndexed { index, entry -> entry.copy(position = index) }
+            if (remaining.isNotEmpty()) {
+                upsertPlaylistSongs(remaining)
+            }
+        }
+    }
+
     @Query("DELETE FROM playlist_songs WHERE songId NOT IN (SELECT id FROM songs)")
     suspend fun deleteOrphanedPlaylistSongs(): Int
 

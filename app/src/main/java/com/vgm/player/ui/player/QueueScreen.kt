@@ -30,15 +30,23 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.RemoveCircleOutline
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
@@ -83,6 +91,7 @@ import com.vgm.player.R
 import com.vgm.player.domain.model.PlayerState
 import com.vgm.player.domain.model.QueueItem
 import com.vgm.player.domain.model.RemovedQueueItem
+import com.vgm.player.domain.model.Song
 import com.vgm.player.ui.components.GlassIconButton
 import kotlinx.coroutines.launch
 
@@ -98,6 +107,12 @@ fun QueueScreen(
     onRemoveQueueItem: (Long) -> RemovedQueueItem?,
     onRestoreQueueItem: (RemovedQueueItem) -> Unit,
     onClearQueue: () -> Unit,
+    onAddToPlaylist: (Song) -> Unit = {},
+    onShowSongInfo: (Song) -> Unit = {},
+    onShare: (Song) -> Unit = {},
+    onDeleteSong: (Song) -> Unit = {},
+    externalSnackbarMessage: String? = null,
+    onConsumeExternalSnackbar: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -123,6 +138,16 @@ fun QueueScreen(
         if (playerState.currentSong == null || playerState.orderedQueue.isEmpty()) {
             onClose()
         }
+    }
+
+    LaunchedEffect(externalSnackbarMessage) {
+        val msg = externalSnackbarMessage ?: return@LaunchedEffect
+        snackbarHostState.currentSnackbarData?.dismiss()
+        snackbarHostState.showSnackbar(
+            message = msg,
+            duration = SnackbarDuration.Short
+        )
+        onConsumeExternalSnackbar()
     }
 
     BackHandler(onBack = onClose)
@@ -273,6 +298,10 @@ fun QueueScreen(
                                     listState = listState,
                                     onRowClick = { onPlayQueueItem(item.queueId) },
                                     onSwipeRemove = { handleSwipeRemove(item) },
+                                    onAddToPlaylist = { onAddToPlaylist(item.song) },
+                                    onShowSongInfo = { onShowSongInfo(item.song) },
+                                    onShare = { onShare(item.song) },
+                                    onDelete = { onDeleteSong(item.song) },
                                     onDragStart = { startIdx ->
                                         draggingQueueId = item.queueId
                                         dragStartOrderedIndex = startIdx
@@ -338,6 +367,10 @@ fun QueueScreen(
                                     listState = listState,
                                     onRowClick = { onPlayQueueItem(nowPlayingItem.queueId) },
                                     onSwipeRemove = { handleSwipeRemove(nowPlayingItem) },
+                                    onAddToPlaylist = { onAddToPlaylist(nowPlayingItem.song) },
+                                    onShowSongInfo = { onShowSongInfo(nowPlayingItem.song) },
+                                    onShare = { onShare(nowPlayingItem.song) },
+                                    onDelete = { onDeleteSong(nowPlayingItem.song) },
                                     onDragStart = { startIdx ->
                                         draggingQueueId = nowPlayingItem.queueId
                                         dragStartOrderedIndex = startIdx
@@ -418,6 +451,10 @@ fun QueueScreen(
                                     listState = listState,
                                     onRowClick = { onPlayQueueItem(item.queueId) },
                                     onSwipeRemove = { handleSwipeRemove(item) },
+                                    onAddToPlaylist = { onAddToPlaylist(item.song) },
+                                    onShowSongInfo = { onShowSongInfo(item.song) },
+                                    onShare = { onShare(item.song) },
+                                    onDelete = { onDeleteSong(item.song) },
                                     onDragStart = { startIdx ->
                                         draggingQueueId = item.queueId
                                         dragStartOrderedIndex = startIdx
@@ -675,6 +712,10 @@ private fun DraggableSwipeableQueueRow(
     listState: LazyListState,
     onRowClick: () -> Unit,
     onSwipeRemove: () -> Unit,
+    onAddToPlaylist: () -> Unit,
+    onShowSongInfo: () -> Unit,
+    onShare: () -> Unit,
+    onDelete: () -> Unit,
     onDragStart: (Int) -> Unit,
     onDragDelta: (Float) -> Unit,
     onDragEnd: () -> Unit,
@@ -685,6 +726,7 @@ private fun DraggableSwipeableQueueRow(
     val latestOnDragStart by rememberUpdatedState(onDragStart)
     val latestOnDragDelta by rememberUpdatedState(onDragDelta)
     val latestOnDragEnd by rememberUpdatedState(onDragEnd)
+    var menuExpanded by remember { mutableStateOf(false) }
 
     val dismissState = rememberSwipeToDismissBoxState(
         confirmValueChange = { targetValue ->
@@ -880,6 +922,109 @@ private fun DraggableSwipeableQueueRow(
                             MaterialTheme.colorScheme.onSurfaceVariant
                         }
                     )
+                }
+
+                Box {
+                    IconButton(
+                        onClick = { menuExpanded = true },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("queue_song_menu_button_${item.song.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = stringResource(R.string.song_options_desc, item.song.title),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                        shape = RoundedCornerShape(16.dp),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.menu_remove_from_queue)) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.RemoveCircleOutline,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onSwipeRemove()
+                            },
+                            modifier = Modifier.testTag("queue_menu_remove_${item.song.id}")
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.menu_add_to_playlist)) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onAddToPlaylist()
+                            },
+                            modifier = Modifier.testTag("queue_menu_add_to_playlist_${item.song.id}")
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.menu_song_info)) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Info,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onShowSongInfo()
+                            },
+                            modifier = Modifier.testTag("queue_menu_song_info_${item.song.id}")
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.menu_share)) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Share,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onShare()
+                            },
+                            modifier = Modifier.testTag("queue_menu_share_${item.song.id}")
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.menu_delete),
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onDelete()
+                            },
+                            modifier = Modifier.testTag("queue_menu_delete_${item.song.id}")
+                        )
+                    }
                 }
             }
         }
