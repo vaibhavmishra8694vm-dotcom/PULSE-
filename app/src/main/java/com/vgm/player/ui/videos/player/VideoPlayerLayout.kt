@@ -149,7 +149,7 @@ internal fun VideoPlayerLayout(
                 hasPrevious = state.canGoPrevious,
                 hasNext = state.canGoNext,
                 isLocked = state.isLocked,
-                controlsVisible = state.controlsVisible,
+                controlsVisible = state.controlsVisible && state.activeSheet != ActivePlayerSheet.TOOLS_DRAWER,
                 showUnlockButton = state.showUnlockButton,
                 playbackSpeed = state.playbackSpeed,
                 aspectRatioMode = state.aspectRatioMode,
@@ -192,6 +192,7 @@ internal fun VideoPlayerLayout(
                 onOpenTimerSheet = { state.activeSheet = ActivePlayerSheet.TIMER },
                 onOpenToolsDrawer = {
                     state.currentVolumeFraction = state.readSystemVolumeFraction()
+                    state.controlsVisible = false
                     state.activeSheet = ActivePlayerSheet.TOOLS_DRAWER
                 },
                 onUserInteraction = { state.interactionNonce++ }
@@ -270,6 +271,7 @@ internal fun VideoPlayerLayout(
                     onToggleMute = state::handleToggleMute,
                     onOpenSpeed = { state.activeSheet = ActivePlayerSheet.SPEED },
                     onSelectRepeatMode = state::handleSelectRepeatMode,
+                    onOpenRepeatMode = { state.activeSheet = ActivePlayerSheet.REPEAT_MODE },
                     onBrightnessChange = state::applyWindowBrightness,
                     onVolumeChange = state::applySystemVolume,
                     onSelectDecoder = state::handleSelectDecoder,
