@@ -51,6 +51,7 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.StayCurrentLandscape
 import androidx.compose.material.icons.rounded.StayCurrentPortrait
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -83,6 +84,7 @@ import com.vgm.player.domain.model.formatVideoTimestamp
 import com.vgm.player.ui.theme.VgmPrimaryDark
 import com.vgm.player.ui.theme.VgmSurfaceDark
 import com.vgm.player.ui.theme.VgmSurfaceHighestDark
+import com.vgm.player.ui.videos.player.engine.EngineType
 import kotlin.math.roundToInt
 
 /**
@@ -105,6 +107,8 @@ fun VideoToolsDrawerSheet(
     sleepTimerState: SleepTimerState,
     repeatMode: VideoRepeatMode,
     decoderMode: VideoDecoderMode,
+    activeEngineType: EngineType = EngineType.EXO,
+    supportsEqualizer: Boolean = true,
     brightnessFraction: Float,
     volumeFraction: Float,
     backgroundPlayEnabled: Boolean,
@@ -126,6 +130,7 @@ fun VideoToolsDrawerSheet(
     onBrightnessChange: (Float) -> Unit,
     onVolumeChange: (Float) -> Unit,
     onSelectDecoder: (VideoDecoderMode) -> Unit,
+    onSwitchEngine: () -> Unit = {},
     onInfo: () -> Unit,
     onShare: () -> Unit,
     onDismiss: () -> Unit,
@@ -353,15 +358,17 @@ fun VideoToolsDrawerSheet(
                     onClick = onAbRepeatClick,
                     testTag = "video_tools_ab_repeat"
                 )
-                ToolTile(
-                    icon = Icons.Rounded.Equalizer,
-                    label = stringResource(R.string.video_quick_equalizer),
-                    subtitle = stringResource(if (equalizerEnabled) R.string.settings_on else R.string.settings_off),
-                    active = equalizerEnabled,
-                    activeGreen = activeGreen,
-                    onClick = onOpenEqualizer,
-                    testTag = "video_tools_equalizer"
-                )
+                if (supportsEqualizer) {
+                    ToolTile(
+                        icon = Icons.Rounded.Equalizer,
+                        label = stringResource(R.string.video_quick_equalizer),
+                        subtitle = stringResource(if (equalizerEnabled) R.string.settings_on else R.string.settings_off),
+                        active = equalizerEnabled,
+                        activeGreen = activeGreen,
+                        onClick = onOpenEqualizer,
+                        testTag = "video_tools_equalizer"
+                    )
+                }
                 ToolTile(
                     icon = Icons.Rounded.Timer,
                     label = stringResource(R.string.video_tools_timer),
@@ -528,6 +535,89 @@ fun VideoToolsDrawerSheet(
                             onClick = { onSelectDecoder(mode) },
                             testTag = "video_tools_decoder_${mode.key}"
                         )
+                    }
+                }
+            }
+
+            HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+
+            // Section 6: Per-video Playback Engine switcher
+            val currentEngineLabel = stringResource(
+                if (activeEngineType == EngineType.VLC) {
+                    R.string.video_engine_name_vlc
+                } else {
+                    R.string.video_engine_name_exo
+                }
+            )
+            val otherEngineLabel = stringResource(
+                if (activeEngineType == EngineType.VLC) {
+                    R.string.video_engine_name_exo
+                } else {
+                    R.string.video_engine_name_vlc
+                }
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = stringResource(R.string.video_tools_engine_label),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                    Text(
+                        text = currentEngineLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = activeGreen
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(VgmSurfaceHighestDark.copy(alpha = 0.85f))
+                        .border(
+                            width = 1.dp,
+                            color = activeGreen.copy(alpha = 0.45f),
+                            shape = RoundedCornerShape(14.dp)
+                        )
+                        .clickable {
+                            onDismiss()
+                            onSwitchEngine()
+                        }
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                        .testTag("video_tools_switch_engine"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SwapHoriz,
+                            contentDescription = null,
+                            tint = activeGreen,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column {
+                            Text(
+                                text = stringResource(R.string.video_tools_play_with_other_engine),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White
+                            )
+                            Text(
+                                text = stringResource(R.string.video_tools_play_with_engine, otherEngineLabel),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.72f)
+                            )
+                        }
                     }
                 }
             }

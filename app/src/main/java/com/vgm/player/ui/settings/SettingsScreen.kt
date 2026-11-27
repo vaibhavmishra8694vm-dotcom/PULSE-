@@ -104,6 +104,7 @@ import com.vgm.player.domain.model.VideoOrientationMode
 import com.vgm.player.domain.model.formatVideoSpeed
 import com.vgm.player.ui.components.AmbientGlassBackground
 import com.vgm.player.ui.videos.player.aspectRatioLabelRes
+import com.vgm.player.ui.videos.player.engine.VideoEnginePreference
 import com.vgm.player.ui.videos.player.orientationModeLabelRes
 import kotlin.math.roundToInt
 
@@ -160,6 +161,7 @@ fun SettingsScreen(
     onSetVideoLongPressRampUp: (Boolean) -> Unit = {},
     onSetVideoSubtitleStyle: (SubtitleStyleSettings) -> Unit = {},
     onSetVideoBackgroundPlayEnabled: (Boolean) -> Unit = {},
+    onSetVideoEnginePreference: (VideoEnginePreference) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
@@ -178,6 +180,7 @@ fun SettingsScreen(
     var showVideoDoubleTapDialog by rememberSaveable { mutableStateOf(false) }
     var showVideoLongPressSpeedDialog by rememberSaveable { mutableStateOf(false) }
     var showVideoSubtitleDefaultsDialog by rememberSaveable { mutableStateOf(false) }
+    var showVideoEngineDialog by rememberSaveable { mutableStateOf(false) }
 
     val primaryColor = MaterialTheme.colorScheme.primary
     val neutralIconColor = MaterialTheme.colorScheme.onSurface
@@ -246,6 +249,23 @@ fun SettingsScreen(
         SettingGroupSpec(
             title = stringResource(R.string.settings_group_video),
             rows = listOf(
+                SettingRowSpec(
+                    id = "video_playback_engine",
+                    title = stringResource(R.string.settings_video_engine_title),
+                    subtitle = stringResource(
+                        R.string.settings_video_engine_subtitle,
+                        stringResource(
+                            when (videoPreferences.enginePreference) {
+                                VideoEnginePreference.AUTO -> R.string.settings_video_engine_auto
+                                VideoEnginePreference.EXO -> R.string.settings_video_engine_exo
+                                VideoEnginePreference.VLC -> R.string.settings_video_engine_vlc
+                            }
+                        )
+                    ),
+                    icon = Icons.Rounded.Memory,
+                    iconTint = primaryColor,
+                    onClick = { showVideoEngineDialog = true }
+                ),
                 SettingRowSpec(
                     id = "video_decoder",
                     title = stringResource(R.string.settings_video_decoder_title),
@@ -513,14 +533,22 @@ fun SettingsScreen(
                 SettingRowSpec(
                     id = "supported_formats",
                     title = "Supported Formats",
-                    subtitle = "MP3, FLAC, OGG, WAV, M4A, OPUS",
+                    subtitle = "Audio: MP3, FLAC, OGG, WAV, M4A, OPUS • Video: MP4, MKV, AVI, WMV, FLV, RMVB, MPEG, VOB, TS & more",
                     icon = Icons.Rounded.LibraryMusic,
                     iconTint = neutralIconColor
                 ),
                 SettingRowSpec(
+                    id = "vlc_credit",
+                    title = stringResource(R.string.settings_about_vlc_title),
+                    subtitle = stringResource(R.string.settings_about_vlc_subtitle),
+                    icon = Icons.Rounded.Memory,
+                    iconTint = primaryColor,
+                    onClick = { showLicensesDialog = true }
+                ),
+                SettingRowSpec(
                     id = "open_source_licenses",
                     title = "Open Source Licenses",
-                    subtitle = "View third-party Android & Compose libraries",
+                    subtitle = "View third-party Android, Compose & libVLC libraries",
                     icon = Icons.Rounded.Description,
                     iconTint = primaryColor,
                     onClick = { showLicensesDialog = true }
@@ -847,6 +875,14 @@ fun SettingsScreen(
             currentStyle = videoPreferences.subtitleStyle,
             onUpdateStyle = onSetVideoSubtitleStyle,
             onDismiss = { showVideoSubtitleDefaultsDialog = false }
+        )
+    }
+
+    if (showVideoEngineDialog) {
+        VideoPlaybackEngineDialog(
+            currentPreference = videoPreferences.enginePreference,
+            onSelectPreference = onSetVideoEnginePreference,
+            onDismiss = { showVideoEngineDialog = false }
         )
     }
 }

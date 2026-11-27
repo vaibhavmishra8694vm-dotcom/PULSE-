@@ -27,6 +27,7 @@ import com.vgm.player.MainActivity
 import com.vgm.player.R
 import com.vgm.player.domain.model.Video
 import com.vgm.player.domain.model.VideoRepeatMode
+import com.vgm.player.ui.videos.player.engine.EngineType
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,7 +39,8 @@ data class BackgroundVideoHandoff(
     val playbackSpeed: Float,
     val isMuted: Boolean,
     val repeatMode: VideoRepeatMode,
-    val playWhenReady: Boolean
+    val playWhenReady: Boolean,
+    val engineType: EngineType = EngineType.EXO
 )
 
 data class BackgroundVideoResumeSnapshot(
@@ -46,7 +48,8 @@ data class BackgroundVideoResumeSnapshot(
     val currentVideoId: Long,
     val currentIndex: Int,
     val positionMs: Long,
-    val isPlaying: Boolean
+    val isPlaying: Boolean,
+    val engineType: EngineType = EngineType.EXO
 )
 
 /**
@@ -68,12 +71,24 @@ object VideoBackgroundSessionBridge {
     @Volatile
     internal var activeServiceRef: VideoBackgroundPlaybackService? = null
 
+    @Volatile
+    internal var activeVlcServiceRef: VlcBackgroundPlaybackService? = null
+
     fun startBackgroundPlayback(context: Context, handoff: BackgroundVideoHandoff) {
         pendingHandoff = handoff
-        val intent = Intent(context.applicationContext, VideoBackgroundPlaybackService::class.java).apply {
-            action = ACTION_START_BACKGROUND_VIDEO
+        if (handoff.engineType == EngineType.VLC) {
+            activeServiceRef?.stopBackgroundPlayback()
+            val intent = Intent(context.applicationContext, VlcBackgroundPlaybackService::class.java).apply {
+                action = VlcBackgroundPlaybackService.ACTION_START
+            }
+            ContextCompat.startForegroundService(context.applicationContext, intent)
+        } else {
+            activeVlcServiceRef?.stopBackgroundPlayback()
+            val intent = Intent(context.applicationContext, VideoBackgroundPlaybackService::class.java).apply {
+                action = ACTION_START_BACKGROUND_VIDEO
+            }
+            ContextCompat.startForegroundService(context.applicationContext, intent)
         }
-        ContextCompat.startForegroundService(context.applicationContext, intent)
     }
 
     /**
@@ -81,6 +96,12 @@ object VideoBackgroundSessionBridge {
      * so [VideoPlayerScreen] can seamlessly restore the video surface at the exact position.
      */
     fun consumeActiveSessionSnapshot(): BackgroundVideoResumeSnapshot? {
+        val vlcService = activeVlcServiceRef
+        if (vlcService != null) {
+            val snapshot = vlcService.captureSnapshotAndStop()
+            _isRunning.value = false
+            return snapshot
+        }
         val service = activeServiceRef ?: return null
         val snapshot = service.captureSnapshotAndStop()
         _isRunning.value = false
@@ -89,6 +110,7 @@ object VideoBackgroundSessionBridge {
 
     fun stopIfRunning() {
         activeServiceRef?.stopBackgroundPlayback()
+        activeVlcServiceRef?.stopBackgroundPlayback()
         _isRunning.value = false
     }
 

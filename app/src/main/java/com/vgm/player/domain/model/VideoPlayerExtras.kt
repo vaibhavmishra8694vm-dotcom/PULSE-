@@ -181,7 +181,8 @@ data class VideoTrackPrefs(
     val externalSubtitleUri: String? = null,
     val subtitleDelayMs: Long = 0L,
     val audioTrackKey: String? = null,
-    val audioDelayMs: Long = 0L
+    val audioDelayMs: Long = 0L,
+    val lastWorkingEngine: String? = null
 )
 
 data class VideoSubtitleTrackOption(

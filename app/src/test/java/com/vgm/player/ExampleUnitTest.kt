@@ -73,6 +73,18 @@ import com.vgm.player.ui.player.ensureReadableAccent
 import com.vgm.player.ui.videos.VideoPermissionState
 import com.vgm.player.ui.videos.VideosViewModel
 import com.vgm.player.ui.videos.buildVideoFolders
+import com.vgm.player.data.scanner.hasSupportedExtraVideoExtension
+import com.vgm.player.data.scanner.mergeScannedVideos
+import com.vgm.player.ui.videos.player.engine.EngineFallbackReason
+import com.vgm.player.ui.videos.player.engine.EngineType
+import com.vgm.player.ui.videos.player.engine.VLC_PREFERRED_EXTENSIONS
+import com.vgm.player.ui.videos.player.engine.VideoEngineFactory
+import com.vgm.player.ui.videos.player.engine.VideoEnginePreference
+import com.vgm.player.ui.videos.player.engine.classifyExoPlaybackError
+import com.vgm.player.ui.videos.player.engine.decideFallbackEngine
+import com.vgm.player.ui.videos.player.engine.extractVideoExtension
+import com.vgm.player.ui.videos.player.engine.resolveInitialEngineForVideo
+import com.vgm.player.ui.videos.player.engine.resolveVideoEngineType
 import com.vgm.player.ui.videos.filterRecentVideos
 import com.vgm.player.ui.videos.sortVideos
 import java.io.ByteArrayOutputStream
@@ -1940,6 +1952,290 @@ class ExampleUnitTest {
         assertEquals(2f, resolveLongPressSpeed(2f, rampUpEnabled = true, heldDurationMs = 1_000L), 0.001f)
         assertEquals(2f, resolveLongPressSpeed(2f, rampUpEnabled = true, heldDurationMs = 4_000L), 0.001f)
         assertEquals(2f, resolveLongPressSpeed(2f, rampUpEnabled = true, heldDurationMs = 9_000L), 0.001f)
+    }
+
+    @Test
+    fun videoEngineSelection_resolvesAutoExoAndVlcFallbackCorrectly() {
+        // Key parsing defaults safely to AUTO on null or unknown values
+        assertEquals(VideoEnginePreference.AUTO, VideoEnginePreference.fromKey(null))
+        assertEquals(VideoEnginePreference.AUTO, VideoEnginePreference.fromKey(""))
+        assertEquals(VideoEnginePreference.AUTO, VideoEnginePreference.fromKey("unknown"))
+        assertEquals(VideoEnginePreference.AUTO, VideoEnginePreference.fromKey("auto"))
+        assertEquals(VideoEnginePreference.EXO, VideoEnginePreference.fromKey("exo"))
+        assertEquals(VideoEnginePreference.VLC, VideoEnginePreference.fromKey("vlc"))
+
+        // Auto resolves to EXO by default for standard formats
+        assertEquals(EngineType.EXO, resolveVideoEngineType(VideoEnginePreference.AUTO, isVlcAvailable = false))
+        assertEquals(EngineType.EXO, resolveVideoEngineType(VideoEnginePreference.AUTO, isVlcAvailable = true))
+
+        // Explicit EXO always resolves to EXO
+        assertEquals(EngineType.EXO, resolveVideoEngineType(VideoEnginePreference.EXO, isVlcAvailable = false))
+        assertEquals(EngineType.EXO, resolveVideoEngineType(VideoEnginePreference.EXO, isVlcAvailable = true))
+
+        // Explicit VLC falls back to EXO only when VLC is unavailable, and selects VLC when bundled
+        assertEquals(EngineType.EXO, resolveVideoEngineType(VideoEnginePreference.VLC, isVlcAvailable = false))
+        assertEquals(EngineType.VLC, resolveVideoEngineType(VideoEnginePreference.VLC, isVlcAvailable = true))
+
+        // Factory availability & default resolution (libVLC is now bundled on the classpath)
+        assertTrue(VideoEngineFactory.isEngineAvailable(EngineType.EXO))
+        assertTrue(VideoEngineFactory.isEngineAvailable(EngineType.VLC))
+        assertEquals(EngineType.EXO, VideoEngineFactory.resolveType(VideoEnginePreference.AUTO))
+        assertEquals(EngineType.EXO, VideoEngineFactory.resolveType(VideoEnginePreference.EXO))
+        assertEquals(EngineType.VLC, VideoEngineFactory.resolveType(VideoEnginePreference.VLC))
+        assertEquals(EngineType.EXO, VideoEngineFactory.resolveType(VideoEnginePreference.VLC, isVlcAvailable = false))
+
+        // EngineType key round-trip and toggle helper
+        assertEquals(EngineType.EXO, EngineType.fromKey("exo"))
+        assertEquals(EngineType.VLC, EngineType.fromKey("vlc"))
+        assertNull(EngineType.fromKey(null))
+        assertNull(EngineType.fromKey("invalid"))
+        assertEquals(EngineType.VLC, EngineType.EXO.other())
+        assertEquals(EngineType.EXO, EngineType.VLC.other())
+    }
+
+    @Test
+    fun videoEngineAutoSelection_routesLegacyExtensionsAndRememberedEngineAccurately() {
+        val expectedVlcExtensions = setOf(
+            "avi", "wmv", "asf", "rm", "rmvb", "divx", "xvid",
+            "mpg", "mpeg", "vob", "m2ts", "mts", "f4v", "ogv", "3g2", "flv"
+        )
+        assertEquals(expectedVlcExtensions, VLC_PREFERRED_EXTENSIONS)
+
+        // All 16 legacy/container extensions go straight to VLC under AUTO
+        for (ext in expectedVlcExtensions) {
+            assertEquals(ext, extractVideoExtension("sample_clip.$ext", null, null))
+            assertEquals(
+                "Expected VLC for .$ext under AUTO",
+                EngineType.VLC,
+                resolveInitialEngineForVideo(
+                    preference = VideoEnginePreference.AUTO,
+                    fileExtension = ext,
+                    rememberedEngine = null,
+                    isVlcAvailable = true
+                )
+            )
+            assertEquals(
+                EngineType.VLC,
+                VideoEngineFactory.resolveForVideo(
+                    preference = VideoEnginePreference.AUTO,
+                    displayName = "movie.$ext",
+                    filePath = "/storage/emulated/0/Movies/movie.$ext",
+                    contentUri = null,
+                    rememberedEngine = null
+                )
+            )
+            // Under EXO-only preference, legacy extensions still stay on EXO
+            assertEquals(
+                EngineType.EXO,
+                resolveInitialEngineForVideo(
+                    preference = VideoEnginePreference.EXO,
+                    fileExtension = ext,
+                    rememberedEngine = EngineType.VLC,
+                    isVlcAvailable = true
+                )
+            )
+        }
+
+        // Modern formats default to EXO under AUTO unless Room remembered VLC for that video
+        for (ext in listOf("mp4", "mkv", "webm", "3gp", "mov")) {
+            assertEquals(
+                EngineType.EXO,
+                resolveInitialEngineForVideo(
+                    preference = VideoEnginePreference.AUTO,
+                    fileExtension = ext,
+                    rememberedEngine = null,
+                    isVlcAvailable = true
+                )
+            )
+            assertEquals(
+                EngineType.VLC,
+                resolveInitialEngineForVideo(
+                    preference = VideoEnginePreference.AUTO,
+                    fileExtension = ext,
+                    rememberedEngine = EngineType.VLC,
+                    isVlcAvailable = true
+                )
+            )
+        }
+
+        // VLC-only preference always uses VLC even when Room remembered EXO
+        assertEquals(
+            EngineType.VLC,
+            resolveInitialEngineForVideo(
+                preference = VideoEnginePreference.VLC,
+                fileExtension = "mp4",
+                rememberedEngine = EngineType.EXO,
+                isVlcAvailable = true
+            )
+        )
+    }
+
+    @Test
+    fun videoEngineFallback_triggersOnUnsupportedMediaAndNeverLoops() {
+        // ExoPlayer error classification maps container, codec, and audio decoder failures to fallback reasons
+        assertEquals(
+            EngineFallbackReason.UNSUPPORTED_CONTAINER_OR_CODEC,
+            classifyExoPlaybackError(3001) // PARSING_CONTAINER_MALFORMED
+        )
+        assertEquals(
+            EngineFallbackReason.UNSUPPORTED_CONTAINER_OR_CODEC,
+            classifyExoPlaybackError(3003) // PARSING_CONTAINER_UNSUPPORTED
+        )
+        assertEquals(
+            EngineFallbackReason.UNSUPPORTED_CONTAINER_OR_CODEC,
+            classifyExoPlaybackError(4001) // DECODER_INIT_FAILED
+        )
+        assertEquals(
+            EngineFallbackReason.UNSUPPORTED_CONTAINER_OR_CODEC,
+            classifyExoPlaybackError(4003) // DECODING_FAILED
+        )
+        assertEquals(
+            EngineFallbackReason.UNSUPPORTED_CONTAINER_OR_CODEC,
+            classifyExoPlaybackError(5001) // AUDIO_TRACK_INIT_FAILED
+        )
+        assertEquals(
+            EngineFallbackReason.FILE_NOT_FOUND,
+            classifyExoPlaybackError(2005) // IO_FILE_NOT_FOUND
+        )
+        assertEquals(
+            EngineFallbackReason.OTHER_ERROR,
+            classifyExoPlaybackError(1000) // UNSPECIFIED
+        )
+
+        // Under AUTO from EXO, every media compatibility failure falls back to VLC
+        val fallbackTriggers = listOf(
+            EngineFallbackReason.UNSUPPORTED_CONTAINER_OR_CODEC,
+            EngineFallbackReason.UNSUPPORTED_VIDEO_TRACK,
+            EngineFallbackReason.UNSUPPORTED_AUDIO_TRACK,
+            EngineFallbackReason.UNSEEKABLE_OR_UNKNOWN_DURATION
+        )
+        for (reason in fallbackTriggers) {
+            assertEquals(
+                EngineType.VLC,
+                decideFallbackEngine(
+                    preference = VideoEnginePreference.AUTO,
+                    currentEngine = EngineType.EXO,
+                    attemptedEnginesForVideo = setOf(EngineType.EXO),
+                    reason = reason,
+                    isVlcAvailable = true
+                )
+            )
+        }
+
+        // Missing/deleted files and unrelated errors must NOT fallback
+        assertNull(
+            decideFallbackEngine(
+                preference = VideoEnginePreference.AUTO,
+                currentEngine = EngineType.EXO,
+                attemptedEnginesForVideo = setOf(EngineType.EXO),
+                reason = EngineFallbackReason.FILE_NOT_FOUND,
+                isVlcAvailable = true
+            )
+        )
+        assertNull(
+            decideFallbackEngine(
+                preference = VideoEnginePreference.AUTO,
+                currentEngine = EngineType.EXO,
+                attemptedEnginesForVideo = setOf(EngineType.EXO),
+                reason = EngineFallbackReason.OTHER_ERROR,
+                isVlcAvailable = true
+            )
+        )
+
+        // Strict preferences (EXO-only and VLC-only) never auto-fallback
+        assertNull(
+            decideFallbackEngine(
+                preference = VideoEnginePreference.EXO,
+                currentEngine = EngineType.EXO,
+                attemptedEnginesForVideo = setOf(EngineType.EXO),
+                reason = EngineFallbackReason.UNSUPPORTED_CONTAINER_OR_CODEC,
+                isVlcAvailable = true
+            )
+        )
+        assertNull(
+            decideFallbackEngine(
+                preference = VideoEnginePreference.VLC,
+                currentEngine = EngineType.VLC,
+                attemptedEnginesForVideo = setOf(EngineType.VLC),
+                reason = EngineFallbackReason.UNSUPPORTED_CONTAINER_OR_CODEC,
+                isVlcAvailable = true
+            )
+        )
+
+        // NO-LOOP GUARANTEE: Once VLC is active or already attempted, never bounce back to ExoPlayer
+        assertNull(
+            decideFallbackEngine(
+                preference = VideoEnginePreference.AUTO,
+                currentEngine = EngineType.VLC,
+                attemptedEnginesForVideo = setOf(EngineType.EXO, EngineType.VLC),
+                reason = EngineFallbackReason.UNSUPPORTED_CONTAINER_OR_CODEC,
+                isVlcAvailable = true
+            )
+        )
+        assertNull(
+            decideFallbackEngine(
+                preference = VideoEnginePreference.AUTO,
+                currentEngine = EngineType.EXO,
+                attemptedEnginesForVideo = setOf(EngineType.EXO, EngineType.VLC),
+                reason = EngineFallbackReason.UNSUPPORTED_AUDIO_TRACK,
+                isVlcAvailable = true
+            )
+        )
+    }
+
+    @Test
+    fun videoScannerExtraFormatsAndDeduplication_keepUniqueFilesAndSupportLegacyContainers() {
+        assertTrue(hasSupportedExtraVideoExtension("old_anime.rmvb"))
+        assertTrue(hasSupportedExtraVideoExtension("concert.M2TS"))
+        assertTrue(hasSupportedExtraVideoExtension("movie.avi"))
+        assertTrue(hasSupportedExtraVideoExtension("stream.flv"))
+        assertTrue(hasSupportedExtraVideoExtension("clip.wmv"))
+        assertTrue(hasSupportedExtraVideoExtension("dvd.vob"))
+        assertTrue(hasSupportedExtraVideoExtension("clip.ts"))
+        assertFalse(hasSupportedExtraVideoExtension("track.mp3"))
+        assertFalse(hasSupportedExtraVideoExtension("notes.txt"))
+
+        val primaryMp4 = Video(
+            id = 10L,
+            title = "Speedrun",
+            displayName = "speedrun.mp4",
+            durationMs = 120_000L,
+            sizeBytes = 50_000_000L,
+            width = 1920,
+            height = 1080,
+            folderName = "Movies",
+            folderPath = "Movies",
+            dateAddedSeconds = 2_000L,
+            contentUri = "content://media/external/video/media/10",
+            mimeType = "video/mp4",
+            filePath = "/storage/emulated/0/Movies/speedrun.mp4"
+        )
+        val duplicateFromFiles = primaryMp4.copy(
+            id = 999L,
+            contentUri = "content://media/external/file/999",
+            durationMs = 0L
+        )
+        val extraRmvb = primaryMp4.copy(
+            id = 20L,
+            title = "Retro Cutscene",
+            displayName = "retro_cutscene.rmvb",
+            durationMs = 0L,
+            contentUri = "content://media/external/file/20",
+            mimeType = "application/vnd.rn-realmedia-vbr",
+            filePath = "/storage/emulated/0/Movies/retro_cutscene.rmvb",
+            dateAddedSeconds = 3_000L
+        )
+
+        val merged = mergeScannedVideos(
+            primary = listOf(primaryMp4),
+            secondary = listOf(duplicateFromFiles, extraRmvb)
+        )
+        assertEquals(2, merged.size)
+        // Sorted by dateAddedSeconds DESC -> extraRmvb (3000) then primaryMp4 (2000)
+        assertEquals(20L, merged[0].id)
+        assertEquals(10L, merged[1].id)
+        // Primary MediaStore.Video record (with duration & resolution) wins over duplicate Files record
+        assertEquals(120_000L, merged[1].durationMs)
     }
 
     private fun bigEndianBytes(value: Int): ByteArray = byteArrayOf(

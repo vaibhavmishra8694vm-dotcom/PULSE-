@@ -515,4 +515,21 @@
     <string name="settings_video_long_press_speed_subtitle">Currently %1$s on left/right hold</string>
     <string name="settings_video_long_press_ramp_title">Speed up the longer I hold</string>
     <string name="settings_video_long_press_ramp_subtitle">2x after 1s, 4x after 3s, 8x after 6s (capped at chosen speed)</string>
+    <string name="settings_video_engine_title">Playback engine</string>
+    <string name="settings_video_engine_subtitle">Currently %1$s</string>
+    <string name="settings_video_engine_auto">Auto (recommended)</string>
+    <string name="settings_video_engine_exo">ExoPlayer only</string>
+    <string name="settings_video_engine_vlc">VLC only</string>
+    <string name="settings_video_engine_auto_desc">Uses ExoPlayer by default and switches automatically to VLC for legacy or unsupported formats</string>
+    <string name="settings_video_engine_exo_desc">Always use Android Media3 ExoPlayer with no automatic fallback</string>
+    <string name="settings_video_engine_vlc_desc">Always use the libVLC playback engine for all local videos</string>
+    <string name="video_engine_name_exo">ExoPlayer</string>
+    <string name="video_engine_name_vlc">VLC</string>
+    <string name="video_engine_switched_toast">Switched to advanced engine</string>
+    <string name="video_engine_manual_switched">Switched to %1$s</string>
+    <string name="video_tools_engine_label">Playback Engine</string>
+    <string name="video_tools_play_with_other_engine">Play with other engine</string>
+    <string name="video_tools_play_with_engine">Play with %1$s</string>
+    <string name="settings_about_vlc_title">VLC Media Engine</string>
+    <string name="settings_about_vlc_subtitle">Video fallback playback powered by libVLC (VideoLAN) • GNU LGPL v2.1</string>
 </resources>

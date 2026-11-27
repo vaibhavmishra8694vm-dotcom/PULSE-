@@ -33,3 +33,12 @@
 # Compose & Core SplashScreen
 -keep class androidx.core.splashscreen.** { *; }
 -dontwarn org.codehaus.mojo.animal_sniffer.IgnoreJRERequirement
+
+# libVLC (JNI native bindings, MediaPlayer callbacks, and VLCVideoLayout)
+-keep class org.videolan.libvlc.** { *; }
+-keep interface org.videolan.libvlc.** { *; }
+-keepclassmembers class org.videolan.libvlc.** { *; }
+-dontwarn org.videolan.libvlc.**
+-keep class com.vgm.player.player.VideoBackgroundPlaybackService { *; }
+-keep class com.vgm.player.player.VlcBackgroundPlaybackService { *; }
+

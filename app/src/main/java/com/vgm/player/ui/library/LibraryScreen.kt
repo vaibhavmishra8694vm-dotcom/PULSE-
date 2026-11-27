@@ -112,6 +112,7 @@ import com.vgm.player.ui.videos.VideoSortDialog
 import com.vgm.player.ui.videos.VideosTabScreen
 import com.vgm.player.ui.videos.VideosUiState
 import com.vgm.player.ui.videos.player.VideoPlayerScreen
+import com.vgm.player.ui.videos.player.engine.VideoEnginePreference
 import com.vgm.player.ui.videos.shareVideos
 import kotlinx.coroutines.launch
 
@@ -257,6 +258,7 @@ fun LibraryScreen(
     onSetVideoLongPressSpeed: (Float) -> Unit = {},
     onSetVideoLongPressRampUp: (Boolean) -> Unit = {},
     onSetVideoBackgroundPlayEnabled: (Boolean) -> Unit = {},
+    onSetVideoEnginePreference: (VideoEnginePreference) -> Unit = {},
     onSetVideoSubtitleStyle: (SubtitleStyleSettings) -> Unit = {},
     onToggleFavoriteVideo: (Long) -> Unit = {},
     onLoadVideoTrackPrefs: suspend (Long) -> VideoTrackPrefs? = { null },
@@ -1225,7 +1227,8 @@ fun LibraryScreen(
                         onSetVideoLongPressSpeed = onSetVideoLongPressSpeed,
                         onSetVideoLongPressRampUp = onSetVideoLongPressRampUp,
                         onSetVideoSubtitleStyle = onSetVideoSubtitleStyle,
-                        onSetVideoBackgroundPlayEnabled = onSetVideoBackgroundPlayEnabled
+                        onSetVideoBackgroundPlayEnabled = onSetVideoBackgroundPlayEnabled,
+                        onSetVideoEnginePreference = onSetVideoEnginePreference
                     )
                 }
 

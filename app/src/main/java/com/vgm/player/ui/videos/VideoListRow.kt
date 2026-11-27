@@ -149,7 +149,18 @@ fun VideoListRow(
                     modifier = Modifier.fillMaxSize()
                 )
 
-                // Duration badge overlaid in bottom-end corner
+                // Duration badge (or format badge if MediaStore.Files duration is unavailable)
+                val badgeText = remember(video.durationMs, video.displayName, video.filePath) {
+                    if (video.durationMs > 0L) {
+                        video.formattedDuration
+                    } else {
+                        val ext = (video.displayName.ifBlank { video.filePath.orEmpty() })
+                            .substringAfterLast('.', "")
+                            .uppercase()
+                            .take(5)
+                        ext.ifBlank { video.formattedDuration }
+                    }
+                }
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
@@ -159,7 +170,7 @@ fun VideoListRow(
                         .padding(horizontal = 5.dp, vertical = 2.dp)
                 ) {
                     Text(
-                        text = video.formattedDuration,
+                        text = badgeText,
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold

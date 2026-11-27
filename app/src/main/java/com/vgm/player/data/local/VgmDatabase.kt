@@ -23,7 +23,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         VideoFavoriteEntity::class,
         VideoTrackPrefsEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = true
 )
 abstract class VgmDatabase : RoomDatabase() {
@@ -178,6 +178,12 @@ abstract class VgmDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `video_track_prefs` ADD COLUMN `lastWorkingEngine` TEXT")
+            }
+        }
+
         @Volatile
         private var INSTANCE: VgmDatabase? = null
 
@@ -188,7 +194,13 @@ abstract class VgmDatabase : RoomDatabase() {
                     VgmDatabase::class.java,
                     DATABASE_NAME
                 )
-                    .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                    .addMigrations(
+                        MIGRATION_4_5,
+                        MIGRATION_5_6,
+                        MIGRATION_6_7,
+                        MIGRATION_7_8,
+                        MIGRATION_8_9
+                    )
                     .build()
                     .also { INSTANCE = it }
             }

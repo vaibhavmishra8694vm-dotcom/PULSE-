@@ -56,7 +56,8 @@ data class VideoTrackPrefsEntity(
     val externalSubtitleUri: String? = null,
     val subtitleDelayMs: Long = 0L,
     val audioTrackKey: String? = null,
-    val audioDelayMs: Long = 0L
+    val audioDelayMs: Long = 0L,
+    val lastWorkingEngine: String? = null
 )
 
 fun VideoEntity.toDomain(watchedPositionMs: Long = 0L): Video = Video(
@@ -115,7 +116,8 @@ fun VideoTrackPrefsEntity.toDomain(): VideoTrackPrefs = VideoTrackPrefs(
     externalSubtitleUri = externalSubtitleUri,
     subtitleDelayMs = subtitleDelayMs,
     audioTrackKey = audioTrackKey,
-    audioDelayMs = audioDelayMs
+    audioDelayMs = audioDelayMs,
+    lastWorkingEngine = lastWorkingEngine
 )
 
 fun VideoTrackPrefs.toEntity(): VideoTrackPrefsEntity = VideoTrackPrefsEntity(
@@ -125,5 +127,6 @@ fun VideoTrackPrefs.toEntity(): VideoTrackPrefsEntity = VideoTrackPrefsEntity(
     externalSubtitleUri = externalSubtitleUri,
     subtitleDelayMs = subtitleDelayMs,
     audioTrackKey = audioTrackKey,
-    audioDelayMs = audioDelayMs
+    audioDelayMs = audioDelayMs,
+    lastWorkingEngine = lastWorkingEngine
 )

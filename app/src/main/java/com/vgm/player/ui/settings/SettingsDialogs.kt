@@ -414,6 +414,7 @@ fun OpenSourceLicensesDialog(
 ) {
     val licenses = listOf(
         "AndroidX Media3 (ExoPlayer & MediaSession)" to "Apache License 2.0",
+        "libVLC (VideoLAN)" to "GNU LGPL v2.1",
         "Jetpack Compose & Material 3" to "Apache License 2.0",
         "AndroidX Room Persistence Library" to "Apache License 2.0",
         "AndroidX DataStore Preferences" to "Apache License 2.0",
@@ -772,5 +773,83 @@ fun VideoLongPressSpeedDialog(
         }
     )
 }
+
+@Composable
+fun VideoPlaybackEngineDialog(
+    currentPreference: com.vgm.player.ui.videos.player.engine.VideoEnginePreference,
+    onSelectPreference: (com.vgm.player.ui.videos.player.engine.VideoEnginePreference) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = {
+            Text(
+                text = stringResource(R.string.settings_video_engine_title),
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                com.vgm.player.ui.videos.player.engine.VideoEnginePreference.entries.forEach { pref ->
+                    val selected = pref == currentPreference
+                    val labelRes = when (pref) {
+                        com.vgm.player.ui.videos.player.engine.VideoEnginePreference.AUTO -> R.string.settings_video_engine_auto
+                        com.vgm.player.ui.videos.player.engine.VideoEnginePreference.EXO -> R.string.settings_video_engine_exo
+                        com.vgm.player.ui.videos.player.engine.VideoEnginePreference.VLC -> R.string.settings_video_engine_vlc
+                    }
+                    val descRes = when (pref) {
+                        com.vgm.player.ui.videos.player.engine.VideoEnginePreference.AUTO -> R.string.settings_video_engine_auto_desc
+                        com.vgm.player.ui.videos.player.engine.VideoEnginePreference.EXO -> R.string.settings_video_engine_exo_desc
+                        com.vgm.player.ui.videos.player.engine.VideoEnginePreference.VLC -> R.string.settings_video_engine_vlc_desc
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable {
+                                onSelectPreference(pref)
+                                onDismiss()
+                            }
+                            .padding(horizontal = 8.dp, vertical = 10.dp)
+                            .testTag("settings_video_engine_${pref.key}"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = selected,
+                            onClick = {
+                                onSelectPreference(pref)
+                                onDismiss()
+                            },
+                            colors = RadioButtonDefaults.colors(selectedColor = MaterialTheme.colorScheme.primary)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(labelRes),
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                                ),
+                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = stringResource(descRes),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.close_button))
+            }
+        }
+    )
+}
+
 
 

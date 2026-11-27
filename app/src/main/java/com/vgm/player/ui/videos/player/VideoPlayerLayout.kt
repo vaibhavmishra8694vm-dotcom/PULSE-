@@ -1,0 +1,459 @@
+package com.vgm.player.ui.videos.player
+
+import android.media.AudioManager
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.vgm.player.R
+import com.vgm.player.domain.model.AppSettings
+import com.vgm.player.domain.model.EqualizerPresetOption
+import com.vgm.player.domain.model.SubtitleStyleSettings
+import com.vgm.player.domain.model.Video
+import com.vgm.player.domain.model.VideoAspectRatioMode
+import com.vgm.player.ui.equalizer.EqualizerScreen
+import com.vgm.player.ui.videos.player.engine.VideoEngine
+import kotlin.math.roundToInt
+
+@Composable
+internal fun VideoPlayerLayout(
+    state: VideoPlayerState,
+    appSettings: AppSettings,
+    isInPipMode: Boolean,
+    onPickSubtitleFile: () -> Unit,
+    onSetNightModeEnabled: (Boolean) -> Unit,
+    onSetNightModeStrength: (Float) -> Unit,
+    onSetSubtitleStyle: (SubtitleStyleSettings) -> Unit,
+    onSetEqualizerEnabled: (Boolean) -> Unit,
+    onSelectEqualizerPreset: (EqualizerPresetOption) -> Unit,
+    onSetEqualizerBandLevel: (Int, Int) -> Unit,
+    onSetBassBoostStrength: (Int) -> Unit,
+    onShowVideoInfo: (Video) -> Unit,
+    onShareVideo: (Video) -> Unit,
+    onRequestDeleteVideo: (Video) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val videoPrefs = state.videoPreferences
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .testTag("video_player_screen")
+    ) {
+        // 1. Engine-agnostic video rendering surface with Aspect Ratio, Mirror flip, and Subtitle Styling
+        VideoSurfaceContainer(
+            engine = state.engine,
+            aspectRatioMode = state.aspectRatioMode,
+            videoWidth = state.videoWidth,
+            videoHeight = state.videoHeight,
+            isMirrored = state.isMirrored,
+            subtitleStyle = videoPrefs.subtitleStyle
+        )
+
+        // 2. Night Mode warm dim overlay (above video surface, below controls)
+        if (videoPrefs.nightModeEnabled) {
+            val dimAlpha = (videoPrefs.nightModeStrength * 0.72f).coerceIn(0.08f, 0.68f)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFF2B1400).copy(alpha = dimAlpha))
+                    .testTag("video_night_mode_overlay")
+            )
+        }
+
+        // Hide all gesture layers, overlays, and sheets while inside Picture-in-Picture window
+        if (!isInPipMode) {
+            // 3. Full-screen gesture layer
+            VideoGestureSurface(
+                isLocked = state.isLocked,
+                currentPositionMs = state.positionMs,
+                durationMs = state.durationMs,
+                onSingleTap = {
+                    state.controlsVisible = !state.controlsVisible
+                    if (state.controlsVisible) state.interactionNonce++
+                },
+                onLockedTap = {
+                    state.showUnlockButton = !state.showUnlockButton
+                },
+                onDoubleTapRewind = state::handleDoubleTapRewind,
+                onDoubleTapForward = state::handleDoubleTapForward,
+                onDoubleTapCenter = state::handleDoubleTapCenter,
+                onLongPressStart = state::handleLongPressStart,
+                onLongPressEnd = state::handleLongPressEnd,
+                onDragStartBrightness = {
+                    state.isActivelyDraggingGesture = true
+                    state.readCurrentBrightnessFraction()
+                },
+                onAdjustBrightness = { fraction ->
+                    state.applyWindowBrightness(fraction)
+                    val pct = (fraction.coerceIn(0.01f, 1f) * 100f).roundToInt().coerceIn(1, 100)
+                    state.showTransientFeedback(VideoGestureFeedback.Brightness(pct))
+                },
+                onDragStartVolume = {
+                    state.isActivelyDraggingGesture = true
+                    state.readSystemVolumeFraction()
+                },
+                onAdjustVolume = { fraction ->
+                    state.applySystemVolume(fraction)
+                    val maxVol = state.audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                    val targetVol = (fraction.coerceIn(0f, 1f) * maxVol).roundToInt().coerceIn(0, maxVol)
+                    val pct = ((targetVol.toFloat() / maxVol.toFloat()) * 100f).roundToInt().coerceIn(0, 100)
+                    state.showTransientFeedback(VideoGestureFeedback.Volume(pct))
+                },
+                onHorizontalSeekPreview = { targetMs, deltaMs ->
+                    state.isActivelyDraggingGesture = true
+                    state.showTransientFeedback(
+                        VideoGestureFeedback.Seek(
+                            targetMs = targetMs,
+                            durationMs = state.durationMs,
+                            deltaMs = deltaMs
+                        )
+                    )
+                },
+                onHorizontalSeekCommit = state::handleSeekCommit,
+                onPinchAspectRatio = state::handleSelectAspectRatio,
+                onGestureEnded = {
+                    state.isActivelyDraggingGesture = false
+                    state.feedbackNonce++
+                }
+            )
+
+            // 4. Custom Compose Controls Overlay
+            VideoPlayerControlsOverlay(
+                fileName = state.currentVideo?.displayName?.ifBlank { state.currentVideo?.title.orEmpty() } ?: "",
+                isPlaying = state.isPlaying,
+                isBuffering = state.isBuffering,
+                positionMs = state.positionMs,
+                durationMs = state.durationMs,
+                hasPrevious = state.canGoPrevious,
+                hasNext = state.canGoNext,
+                isLocked = state.isLocked,
+                controlsVisible = state.controlsVisible,
+                showUnlockButton = state.showUnlockButton,
+                playbackSpeed = state.playbackSpeed,
+                aspectRatioMode = state.aspectRatioMode,
+                orientationMode = state.orientationMode,
+                decoderMode = state.activeDecoderMode,
+                repeatMode = state.repeatMode,
+                abRepeatState = state.abRepeatState,
+                hasActiveSubtitles = !state.subtitleDisabled &&
+                    (state.subtitleTracks.isNotEmpty() || !state.externalSubtitleUri.isNullOrBlank()),
+                sleepTimerState = state.sleepTimerState,
+                onBack = {
+                    state.saveCurrentProgressNow()
+                    state.onBack()
+                },
+                onTogglePlayPause = state::handleTogglePlayPause,
+                onPrevious = state::handlePrevious,
+                onNext = state::handleNext,
+                onRewind10s = state::handleRewind10s,
+                onForward10s = state::handleForward10s,
+                onSeekBarDragActive = { active -> state.isSeekBarDragging = active },
+                onSeekToCommit = state::handleSeekCommit,
+                onLock = {
+                    state.handleLongPressEnd()
+                    state.isLocked = true
+                    state.controlsVisible = false
+                    state.showUnlockButton = true
+                },
+                onUnlock = {
+                    state.isLocked = false
+                    state.showUnlockButton = false
+                    state.controlsVisible = true
+                    state.interactionNonce++
+                },
+                onCycleOrientation = state::handleCycleOrientation,
+                onOpenSpeedSheet = { state.activeSheet = ActivePlayerSheet.SPEED },
+                onOpenAspectRatioSheet = { state.activeSheet = ActivePlayerSheet.ASPECT_RATIO },
+                onOpenRepeatModeSheet = { state.activeSheet = ActivePlayerSheet.REPEAT_MODE },
+                onOpenDecoderSheet = { state.activeSheet = ActivePlayerSheet.DECODER },
+                onOpenSubtitlesSheet = { state.activeSheet = ActivePlayerSheet.SUBTITLES },
+                onOpenTimerSheet = { state.activeSheet = ActivePlayerSheet.TIMER },
+                onOpenToolsDrawer = {
+                    state.currentVolumeFraction = state.readSystemVolumeFraction()
+                    state.activeSheet = ActivePlayerSheet.TOOLS_DRAWER
+                },
+                onUserInteraction = { state.interactionNonce++ }
+            )
+
+            // 5. Center Gesture / Status HUD Overlay
+            VideoGestureOverlayHud(feedback = state.gestureFeedback)
+
+            // 6. Local SnackbarHost
+            SnackbarHost(
+                hostState = state.snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 20.dp, vertical = 20.dp)
+            ) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    shape = RoundedCornerShape(12.dp),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                )
+            }
+
+            // 7. Right-docked Tools Side Panel (closes on outside tap or Back)
+            AnimatedVisibility(
+                visible = state.activeSheet == ActivePlayerSheet.TOOLS_DRAWER,
+                enter = fadeIn(animationSpec = tween(150)),
+                exit = fadeOut(animationSpec = tween(150)),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                VideoToolsDrawerSheet(
+                    isFavorite = state.isFavorite,
+                    abRepeatState = state.abRepeatState,
+                    equalizerEnabled = appSettings.equalizerEnabled,
+                    nightModeEnabled = videoPrefs.nightModeEnabled,
+                    isMirrored = state.isMirrored,
+                    orientationMode = state.orientationMode,
+                    isMuted = state.isMuted,
+                    playbackSpeed = state.playbackSpeed,
+                    sleepTimerState = state.sleepTimerState,
+                    repeatMode = state.repeatMode,
+                    decoderMode = state.activeDecoderMode,
+                    activeEngineType = state.activeEngineType,
+                    supportsEqualizer = state.engine.supportsEqualizer,
+                    brightnessFraction = state.currentBrightness,
+                    volumeFraction = state.currentVolumeFraction,
+                    backgroundPlayEnabled = state.backgroundPlayEnabled,
+                    onOpenAudioTrack = { state.activeSheet = ActivePlayerSheet.AUDIO_TRACK },
+                    onOpenSubtitles = { state.activeSheet = ActivePlayerSheet.SUBTITLES },
+                    onBackgroundPlay = state::handleBackgroundPlay,
+                    onPopupPlay = state::handlePopupPlay,
+                    onToggleFavorite = {
+                        state.currentVideo?.let { vid ->
+                            val willBeFav = !state.isFavorite
+                            state.onToggleFavoriteVideo(vid.id)
+                            state.showTransientFeedback(
+                                VideoGestureFeedback.StatusBadge(
+                                    state.context.getString(
+                                        if (willBeFav) R.string.video_tools_favorite_added
+                                        else R.string.video_tools_favorite_removed
+                                    )
+                                )
+                            )
+                        }
+                    },
+                    onDelete = { state.currentVideo?.let(onRequestDeleteVideo) },
+                    onAbRepeatClick = state::handleAbRepeatClick,
+                    onOpenEqualizer = {
+                        state.activeSheet = ActivePlayerSheet.NONE
+                        state.showEqualizerOverlay = true
+                    },
+                    onOpenTimer = { state.activeSheet = ActivePlayerSheet.TIMER },
+                    onOpenNightMode = { state.activeSheet = ActivePlayerSheet.NIGHT_MODE },
+                    onToggleMirror = state::handleToggleMirror,
+                    onCycleOrientation = state::handleCycleOrientation,
+                    onToggleMute = state::handleToggleMute,
+                    onOpenSpeed = { state.activeSheet = ActivePlayerSheet.SPEED },
+                    onSelectRepeatMode = state::handleSelectRepeatMode,
+                    onBrightnessChange = state::applyWindowBrightness,
+                    onVolumeChange = state::applySystemVolume,
+                    onSelectDecoder = state::handleSelectDecoder,
+                    onSwitchEngine = state::handleSwitchToOtherEngine,
+                    onInfo = { state.currentVideo?.let(onShowVideoInfo) },
+                    onShare = { state.currentVideo?.let(onShareVideo) },
+                    onDismiss = state::dismissSheetAndTouch
+                )
+            }
+
+            // 8. Full-screen Equalizer overlay bound directly to video engine audio session
+            if (state.showEqualizerOverlay) {
+                EqualizerScreen(
+                    settings = appSettings,
+                    onBack = {
+                        state.showEqualizerOverlay = false
+                        state.interactionNonce++
+                    },
+                    onSetEnabled = onSetEqualizerEnabled,
+                    onSelectPreset = onSelectEqualizerPreset,
+                    onSetBandLevel = onSetEqualizerBandLevel,
+                    onSetBassBoost = onSetBassBoostStrength
+                )
+            }
+        }
+    }
+
+    // Bottom sheets (suppressed in PiP)
+    if (!isInPipMode) {
+        VideoPlayerActiveSheets(
+            state = state,
+            onPickSubtitleFile = onPickSubtitleFile,
+            onSetNightModeEnabled = onSetNightModeEnabled,
+            onSetNightModeStrength = onSetNightModeStrength,
+            onSetSubtitleStyle = onSetSubtitleStyle
+        )
+    }
+}
+
+@Composable
+private fun VideoPlayerActiveSheets(
+    state: VideoPlayerState,
+    onPickSubtitleFile: () -> Unit,
+    onSetNightModeEnabled: (Boolean) -> Unit,
+    onSetNightModeStrength: (Float) -> Unit,
+    onSetSubtitleStyle: (SubtitleStyleSettings) -> Unit
+) {
+    when (state.activeSheet) {
+        ActivePlayerSheet.TOOLS_DRAWER,
+        ActivePlayerSheet.NONE -> Unit
+
+        ActivePlayerSheet.SPEED -> {
+            VideoSpeedBottomSheet(
+                currentSpeed = state.playbackSpeed,
+                onSpeedChange = { speed -> state.playbackSpeed = speed.coerceIn(0.25f, 8.0f) },
+                onResetTo1x = { state.playbackSpeed = 1.0f },
+                onDismiss = state::dismissSheetAndTouch
+            )
+        }
+
+        ActivePlayerSheet.ASPECT_RATIO -> {
+            VideoAspectRatioBottomSheet(
+                currentMode = state.aspectRatioMode,
+                onSelectMode = state::handleSelectAspectRatio,
+                onDismiss = state::dismissSheetAndTouch
+            )
+        }
+
+        ActivePlayerSheet.REPEAT_MODE -> {
+            VideoRepeatModeBottomSheet(
+                currentMode = state.repeatMode,
+                onSelectMode = state::handleSelectRepeatMode,
+                onDismiss = state::dismissSheetAndTouch
+            )
+        }
+
+        ActivePlayerSheet.DECODER -> {
+            VideoDecoderBottomSheet(
+                currentMode = state.activeDecoderMode,
+                onSelectMode = state::handleSelectDecoder,
+                onDismiss = state::dismissSheetAndTouch
+            )
+        }
+
+        ActivePlayerSheet.NIGHT_MODE -> {
+            VideoNightModeSheet(
+                enabled = state.videoPreferences.nightModeEnabled,
+                strength = state.videoPreferences.nightModeStrength,
+                onSetEnabled = onSetNightModeEnabled,
+                onSetStrength = onSetNightModeStrength,
+                onDismiss = state::dismissSheetAndTouch
+            )
+        }
+
+        ActivePlayerSheet.SUBTITLES -> {
+            VideoSubtitleSheet(
+                tracks = state.subtitleTracks,
+                subtitleDisabled = state.subtitleDisabled,
+                selectedTrackKey = state.selectedSubtitleKey,
+                subtitleDelayMs = state.subtitleDelayMs,
+                style = state.videoPreferences.subtitleStyle,
+                onDisableSubtitles = state::handleDisableSubtitles,
+                onSelectTrack = state::handleSelectSubtitleTrack,
+                onPickSubtitleFile = onPickSubtitleFile,
+                onAdjustDelay = state::handleAdjustSubtitleDelay,
+                onUpdateStyle = onSetSubtitleStyle,
+                onDismiss = state::dismissSheetAndTouch
+            )
+        }
+
+        ActivePlayerSheet.AUDIO_TRACK -> {
+            VideoAudioTrackSheet(
+                tracks = state.audioTracks,
+                selectedTrackKey = state.selectedAudioKey,
+                audioDelayMs = state.audioDelayMs,
+                onSelectTrack = state::handleSelectAudioTrack,
+                onAdjustDelay = state::handleAdjustAudioDelay,
+                onDismiss = state::dismissSheetAndTouch
+            )
+        }
+
+        ActivePlayerSheet.TIMER -> {
+            VideoSleepTimerSheet(
+                timerState = state.sleepTimerState,
+                onStartMinutes = { mins -> state.sleepTimerManager.startMinutes(mins) },
+                onSetEndOfVideo = { state.sleepTimerManager.setEndOfTrack() },
+                onCancel = { state.sleepTimerManager.cancel() },
+                onDismiss = state::dismissSheetAndTouch
+            )
+        }
+    }
+}
+
+@Composable
+private fun VideoSurfaceContainer(
+    engine: VideoEngine,
+    aspectRatioMode: VideoAspectRatioMode,
+    videoWidth: Int,
+    videoHeight: Int,
+    isMirrored: Boolean,
+    subtitleStyle: SubtitleStyleSettings
+) {
+    val density = LocalDensity.current
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black),
+        contentAlignment = Alignment.Center
+    ) {
+        val containerModifier = when (aspectRatioMode) {
+            VideoAspectRatioMode.FIT,
+            VideoAspectRatioMode.FILL,
+            VideoAspectRatioMode.ZOOM -> Modifier.fillMaxSize()
+
+            VideoAspectRatioMode.RATIO_16_9 -> Modifier.aspectRatio(16f / 9f)
+            VideoAspectRatioMode.RATIO_4_3 -> Modifier.aspectRatio(4f / 3f)
+            VideoAspectRatioMode.ORIGINAL -> {
+                if (videoWidth > 0 && videoHeight > 0) {
+                    val nativeWidthDp = with(density) { videoWidth.toDp() }.coerceAtMost(maxWidth)
+                    val nativeHeightDp = with(density) { videoHeight.toDp() }.coerceAtMost(maxHeight)
+                    Modifier.size(width = nativeWidthDp, height = nativeHeightDp)
+                } else {
+                    Modifier.fillMaxSize()
+                }
+            }
+        }
+
+        Box(
+            modifier = containerModifier,
+            contentAlignment = Alignment.Center
+        ) {
+            key(engine) {
+                AndroidView(
+                    factory = { ctx -> engine.createVideoView(ctx) },
+                    update = { view ->
+                        engine.setAspectRatio(aspectRatioMode)
+                        engine.setMirrored(isMirrored)
+                        engine.setSubtitleStyle(subtitleStyle)
+                        engine.updateVideoView(view)
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+    }
+}

@@ -1,4 +1,4 @@
-package com.vgm.player.ui.videos.player
+package com.vgm.player.ui.videos.player.engine
 
 import android.content.ContentUris
 import android.content.Context
@@ -25,9 +25,63 @@ import java.util.Locale
 private val SUPPORTED_SUBTITLE_EXTENSIONS = listOf("srt", "vtt", "ass", "ssa")
 
 /**
- * Helper utilities for subtitle discovery, timestamp delay shifting, and Media3 track selection.
+ * Engine-agnostic helper for locating companion subtitle files (.srt, .vtt, .ass, .ssa)
+ * sitting alongside a video file.
  */
-object VideoTrackController {
+object SubtitleFileHelper {
+
+    suspend fun findCompanionSubtitleUri(context: Context, video: Video): String? = withContext(Dispatchers.IO) {
+        val baseName = video.displayName.substringBeforeLast('.', video.title).trim()
+        if (baseName.isEmpty()) return@withContext null
+
+        // 1. Direct sibling file check when filePath is readable
+        video.filePath?.let { path ->
+            runCatching {
+                val parent = File(path).parentFile
+                if (parent != null && parent.isDirectory) {
+                    for (ext in SUPPORTED_SUBTITLE_EXTENSIONS) {
+                        val candidate = File(parent, "$baseName.$ext")
+                        if (candidate.exists() && candidate.canRead()) {
+                            return@withContext Uri.fromFile(candidate).toString()
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. MediaStore.Files lookup for companion subtitle with matching display name
+        runCatching {
+            val targetNames = SUPPORTED_SUBTITLE_EXTENSIONS.map { "$baseName.$it" }
+            val placeholders = targetNames.joinToString(",") { "?" }
+            val collection = MediaStore.Files.getContentUri("external")
+            val projection = arrayOf(
+                MediaStore.Files.FileColumns._ID,
+                MediaStore.Files.FileColumns.DISPLAY_NAME
+            )
+            context.contentResolver.query(
+                collection,
+                projection,
+                "${MediaStore.Files.FileColumns.DISPLAY_NAME} IN ($placeholders)",
+                targetNames.toTypedArray(),
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idIdx = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID)
+                    val id = cursor.getLong(idIdx)
+                    return@withContext ContentUris.withAppendedId(collection, id).toString()
+                }
+            }
+        }
+
+        null
+    }
+}
+
+/**
+ * Media3 ExoPlayer track extraction, track selection override, and external subtitle configuration helpers
+ * encapsulated inside the engine package for [ExoVideoEngine].
+ */
+internal object ExoTrackHelper {
 
     fun extractAudioTracks(tracks: Tracks): List<VideoAudioTrackOption> {
         val result = mutableListOf<VideoAudioTrackOption>()
@@ -141,75 +195,20 @@ object VideoTrackController {
         player.trackSelectionParameters = builder.build()
     }
 
-    /**
-     * Searches for a companion subtitle file (.srt, .vtt, .ass, .ssa) with the same base file name
-     * sitting next to the video, using direct file access where allowed and MediaStore.Files query.
-     */
-    suspend fun findCompanionSubtitleUri(context: Context, video: Video): String? = withContext(Dispatchers.IO) {
-        val baseName = video.displayName.substringBeforeLast('.', video.title).trim()
-        if (baseName.isEmpty()) return@withContext null
-
-        // 1. Direct sibling file check when filePath is readable
-        video.filePath?.let { path ->
-            runCatching {
-                val parent = File(path).parentFile
-                if (parent != null && parent.isDirectory) {
-                    for (ext in SUPPORTED_SUBTITLE_EXTENSIONS) {
-                        val candidate = File(parent, "$baseName.$ext")
-                        if (candidate.exists() && candidate.canRead()) {
-                            return@withContext Uri.fromFile(candidate).toString()
-                        }
-                    }
-                }
-            }
-        }
-
-        // 2. MediaStore.Files lookup for companion subtitle with matching display name
-        runCatching {
-            val targetNames = SUPPORTED_SUBTITLE_EXTENSIONS.map { "$baseName.$it" }
-            val placeholders = targetNames.joinToString(",") { "?" }
-            val collection = MediaStore.Files.getContentUri("external")
-            val projection = arrayOf(
-                MediaStore.Files.FileColumns._ID,
-                MediaStore.Files.FileColumns.DISPLAY_NAME
-            )
-            context.contentResolver.query(
-                collection,
-                projection,
-                "${MediaStore.Files.FileColumns.DISPLAY_NAME} IN ($placeholders)",
-                targetNames.toTypedArray(),
-                null
-            )?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val idIdx = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID)
-                    val id = cursor.getLong(idIdx)
-                    return@withContext ContentUris.withAppendedId(collection, id).toString()
-                }
-            }
-        }
-
-        null
-    }
-
-    /**
-     * Builds a Media3 [MediaItem.SubtitleConfiguration] for an external subtitle URI,
-     * shifting its timestamps by [delayMs] into a cached subtitle file when needed.
-     */
     suspend fun buildExternalSubtitleConfiguration(
         context: Context,
         videoId: Long,
-        subtitleUriString: String,
+        subtitleUri: Uri,
         delayMs: Long
     ): MediaItem.SubtitleConfiguration? = withContext(Dispatchers.IO) {
         runCatching {
-            val originalUri = Uri.parse(subtitleUriString)
-            val displayName = resolveDisplayName(context, originalUri)
+            val displayName = resolveDisplayName(context, subtitleUri)
             val ext = displayName.substringAfterLast('.', "srt").lowercase(Locale.ROOT)
                 .takeIf { it in SUPPORTED_SUBTITLE_EXTENSIONS } ?: "srt"
             val mimeType = mimeTypeForExtension(ext)
 
             val effectiveUri = if (delayMs != 0L) {
-                val rawText = context.contentResolver.openInputStream(originalUri)?.use { stream ->
+                val rawText = context.contentResolver.openInputStream(subtitleUri)?.use { stream ->
                     stream.bufferedReader(Charsets.UTF_8).readText()
                 } ?: return@runCatching null
 
@@ -219,7 +218,7 @@ object VideoTrackController {
                 cacheFile.writeText(shiftedText, Charsets.UTF_8)
                 Uri.fromFile(cacheFile)
             } else {
-                originalUri
+                subtitleUri
             }
 
             MediaItem.SubtitleConfiguration.Builder(effectiveUri)

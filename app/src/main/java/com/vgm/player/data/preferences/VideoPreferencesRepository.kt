@@ -25,6 +25,7 @@ import com.vgm.player.domain.model.VideoSortDirection
 import com.vgm.player.domain.model.VideoSortField
 import com.vgm.player.domain.model.VideoSortPreference
 import com.vgm.player.domain.model.sanitizeLongPressSpeed
+import com.vgm.player.ui.videos.player.engine.VideoEnginePreference
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -51,7 +52,8 @@ data class VideoPreferences(
     val backgroundPlayEnabled: Boolean = true,
     val subtitleStyle: SubtitleStyleSettings = SubtitleStyleSettings(),
     val longPressSpeed: Float = DEFAULT_LONG_PRESS_SPEED,
-    val longPressRampUp: Boolean = false
+    val longPressRampUp: Boolean = false,
+    val enginePreference: VideoEnginePreference = VideoEnginePreference.AUTO
 )
 
 interface VideoPreferencesRepository {
@@ -74,6 +76,7 @@ interface VideoPreferencesRepository {
     suspend fun setSubtitleStyle(style: SubtitleStyleSettings) = Unit
     suspend fun setLongPressSpeed(speed: Float) = Unit
     suspend fun setLongPressRampUp(enabled: Boolean) = Unit
+    suspend fun setEnginePreference(preference: VideoEnginePreference) = Unit
 }
 
 class DataStoreVideoPreferencesRepository(
@@ -102,6 +105,7 @@ class DataStoreVideoPreferencesRepository(
         val SUBTITLE_BOTTOM_PADDING_DP = intPreferencesKey("video_subtitle_bottom_padding_dp")
         val LONG_PRESS_SPEED = floatPreferencesKey("video_long_press_speed")
         val LONG_PRESS_RAMP_UP = booleanPreferencesKey("video_long_press_ramp_up")
+        val ENGINE_PREFERENCE = stringPreferencesKey("video_engine_preference")
     }
 
     override val videoPreferences: Flow<VideoPreferences> = context.videoPreferencesDataStore.data
@@ -141,7 +145,8 @@ class DataStoreVideoPreferencesRepository(
                     bottomPaddingDp = (prefs[Keys.SUBTITLE_BOTTOM_PADDING_DP] ?: 28).coerceIn(8, 120)
                 ),
                 longPressSpeed = sanitizeLongPressSpeed(prefs[Keys.LONG_PRESS_SPEED] ?: DEFAULT_LONG_PRESS_SPEED),
-                longPressRampUp = prefs[Keys.LONG_PRESS_RAMP_UP] ?: false
+                longPressRampUp = prefs[Keys.LONG_PRESS_RAMP_UP] ?: false,
+                enginePreference = VideoEnginePreference.fromKey(prefs[Keys.ENGINE_PREFERENCE])
             )
         }
 
@@ -264,6 +269,12 @@ class DataStoreVideoPreferencesRepository(
     override suspend fun setLongPressRampUp(enabled: Boolean) {
         context.videoPreferencesDataStore.edit { prefs ->
             prefs[Keys.LONG_PRESS_RAMP_UP] = enabled
+        }
+    }
+
+    override suspend fun setEnginePreference(preference: VideoEnginePreference) {
+        context.videoPreferencesDataStore.edit { prefs ->
+            prefs[Keys.ENGINE_PREFERENCE] = preference.key
         }
     }
 }

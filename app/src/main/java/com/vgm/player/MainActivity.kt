@@ -624,6 +624,7 @@ fun VgmPlayerRoot(
                         onSetVideoLongPressSpeed = { speed -> videosViewModel?.onSetLongPressSpeed(speed) },
                         onSetVideoLongPressRampUp = { enabled -> videosViewModel?.onSetLongPressRampUp(enabled) },
                         onSetVideoBackgroundPlayEnabled = { enabled -> videosViewModel?.onSetBackgroundPlayEnabled(enabled) },
+                        onSetVideoEnginePreference = { pref -> videosViewModel?.onSetEnginePreference(pref) },
                         onSetVideoSubtitleStyle = { style -> videosViewModel?.onSetSubtitleStyle(style) },
                         onToggleFavoriteVideo = { vid -> videosViewModel?.onToggleFavoriteVideo(vid) },
                         onLoadVideoTrackPrefs = { vid -> videosViewModel?.loadTrackPrefs(vid) },

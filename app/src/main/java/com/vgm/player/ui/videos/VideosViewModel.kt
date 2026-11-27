@@ -17,6 +17,7 @@ import com.vgm.player.domain.model.VideoSortField
 import com.vgm.player.domain.model.VideoSortPreference
 import com.vgm.player.domain.model.VideoTrackPrefs
 import com.vgm.player.domain.repository.VideoRepository
+import com.vgm.player.ui.videos.player.engine.VideoEnginePreference
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -477,6 +478,12 @@ class VideosViewModel(
     fun onSetLongPressRampUp(enabled: Boolean) {
         viewModelScope.launch {
             videoPreferencesRepository.setLongPressRampUp(enabled)
+        }
+    }
+
+    fun onSetEnginePreference(preference: VideoEnginePreference) {
+        viewModelScope.launch {
+            videoPreferencesRepository.setEnginePreference(preference)
         }
     }
 
