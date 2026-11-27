@@ -76,6 +76,18 @@ import com.vgm.player.domain.model.RemovedQueueItem
 import com.vgm.player.domain.model.Song
 import com.vgm.player.domain.model.SongLyrics
 import com.vgm.player.domain.model.SortOption
+import com.vgm.player.domain.model.SubtitleStyleSettings
+import com.vgm.player.domain.model.Video
+import com.vgm.player.domain.model.VideoAspectRatioMode
+import com.vgm.player.domain.model.VideoBookmark
+import com.vgm.player.domain.model.VideoDecoderMode
+import com.vgm.player.domain.model.VideoFolder
+import com.vgm.player.domain.model.VideoOrientationMode
+import com.vgm.player.domain.model.VideoRepeatMode
+import com.vgm.player.domain.model.VideoSortPreference
+import com.vgm.player.domain.model.VideoTrackPrefs
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import com.vgm.player.ui.components.AmbientGlassBackground
 import com.vgm.player.ui.components.LocalGlassBlurIntensity
 import com.vgm.player.ui.components.SongInfoDialog
@@ -94,12 +106,24 @@ import com.vgm.player.ui.playlist.PlaylistDetailScreen
 import com.vgm.player.ui.playlist.PlaylistNameDialog
 import com.vgm.player.ui.search.SearchScreen
 import com.vgm.player.ui.settings.SettingsScreen
+import com.vgm.player.ui.videos.VideoDeleteConfirmDialog
+import com.vgm.player.ui.videos.VideoFilterPill
+import com.vgm.player.ui.videos.VideoFolderDetailScreen
+import com.vgm.player.ui.videos.VideoInfoDialog
+import com.vgm.player.ui.videos.VideoRenameDialog
+import com.vgm.player.ui.videos.VideoSortDialog
+import com.vgm.player.ui.videos.VideosTabScreen
+import com.vgm.player.ui.videos.VideosUiState
+import com.vgm.player.ui.videos.player.VideoPlayerScreen
+import com.vgm.player.ui.videos.shareVideos
 import kotlinx.coroutines.launch
 
 private const val ROUTE_LIBRARY = "library"
 private const val ROUTE_ALBUM_DETAIL = "album_detail/{albumKey}"
 private const val ROUTE_ARTIST_DETAIL = "artist_detail/{artistKey}"
 private const val ROUTE_PLAYLIST_DETAIL = "playlist_detail/{playlistId}"
+private const val ROUTE_VIDEO_FOLDER_DETAIL = "video_folder_detail/{folderKey}"
+private const val ROUTE_VIDEO_PLAYER = "video_player/{videoId}"
 
 private fun encodeRouteArg(raw: String): String {
     return Base64.encodeToString(
@@ -199,6 +223,49 @@ fun LibraryScreen(
     onPlayPlaylist: (Playlist, Boolean) -> Unit = { _, _ -> },
     onPlayPlaylistSong: (Playlist, Song) -> Unit = { _, _ -> },
     onDeleteSongConfirmed: (Song) -> Unit = {},
+    videosUiState: VideosUiState = VideosUiState(),
+    onVideosTabOpened: () -> Unit = {},
+    onRequestVideoPermission: () -> Unit = {},
+    onOpenAppSettings: () -> Unit = {},
+    onSelectVideoPill: (VideoFilterPill) -> Unit = {},
+    onOpenVideoSearch: () -> Unit = {},
+    onCloseVideoSearch: () -> Unit = {},
+    onVideoSearchQueryChange: (String) -> Unit = {},
+    onSetVideoSortPreference: (VideoSortPreference) -> Unit = {},
+    onRefreshVideos: () -> Unit = {},
+    onRefreshVideosWithFeedback: () -> Unit = {},
+    onHideVideoFolder: (VideoFolder) -> Unit = {},
+    onMarkVideoFolderSeen: (VideoFolder) -> Unit = {},
+    onMarkVideoSeen: (Long) -> Unit = {},
+    onEnterVideoSelectionMode: (Long?) -> Unit = {},
+    onToggleVideoSelection: (Long) -> Unit = {},
+    onSelectAllVideos: (List<Video>) -> Unit = {},
+    onExitVideoSelectionMode: () -> Unit = {},
+    onRenameVideoConfirmed: (Video, String) -> Unit = { _, _ -> },
+    onDeleteVideosConfirmed: (List<Video>) -> Unit = {},
+    onClearVideoSnackbar: () -> Unit = {},
+    onPauseMusicPlayer: () -> Unit = {},
+    onSaveVideoWatchProgress: suspend (Long, Long) -> Unit = { _, _ -> },
+    onLoadVideoWatchProgress: suspend (Long) -> Long = { 0L },
+    onSetVideoDecoderMode: (VideoDecoderMode) -> Unit = {},
+    onSetVideoAspectRatioMode: (VideoAspectRatioMode) -> Unit = {},
+    onSetVideoOrientationMode: (VideoOrientationMode) -> Unit = {},
+    onSetVideoRepeatMode: (VideoRepeatMode) -> Unit = {},
+    onSetVideoAutoPlayNext: (Boolean) -> Unit = {},
+    onSetVideoNightModeEnabled: (Boolean) -> Unit = {},
+    onSetVideoNightModeStrength: (Float) -> Unit = {},
+    onSetVideoRememberBrightness: (Boolean) -> Unit = {},
+    onSetVideoSavedBrightness: (Float) -> Unit = {},
+    onSetVideoDoubleTapSeekSeconds: (Int) -> Unit = {},
+    onSetVideoBackgroundPlayEnabled: (Boolean) -> Unit = {},
+    onSetVideoSubtitleStyle: (SubtitleStyleSettings) -> Unit = {},
+    observeVideoBookmarks: (Long) -> Flow<List<VideoBookmark>> = { emptyFlow() },
+    onAddVideoBookmark: (Long, Long, String) -> Unit = { _, _, _ -> },
+    onDeleteVideoBookmark: (Long) -> Unit = {},
+    onToggleFavoriteVideo: (Long) -> Unit = {},
+    onLoadVideoTrackPrefs: suspend (Long) -> VideoTrackPrefs? = { null },
+    onSaveVideoTrackPrefs: suspend (VideoTrackPrefs) -> Unit = {},
+    resumeBackgroundVideoNonce: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -215,12 +282,40 @@ fun LibraryScreen(
     var songForPlaylistSheet by remember { mutableStateOf<Song?>(null) }
     var showNewPlaylistDialogForSheet by remember { mutableStateOf(false) }
     var songPendingDelete by remember { mutableStateOf<Song?>(null) }
+    var showVideoSortDialog by rememberSaveable { mutableStateOf(false) }
+    var videoForInfoDialog by remember { mutableStateOf<Video?>(null) }
+    var videoForRenameDialog by remember { mutableStateOf<Video?>(null) }
+    var videosPendingDelete by remember { mutableStateOf<List<Video>>(emptyList()) }
+    var activeVideoQueue by remember { mutableStateOf<List<Video>>(emptyList()) }
     val openAddToPlaylistSheet: (Song) -> Unit = { song ->
         showNewPlaylistDialogForSheet = false
         songForPlaylistSheet = song
     }
     val requestDeleteConfirmation: (Song) -> Unit = { song ->
         songPendingDelete = song
+    }
+    val openVideoPlayer: (Video, List<Video>) -> Unit = { video, queue ->
+        onMarkVideoSeen(video.id)
+        activeVideoQueue = queue.ifEmpty { listOf(video) }
+        navController.navigate("video_player/${video.id}") {
+            launchSingleTop = true
+        }
+    }
+    val handleShareVideos: (List<Video>) -> Unit = remember(context, snackbarHostState, coroutineScope) {
+        { targets ->
+            shareVideos(
+                context = context,
+                videos = targets,
+                onFailure = {
+                    coroutineScope.launch {
+                        snackbarHostState.showSnackbar(
+                            message = context.getString(R.string.videos_share_unavailable),
+                            duration = SnackbarDuration.Short
+                        )
+                    }
+                }
+            )
+        }
     }
 
     // Hoist scroll states per pill so every filter preserves its exact scroll position
@@ -236,6 +331,20 @@ fun LibraryScreen(
 
     LaunchedEffect(selectedPill) {
         onToggleFavoritesFilter(selectedPill == LibraryFilterPill.FAVORITES)
+    }
+
+    LaunchedEffect(selectedBottomTab) {
+        if (selectedBottomTab == VgmBottomTab.VIDEOS) {
+            onVideosTabOpened()
+        }
+    }
+
+    LaunchedEffect(resumeBackgroundVideoNonce) {
+        if (resumeBackgroundVideoNonce > 0 && currentRoute != ROUTE_VIDEO_PLAYER) {
+            navController.navigate("video_player/-1") {
+                launchSingleTop = true
+            }
+        }
     }
 
     LaunchedEffect(playerState.currentSong) {
@@ -276,6 +385,7 @@ fun LibraryScreen(
     val isNowPlayingVisible = isNowPlayingOpen && playerState.currentSong != null
     val isQueueVisible = isQueueOpen && playerState.currentSong != null
     val isDrawerOverlayVisible = activeOverlay != DrawerOverlayDestination.NONE
+    val isVideoPlayerVisible = currentRoute == ROUTE_VIDEO_PLAYER
 
     LaunchedEffect(uiState.statusSnackbarMessage, isNowPlayingVisible, isQueueVisible) {
         val statusMsg = uiState.statusSnackbarMessage ?: return@LaunchedEffect
@@ -287,6 +397,16 @@ fun LibraryScreen(
             )
             onClearStatusSnackbar()
         }
+    }
+
+    LaunchedEffect(videosUiState.snackbarMessage) {
+        val videoMsg = videosUiState.snackbarMessage ?: return@LaunchedEffect
+        snackbarHostState.currentSnackbarData?.dismiss()
+        snackbarHostState.showSnackbar(
+            message = videoMsg,
+            duration = SnackbarDuration.Short
+        )
+        onClearVideoSnackbar()
     }
 
     val shareSong: (Song) -> Unit = remember(context, snackbarHostState, coroutineScope) {
@@ -328,12 +448,17 @@ fun LibraryScreen(
             !drawerState.isOpen &&
             !isNowPlayingVisible &&
             !isQueueVisible &&
-            !isDrawerOverlayVisible
+            !isDrawerOverlayVisible &&
+            !isVideoPlayerVisible &&
+            !(selectedBottomTab == VgmBottomTab.VIDEOS && (videosUiState.isSelectionMode || videosUiState.isSearchActive))
     ) {
         selectedBottomTab = VgmBottomTab.HOME
     }
 
-    val isBottomDockVisible = !isNowPlayingVisible && !isQueueVisible && !isDrawerOverlayVisible
+    val isBottomDockVisible = !isNowPlayingVisible &&
+        !isQueueVisible &&
+        !isDrawerOverlayVisible &&
+        !isVideoPlayerVisible
     val hasMiniPlayer = playerState.currentSong != null
     val navBarInsetBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val bottomOverlayPadding = navBarInsetBottom + 58.dp + (if (hasMiniPlayer) 64.dp else 0.dp)
@@ -361,7 +486,7 @@ fun LibraryScreen(
     CompositionLocalProvider(LocalGlassBlurIntensity provides uiState.settings.blurIntensity) {
         ModalNavigationDrawer(
             drawerState = drawerState,
-            gesturesEnabled = !isNowPlayingVisible && !isQueueVisible && !isDrawerOverlayVisible,
+            gesturesEnabled = !isNowPlayingVisible && !isQueueVisible && !isDrawerOverlayVisible && !isVideoPlayerVisible,
             drawerContent = {
                 VgmNavigationDrawerSheet(
                     settings = uiState.settings,
@@ -664,6 +789,38 @@ fun LibraryScreen(
                                         onDeleteSong = requestDeleteConfirmation
                                     )
                                 }
+
+                                VgmBottomTab.VIDEOS -> {
+                                    VideosTabScreen(
+                                        uiState = videosUiState,
+                                        bottomOverlayPadding = bottomOverlayPadding,
+                                        onRequestVideoPermission = onRequestVideoPermission,
+                                        onOpenAppSettings = onOpenAppSettings,
+                                        onSelectPill = onSelectVideoPill,
+                                        onOpenSearch = onOpenVideoSearch,
+                                        onCloseSearch = onCloseVideoSearch,
+                                        onSearchQueryChange = onVideoSearchQueryChange,
+                                        onOpenSortDialog = { showVideoSortDialog = true },
+                                        onRefresh = onRefreshVideos,
+                                        onRefreshWithFeedback = onRefreshVideosWithFeedback,
+                                        onOpenSettings = {
+                                            activeOverlay = DrawerOverlayDestination.SETTINGS
+                                        },
+                                        onFolderClick = { folder ->
+                                            navController.navigate("video_folder_detail/${encodeRouteArg(folder.key)}")
+                                        },
+                                        onHideFolder = onHideVideoFolder,
+                                        onVideoClick = openVideoPlayer,
+                                        onEnterSelectionMode = onEnterVideoSelectionMode,
+                                        onToggleVideoSelection = onToggleVideoSelection,
+                                        onSelectAll = onSelectAllVideos,
+                                        onExitSelectionMode = onExitVideoSelectionMode,
+                                        onShowVideoInfo = { videoForInfoDialog = it },
+                                        onShareVideos = handleShareVideos,
+                                        onRequestRenameVideo = { videoForRenameDialog = it },
+                                        onRequestDeleteVideos = { targets -> videosPendingDelete = targets }
+                                    )
+                                }
                             }
                         }
 
@@ -743,6 +900,91 @@ fun LibraryScreen(
                                 onRemoveSong = onRemoveSongFromPlaylist,
                                 onRestoreSong = onRestoreSongToPlaylist,
                                 onDeleteSong = requestDeleteConfirmation
+                            )
+                        }
+
+                        composable(
+                            route = ROUTE_VIDEO_FOLDER_DETAIL,
+                            arguments = listOf(navArgument("folderKey") { type = NavType.StringType })
+                        ) { backStackEntry ->
+                            val encodedKey = backStackEntry.arguments?.getString("folderKey").orEmpty()
+                            val folderKey = decodeRouteArg(encodedKey)
+                            val folder = videosUiState.findFolderByKey(folderKey)
+                            VideoFolderDetailScreen(
+                                folder = folder,
+                                isRefreshing = videosUiState.isRefreshing,
+                                isSelectionMode = videosUiState.isSelectionMode,
+                                selectedVideoIds = videosUiState.selectedVideoIds,
+                                bottomOverlayPadding = bottomOverlayPadding,
+                                onBack = {
+                                    onExitVideoSelectionMode()
+                                    navController.popBackStack()
+                                },
+                                onMarkFolderSeen = onMarkVideoFolderSeen,
+                                onRefresh = onRefreshVideos,
+                                onOpenSortDialog = { showVideoSortDialog = true },
+                                onVideoClick = openVideoPlayer,
+                                onEnterSelectionMode = { onEnterVideoSelectionMode(it) },
+                                onToggleVideoSelection = onToggleVideoSelection,
+                                onSelectAll = onSelectAllVideos,
+                                onExitSelectionMode = onExitVideoSelectionMode,
+                                onShowVideoInfo = { videoForInfoDialog = it },
+                                onShareVideos = handleShareVideos,
+                                onRequestRenameVideo = { videoForRenameDialog = it },
+                                onRequestDeleteVideos = { targets -> videosPendingDelete = targets }
+                            )
+                        }
+
+                        composable(
+                            route = ROUTE_VIDEO_PLAYER,
+                            arguments = listOf(navArgument("videoId") { type = NavType.LongType })
+                        ) { backStackEntry ->
+                            val videoId = backStackEntry.arguments?.getLong("videoId") ?: -1L
+                            val resolvedQueue = remember(activeVideoQueue, videosUiState.visibleVideos, videoId) {
+                                if (activeVideoQueue.isNotEmpty()) {
+                                    activeVideoQueue
+                                } else {
+                                    val fallback = videosUiState.visibleVideos
+                                    if (fallback.any { it.id == videoId }) fallback
+                                    else videosUiState.findVideoById(videoId)?.let { listOf(it) }.orEmpty()
+                                }
+                            }
+                            val availableVideoIds = remember(videosUiState.visibleVideos) {
+                                videosUiState.visibleVideos.map { it.id }.toSet()
+                            }
+                            VideoPlayerScreen(
+                                initialVideoId = videoId,
+                                initialQueue = resolvedQueue,
+                                availableVideoIds = availableVideoIds,
+                                favoriteVideoIds = videosUiState.favoriteVideoIds,
+                                videoPreferences = videosUiState.videoPreferences,
+                                appSettings = uiState.settings,
+                                observeBookmarks = observeVideoBookmarks,
+                                onBack = { navController.popBackStack() },
+                                onPauseMusicPlayer = onPauseMusicPlayer,
+                                onSaveWatchProgress = onSaveVideoWatchProgress,
+                                onLoadWatchProgress = onLoadVideoWatchProgress,
+                                onLoadTrackPrefs = onLoadVideoTrackPrefs,
+                                onSaveTrackPrefs = onSaveVideoTrackPrefs,
+                                onAddBookmark = onAddVideoBookmark,
+                                onDeleteBookmark = onDeleteVideoBookmark,
+                                onToggleFavoriteVideo = onToggleFavoriteVideo,
+                                onSetDecoderMode = onSetVideoDecoderMode,
+                                onSetAspectRatioMode = onSetVideoAspectRatioMode,
+                                onSetOrientationMode = onSetVideoOrientationMode,
+                                onSetRepeatMode = onSetVideoRepeatMode,
+                                onSetNightModeEnabled = onSetVideoNightModeEnabled,
+                                onSetNightModeStrength = onSetVideoNightModeStrength,
+                                onSetSavedBrightness = onSetVideoSavedBrightness,
+                                onSetSubtitleStyle = onSetVideoSubtitleStyle,
+                                onSetEqualizerEnabled = onSetEqualizerEnabled,
+                                onSelectEqualizerPreset = onSelectEqualizerPreset,
+                                onSetEqualizerBandLevel = onSetEqualizerBandLevel,
+                                onSetBassBoostStrength = onSetBassBoostStrength,
+                                onMarkVideoSeen = onMarkVideoSeen,
+                                onShowVideoInfo = { videoForInfoDialog = it },
+                                onShareVideo = { target -> handleShareVideos(listOf(target)) },
+                                onRequestDeleteVideo = { target -> videosPendingDelete = listOf(target) }
                             )
                         }
                     }
@@ -977,7 +1219,18 @@ fun LibraryScreen(
                         onSetDynamicAlbumArtColors = onSetDynamicAlbumArtColors,
                         onSetKeepScreenOnNowPlaying = onSetKeepScreenOnNowPlaying,
                         onSetPrivateSession = onSetPrivateSession,
-                        onClearListeningHistoryAndStats = onClearListeningHistoryAndStats
+                        onClearListeningHistoryAndStats = onClearListeningHistoryAndStats,
+                        videoPreferences = videosUiState.videoPreferences,
+                        onSetVideoAutoPlayNext = onSetVideoAutoPlayNext,
+                        onToggleVideoDecoderMode = {
+                            onSetVideoDecoderMode(videosUiState.videoPreferences.decoderMode.toggled())
+                        },
+                        onSetVideoAspectRatioMode = onSetVideoAspectRatioMode,
+                        onSetVideoOrientationMode = onSetVideoOrientationMode,
+                        onSetVideoRememberBrightness = onSetVideoRememberBrightness,
+                        onSetVideoDoubleTapSeekSeconds = onSetVideoDoubleTapSeekSeconds,
+                        onSetVideoSubtitleStyle = onSetVideoSubtitleStyle,
+                        onSetVideoBackgroundPlayEnabled = onSetVideoBackgroundPlayEnabled
                     )
                 }
 
@@ -1069,6 +1322,44 @@ fun LibraryScreen(
                                 Text(stringResource(R.string.cancel_button))
                             }
                         }
+                    )
+                }
+
+                if (showVideoSortDialog) {
+                    VideoSortDialog(
+                        currentPreference = videosUiState.sortPreference,
+                        onApply = onSetVideoSortPreference,
+                        onDismiss = { showVideoSortDialog = false }
+                    )
+                }
+
+                videoForInfoDialog?.let { infoVideo ->
+                    VideoInfoDialog(
+                        video = infoVideo,
+                        onDismiss = { videoForInfoDialog = null }
+                    )
+                }
+
+                videoForRenameDialog?.let { renameVideo ->
+                    VideoRenameDialog(
+                        video = renameVideo,
+                        onConfirm = { newName ->
+                            videoForRenameDialog = null
+                            onRenameVideoConfirmed(renameVideo, newName)
+                        },
+                        onDismiss = { videoForRenameDialog = null }
+                    )
+                }
+
+                if (videosPendingDelete.isNotEmpty()) {
+                    val targets = videosPendingDelete
+                    VideoDeleteConfirmDialog(
+                        videosToDelete = targets,
+                        onConfirm = {
+                            videosPendingDelete = emptyList()
+                            onDeleteVideosConfirmed(targets)
+                        },
+                        onDismiss = { videosPendingDelete = emptyList() }
                     )
                 }
             }

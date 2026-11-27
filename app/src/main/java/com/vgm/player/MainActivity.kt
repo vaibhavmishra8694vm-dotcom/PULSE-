@@ -2,10 +2,13 @@ package com.vgm.player
 
 import android.Manifest
 import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -41,23 +44,34 @@ import com.vgm.player.data.lyrics.LocalLyricsLoader
 import com.vgm.player.data.preferences.SearchHistoryRepository
 import com.vgm.player.data.preferences.SettingsPreferencesRepository
 import com.vgm.player.data.preferences.SortPreferencesRepository
+import com.vgm.player.data.preferences.VideoPreferencesRepository
 import com.vgm.player.data.repository.ListeningHistoryRepository
 import com.vgm.player.data.scanner.DeleteAudioOutcome
 import com.vgm.player.data.scanner.DeviceAudioDeleter
 import com.vgm.player.data.scanner.MediaStoreAudioObserver
+import com.vgm.player.data.scanner.MediaStoreVideoObserver
 import com.vgm.player.domain.model.Song
 import com.vgm.player.domain.repository.PlaylistRepository
 import com.vgm.player.domain.repository.SongRepository
+import com.vgm.player.domain.repository.VideoRepository
 import com.vgm.player.player.PlayerController
+import com.vgm.player.player.VideoBackgroundSessionBridge
 import com.vgm.player.ui.library.LibraryScreen
 import com.vgm.player.ui.library.LibraryViewModel
 import com.vgm.player.ui.library.PermissionState
 import com.vgm.player.ui.permission.AudioPermissionHelper
 import com.vgm.player.ui.permission.PermissionDeniedScreen
 import com.vgm.player.ui.permission.PermissionRationaleScreen
+import com.vgm.player.ui.permission.VideoPermissionHelper
 import com.vgm.player.ui.theme.VgmPlayerTheme
+import com.vgm.player.ui.videos.VideoPermissionState
+import com.vgm.player.ui.videos.VideosUiState
+import com.vgm.player.ui.videos.VideosViewModel
+import com.vgm.player.ui.videos.player.VideoPipController
+import com.vgm.player.ui.videos.rememberVideoFileActionController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -65,10 +79,17 @@ import kotlinx.coroutines.withContext
 private const val SPLASH_SAFETY_TIMEOUT_MS = 1500L
 
 class MainActivity : ComponentActivity() {
+
+    private var resumeBackgroundVideoNonce by mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+
+        if (intent?.getBooleanExtra(VideoBackgroundSessionBridge.EXTRA_RESUME_VIDEO_PLAYER, false) == true) {
+            resumeBackgroundVideoNonce++
+        }
 
         var isInitialLoadComplete by mutableStateOf(false)
         var hasSplashTimedOut by mutableStateOf(false)
@@ -97,11 +118,35 @@ class MainActivity : ComponentActivity() {
                 listeningHistoryRepository = appContainer.listeningHistoryRepository,
                 searchHistoryRepository = appContainer.searchHistoryRepository,
                 playlistRepository = appContainer.playlistRepository,
+                videoRepository = appContainer.videoRepository,
+                videoPreferencesRepository = appContainer.videoPreferencesRepository,
+                resumeBackgroundVideoNonce = resumeBackgroundVideoNonce,
                 onInitialLoadCompleteChanged = { complete ->
                     isInitialLoadComplete = complete
                 }
             )
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(VideoBackgroundSessionBridge.EXTRA_RESUME_VIDEO_PLAYER, false)) {
+            resumeBackgroundVideoNonce++
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        VideoPipController.onPipModeChanged(isInPictureInPictureMode)
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        VideoPipController.onUserLeaveHint(this)
     }
 }
 
@@ -115,6 +160,9 @@ fun VgmPlayerRoot(
     listeningHistoryRepository: ListeningHistoryRepository? = null,
     searchHistoryRepository: SearchHistoryRepository? = null,
     playlistRepository: PlaylistRepository? = null,
+    videoRepository: VideoRepository? = null,
+    videoPreferencesRepository: VideoPreferencesRepository? = null,
+    resumeBackgroundVideoNonce: Int = 0,
     onInitialLoadCompleteChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -139,6 +187,19 @@ fun VgmPlayerRoot(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
 
+    val videosViewModel: VideosViewModel? = if (videoRepository != null && videoPreferencesRepository != null) {
+        viewModel(
+            factory = VideosViewModel.provideFactory(
+                videoRepository = videoRepository,
+                videoPreferencesRepository = videoPreferencesRepository
+            )
+        )
+    } else {
+        null
+    }
+    val videosUiState by (videosViewModel?.uiState?.collectAsStateWithLifecycle()
+        ?: remember { mutableStateOf(VideosUiState()) })
+
     LaunchedEffect(uiState.hasCompletedInitialLoad) {
         onInitialLoadCompleteChanged(uiState.hasCompletedInitialLoad)
     }
@@ -150,6 +211,24 @@ fun VgmPlayerRoot(
     ) { isGranted ->
         viewModel.onPermissionResult(isGranted)
     }
+
+    val videoPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        videosViewModel?.onPermissionResult(isGranted)
+    }
+
+    val videoFileActionController = rememberVideoFileActionController(
+        onVideosDeleted = { deletedIds, successMsg ->
+            videosViewModel?.onVideosDeletedFromDevice(deletedIds, successMsg)
+        },
+        onVideoRenamed = { videoId, newTitle, newDisplayName, successMsg ->
+            videosViewModel?.onVideoRenamedOnDevice(videoId, newTitle, newDisplayName, successMsg)
+        },
+        onActionFailed = { errorMsg ->
+            videosViewModel?.onVideoActionMessage(errorMsg)
+        }
+    )
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -275,10 +354,11 @@ fun VgmPlayerRoot(
         }
     }
 
-    // Re-check audio permission when returning from system Settings
+    // Re-check audio & video permissions when returning from system Settings
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         val currentlyGranted = AudioPermissionHelper.hasAudioPermission(context)
         viewModel.syncPermissionStatus(currentlyGranted)
+        videosViewModel?.syncPermissionStatus(VideoPermissionHelper.hasVideoPermission(context))
     }
 
     // Persist playback index and position when app goes to background
@@ -314,6 +394,37 @@ fun VgmPlayerRoot(
             onDispose {
                 lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
                 mediaObserver.stopObserving()
+            }
+        }
+    }
+
+    // Permission-aware, debounced MediaStore Video ContentObserver for auto-refresh
+    val isVideoPermissionGranted = videosUiState.permissionState == VideoPermissionState.GRANTED
+    DisposableEffect(lifecycleOwner, isVideoPermissionGranted, videosViewModel) {
+        if (!isVideoPermissionGranted || videosViewModel == null) {
+            onDispose { }
+        } else {
+            val videoObserver = MediaStoreVideoObserver(
+                contentResolver = context.contentResolver,
+                scope = observerScope,
+                onMediaStoreChanged = {
+                    videosViewModel.rescanVideos()
+                }
+            )
+            if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                videoObserver.startObserving()
+            }
+            val lifecycleObserver = LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_START -> videoObserver.startObserving()
+                    Lifecycle.Event.ON_STOP -> videoObserver.stopObserving()
+                    else -> Unit
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
+            onDispose {
+                lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
+                videoObserver.stopObserving()
             }
         }
     }
@@ -452,6 +563,74 @@ fun VgmPlayerRoot(
                             viewModel.onPlayPlaylistSong(playlist, song)
                         },
                         onDeleteSongConfirmed = handleDeleteSongConfirmed,
+                        videosUiState = videosUiState,
+                        onVideosTabOpened = {
+                            videosViewModel?.onVideosTabOpened(
+                                VideoPermissionHelper.hasVideoPermission(context)
+                            )
+                        },
+                        onRequestVideoPermission = {
+                            videoPermissionLauncher.launch(VideoPermissionHelper.getRequiredVideoPermission())
+                        },
+                        onOpenAppSettings = {
+                            AudioPermissionHelper.openAppSettings(context)
+                        },
+                        onSelectVideoPill = { pill -> videosViewModel?.onSelectPill(pill) },
+                        onOpenVideoSearch = { videosViewModel?.onOpenSearch() },
+                        onCloseVideoSearch = { videosViewModel?.onCloseSearch() },
+                        onVideoSearchQueryChange = { q -> videosViewModel?.onSearchQueryChange(q) },
+                        onSetVideoSortPreference = { pref -> videosViewModel?.onSetSortPreference(pref) },
+                        onRefreshVideos = { videosViewModel?.rescanVideos() },
+                        onRefreshVideosWithFeedback = {
+                            videosViewModel?.rescanVideos(
+                                feedbackMessage = context.getString(R.string.videos_refreshed_snackbar)
+                            )
+                        },
+                        onHideVideoFolder = { folder ->
+                            videosViewModel?.onHideFolder(
+                                folder = folder,
+                                feedbackMessage = context.getString(R.string.videos_folder_hidden_snackbar, folder.name)
+                            )
+                        },
+                        onMarkVideoFolderSeen = { folder -> videosViewModel?.onMarkFolderSeen(folder) },
+                        onMarkVideoSeen = { id -> videosViewModel?.onMarkVideoSeen(id) },
+                        onEnterVideoSelectionMode = { id -> videosViewModel?.onEnterSelectionMode(id) },
+                        onToggleVideoSelection = { id -> videosViewModel?.onToggleVideoSelection(id) },
+                        onSelectAllVideos = { scopeVideos -> videosViewModel?.onSelectAllVideos(scopeVideos) },
+                        onExitVideoSelectionMode = { videosViewModel?.onExitSelectionMode() },
+                        onRenameVideoConfirmed = { video, newName ->
+                            videoFileActionController.renameVideo(video, newName)
+                        },
+                        onDeleteVideosConfirmed = { targets ->
+                            videoFileActionController.deleteVideos(targets)
+                        },
+                        onClearVideoSnackbar = { videosViewModel?.onClearSnackbarMessage() },
+                        onPauseMusicPlayer = viewModel::pauseMusicPlayback,
+                        onSaveVideoWatchProgress = { videoId, posMs ->
+                            videosViewModel?.saveWatchProgress(videoId, posMs)
+                        },
+                        onLoadVideoWatchProgress = { videoId ->
+                            videosViewModel?.loadWatchProgress(videoId) ?: 0L
+                        },
+                        onSetVideoDecoderMode = { mode -> videosViewModel?.onSetDecoderMode(mode) },
+                        onSetVideoAspectRatioMode = { mode -> videosViewModel?.onSetAspectRatioMode(mode) },
+                        onSetVideoOrientationMode = { mode -> videosViewModel?.onSetOrientationMode(mode) },
+                        onSetVideoRepeatMode = { mode -> videosViewModel?.onSetRepeatMode(mode) },
+                        onSetVideoAutoPlayNext = { enabled -> videosViewModel?.onSetAutoPlayNext(enabled) },
+                        onSetVideoNightModeEnabled = { enabled -> videosViewModel?.onSetNightModeEnabled(enabled) },
+                        onSetVideoNightModeStrength = { strength -> videosViewModel?.onSetNightModeStrength(strength) },
+                        onSetVideoRememberBrightness = { enabled -> videosViewModel?.onSetRememberBrightness(enabled) },
+                        onSetVideoSavedBrightness = { brightness -> videosViewModel?.onSetSavedBrightness(brightness) },
+                        onSetVideoDoubleTapSeekSeconds = { sec -> videosViewModel?.onSetDoubleTapSeekSeconds(sec) },
+                        onSetVideoBackgroundPlayEnabled = { enabled -> videosViewModel?.onSetBackgroundPlayEnabled(enabled) },
+                        onSetVideoSubtitleStyle = { style -> videosViewModel?.onSetSubtitleStyle(style) },
+                        observeVideoBookmarks = { vid -> videosViewModel?.observeBookmarks(vid) ?: emptyFlow() },
+                        onAddVideoBookmark = { vid, pos, label -> videosViewModel?.onAddBookmark(vid, pos, label) },
+                        onDeleteVideoBookmark = { bmId -> videosViewModel?.onDeleteBookmark(bmId) },
+                        onToggleFavoriteVideo = { vid -> videosViewModel?.onToggleFavoriteVideo(vid) },
+                        onLoadVideoTrackPrefs = { vid -> videosViewModel?.loadTrackPrefs(vid) },
+                        onSaveVideoTrackPrefs = { prefs -> videosViewModel?.saveTrackPrefs(prefs) },
+                        resumeBackgroundVideoNonce = resumeBackgroundVideoNonce,
                         modifier = modifier
                     )
                 }

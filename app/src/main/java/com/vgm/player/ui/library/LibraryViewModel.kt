@@ -706,6 +706,10 @@ class LibraryViewModel(
         playerController.play(songs.first(), songs, playbackSource)
     }
 
+    fun pauseMusicPlayback() {
+        playerController.pause()
+    }
+
     fun onShuffleAll() {
         val state = uiState.value
         val useFavorites = state.showFavoritesOnly && state.songs.isNotEmpty()

@@ -1,0 +1,565 @@
+package com.vgm.player.ui.videos.player
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Audiotrack
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.Brightness6
+import androidx.compose.material.icons.rounded.ClosedCaption
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.vgm.player.R
+import com.vgm.player.domain.model.AbRepeatState
+import com.vgm.player.domain.model.SleepTimerMode
+import com.vgm.player.domain.model.SleepTimerState
+import com.vgm.player.domain.model.VideoDecoderMode
+import com.vgm.player.domain.model.VideoRepeatMode
+import com.vgm.player.domain.model.formatVideoTimestamp
+import kotlin.math.roundToInt
+
+/**
+ * Expanded Media Tools panel for VideoPlayerScreen (opened from 3-dot menu or Quick Action "More").
+ * Contains Tools, Play options, Repeat Mode selector, Brightness & Volume sliders, Decoder, Info & Share.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun VideoToolsDrawerSheet(
+    isFavorite: Boolean,
+    bookmarkCount: Int,
+    abRepeatState: AbRepeatState,
+    equalizerEnabled: Boolean,
+    nightModeEnabled: Boolean,
+    sleepTimerState: SleepTimerState,
+    repeatMode: VideoRepeatMode,
+    decoderMode: VideoDecoderMode,
+    brightnessFraction: Float,
+    volumeFraction: Float,
+    backgroundPlayEnabled: Boolean,
+    onOpenAudioTrack: () -> Unit,
+    onOpenSubtitles: () -> Unit,
+    onBackgroundPlay: () -> Unit,
+    onPopupPlay: () -> Unit,
+    onOpenBookmarks: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onDelete: () -> Unit,
+    onAbRepeatClick: () -> Unit,
+    onOpenEqualizer: () -> Unit,
+    onOpenTimer: () -> Unit,
+    onOpenNightMode: () -> Unit,
+    onSelectRepeatMode: (VideoRepeatMode) -> Unit,
+    onBrightnessChange: (Float) -> Unit,
+    onVolumeChange: (Float) -> Unit,
+    onSelectDecoder: (VideoDecoderMode) -> Unit,
+    onInfo: () -> Unit,
+    onShare: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val primary = MaterialTheme.colorScheme.primary
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.testTag("video_tools_drawer_sheet")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Header row with title + Info + Share quick actions
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = stringResource(R.string.video_tools_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CompactToolPill(
+                        icon = Icons.Rounded.Info,
+                        label = stringResource(R.string.videos_menu_info),
+                        active = false,
+                        onClick = {
+                            onDismiss()
+                            onInfo()
+                        },
+                        testTag = "video_tools_info"
+                    )
+                    CompactToolPill(
+                        icon = Icons.Rounded.Share,
+                        label = stringResource(R.string.menu_share),
+                        active = false,
+                        onClick = {
+                            onDismiss()
+                            onShare()
+                        },
+                        testTag = "video_tools_share"
+                    )
+                }
+            }
+
+            // Section 1: Tools
+            SectionHeader(stringResource(R.string.video_tools_section_tools))
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ToolTile(
+                    icon = Icons.Rounded.Audiotrack,
+                    label = stringResource(R.string.video_audio_track_title),
+                    active = false,
+                    onClick = onOpenAudioTrack,
+                    testTag = "video_tools_audio_track"
+                )
+                ToolTile(
+                    icon = Icons.Rounded.ClosedCaption,
+                    label = stringResource(R.string.video_subtitles_title),
+                    active = false,
+                    onClick = onOpenSubtitles,
+                    testTag = "video_tools_subtitles"
+                )
+                ToolTile(
+                    icon = Icons.Rounded.Headphones,
+                    label = stringResource(R.string.video_quick_background),
+                    active = false,
+                    enabled = backgroundPlayEnabled,
+                    onClick = onBackgroundPlay,
+                    testTag = "video_tools_background"
+                )
+                ToolTile(
+                    icon = Icons.Rounded.PictureInPictureAlt,
+                    label = stringResource(R.string.video_quick_popup),
+                    active = false,
+                    onClick = onPopupPlay,
+                    testTag = "video_tools_popup"
+                )
+                ToolTile(
+                    icon = Icons.Rounded.Bookmark,
+                    label = if (bookmarkCount > 0) {
+                        "${stringResource(R.string.video_bookmarks_title)} ($bookmarkCount)"
+                    } else {
+                        stringResource(R.string.video_bookmarks_title)
+                    },
+                    active = bookmarkCount > 0,
+                    onClick = onOpenBookmarks,
+                    testTag = "video_tools_bookmarks"
+                )
+                ToolTile(
+                    icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    label = stringResource(
+                        if (isFavorite) R.string.video_tools_favorited else R.string.video_tools_favorites
+                    ),
+                    active = isFavorite,
+                    onClick = onToggleFavorite,
+                    testTag = "video_tools_favorite"
+                )
+                ToolTile(
+                    icon = Icons.Rounded.DeleteOutline,
+                    label = stringResource(R.string.menu_delete),
+                    active = false,
+                    isDestructive = true,
+                    onClick = {
+                        onDismiss()
+                        onDelete()
+                    },
+                    testTag = "video_tools_delete"
+                )
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+            // Section 2: Play option
+            SectionHeader(stringResource(R.string.video_tools_section_play_option))
+            val abSubtitle = when {
+                abRepeatState.isLooping -> stringResource(
+                    R.string.video_ab_status_ab,
+                    formatVideoTimestamp(abRepeatState.pointAMs ?: 0L),
+                    formatVideoTimestamp(abRepeatState.pointBMs ?: 0L)
+                )
+                abRepeatState.hasPointA -> stringResource(
+                    R.string.video_ab_status_a,
+                    formatVideoTimestamp(abRepeatState.pointAMs ?: 0L)
+                )
+                else -> stringResource(R.string.video_ab_status_off)
+            }
+            val timerSubtitle = when (sleepTimerState.mode) {
+                SleepTimerMode.DURATION -> formatVideoTimestamp(sleepTimerState.remainingMs)
+                SleepTimerMode.END_OF_TRACK -> stringResource(R.string.video_timer_end_chip)
+                SleepTimerMode.OFF -> stringResource(R.string.sleep_timer_off)
+            }
+
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ToolTile(
+                    icon = Icons.Rounded.Repeat,
+                    label = stringResource(R.string.video_quick_ab_repeat),
+                    subtitle = abSubtitle,
+                    active = abRepeatState.hasPointA,
+                    onClick = onAbRepeatClick,
+                    testTag = "video_tools_ab_repeat"
+                )
+                ToolTile(
+                    icon = Icons.Rounded.Equalizer,
+                    label = stringResource(R.string.video_quick_equalizer),
+                    subtitle = stringResource(if (equalizerEnabled) R.string.settings_on else R.string.settings_off),
+                    active = equalizerEnabled,
+                    onClick = onOpenEqualizer,
+                    testTag = "video_tools_equalizer"
+                )
+                ToolTile(
+                    icon = Icons.Rounded.Timer,
+                    label = stringResource(R.string.video_tools_timer),
+                    subtitle = timerSubtitle,
+                    active = sleepTimerState.isActive,
+                    onClick = onOpenTimer,
+                    testTag = "video_tools_timer"
+                )
+                ToolTile(
+                    icon = Icons.Rounded.Bedtime,
+                    label = stringResource(R.string.video_quick_night_mode),
+                    subtitle = stringResource(if (nightModeEnabled) R.string.settings_on else R.string.settings_off),
+                    active = nightModeEnabled,
+                    onClick = onOpenNightMode,
+                    testTag = "video_tools_night_mode"
+                )
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+            // Section 3: Repeat Mode selector
+            SectionHeader(stringResource(R.string.video_tools_section_repeat))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                VideoRepeatMode.entries.forEach { mode ->
+                    val selected = mode == repeatMode
+                    CompactToolPill(
+                        icon = repeatModeIcon(mode),
+                        label = stringResource(repeatModeLabelRes(mode)),
+                        active = selected,
+                        onClick = { onSelectRepeatMode(mode) },
+                        testTag = "video_tools_repeat_${mode.key}"
+                    )
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+            // Section 4: Brightness & Volume sliders
+            SectionHeader(stringResource(R.string.video_tools_section_display_audio))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Brightness6,
+                        contentDescription = stringResource(R.string.video_tools_brightness),
+                        tint = primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.video_tools_brightness),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.width(82.dp)
+                    )
+                    Slider(
+                        value = brightnessFraction.coerceIn(0.01f, 1f),
+                        onValueChange = onBrightnessChange,
+                        valueRange = 0.01f..1f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = primary,
+                            activeTrackColor = primary
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("video_tools_brightness_slider")
+                    )
+                    Text(
+                        text = "${(brightnessFraction * 100f).roundToInt().coerceIn(1, 100)}%",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(42.dp),
+                        textAlign = TextAlign.End
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.VolumeUp,
+                        contentDescription = stringResource(R.string.video_tools_volume),
+                        tint = primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.video_tools_volume),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.width(82.dp)
+                    )
+                    Slider(
+                        value = volumeFraction.coerceIn(0f, 1f),
+                        onValueChange = onVolumeChange,
+                        valueRange = 0f..1f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = primary,
+                            activeTrackColor = primary
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("video_tools_volume_slider")
+                    )
+                    Text(
+                        text = "${(volumeFraction * 100f).roundToInt().coerceIn(0, 100)}%",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(42.dp),
+                        textAlign = TextAlign.End
+                    )
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+            // Section 5: Decoder (HW / SW)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Memory,
+                        contentDescription = null,
+                        tint = primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.video_player_decoder_label),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    VideoDecoderMode.entries.forEach { mode ->
+                        val selected = mode == decoderMode
+                        CompactToolPill(
+                            icon = Icons.Rounded.Memory,
+                            label = stringResource(decoderShortLabelRes(mode)),
+                            active = selected,
+                            onClick = { onSelectDecoder(mode) },
+                            testTag = "video_tools_decoder_${mode.key}"
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+        }
+    }
+}
+
+@Composable
+private fun SectionHeader(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.primary
+    )
+}
+
+@Composable
+private fun ToolTile(
+    icon: ImageVector,
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    testTag: String,
+    subtitle: String? = null,
+    enabled: Boolean = true,
+    isDestructive: Boolean = false
+) {
+    val primary = MaterialTheme.colorScheme.primary
+    val bgColor = when {
+        active -> primary.copy(alpha = 0.20f)
+        isDestructive -> MaterialTheme.colorScheme.error.copy(alpha = 0.14f)
+        else -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.8f)
+    }
+    val borderColor = when {
+        active -> primary
+        isDestructive -> MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
+        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+    }
+    val contentColor = when {
+        isDestructive -> MaterialTheme.colorScheme.error
+        active -> primary
+        enabled -> MaterialTheme.colorScheme.onSurface
+        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+    }
+
+    Column(
+        modifier = Modifier
+            .defaultMinSize(minWidth = 96.dp, minHeight = 64.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(bgColor)
+            .border(width = 1.dp, color = borderColor, shape = RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .testTag(testTag),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(modifier = Modifier.height(5.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (subtitle != null) {
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (active) primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompactToolPill(
+    icon: ImageVector,
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    val primary = MaterialTheme.colorScheme.primary
+    val bgColor = if (active) primary else MaterialTheme.colorScheme.surfaceContainerHighest
+    val contentColor = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+
+    Row(
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(bgColor)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = contentColor,
+                maxLines = 1
+            )
+        }
+    }
+}

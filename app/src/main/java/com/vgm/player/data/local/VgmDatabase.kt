@@ -16,9 +16,14 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PlaybackHistoryEntity::class,
         SongPlayStatsEntity::class,
         PlaylistEntity::class,
-        PlaylistSongEntity::class
+        PlaylistSongEntity::class,
+        VideoEntity::class,
+        VideoProgressEntity::class,
+        VideoBookmarkEntity::class,
+        VideoFavoriteEntity::class,
+        VideoTrackPrefsEntity::class
     ],
-    version = 6,
+    version = 8,
     exportSchema = true
 )
 abstract class VgmDatabase : RoomDatabase() {
@@ -26,6 +31,7 @@ abstract class VgmDatabase : RoomDatabase() {
     abstract fun queueDao(): QueueDao
     abstract fun historyDao(): HistoryDao
     abstract fun playlistDao(): PlaylistDao
+    abstract fun videoDao(): VideoDao
 
     companion object {
         private const val DATABASE_NAME = "vgm_player_library.db"
@@ -96,6 +102,82 @@ abstract class VgmDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `videos` (
+                        `id` INTEGER NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `displayName` TEXT NOT NULL,
+                        `durationMs` INTEGER NOT NULL,
+                        `sizeBytes` INTEGER NOT NULL,
+                        `width` INTEGER NOT NULL,
+                        `height` INTEGER NOT NULL,
+                        `folderName` TEXT NOT NULL,
+                        `folderPath` TEXT NOT NULL,
+                        `dateAddedSeconds` INTEGER NOT NULL,
+                        `contentUri` TEXT NOT NULL,
+                        `mimeType` TEXT,
+                        `filePath` TEXT,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `video_progress` (
+                        `videoId` INTEGER NOT NULL,
+                        `positionMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`videoId`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `video_bookmarks` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `videoId` INTEGER NOT NULL,
+                        `positionMs` INTEGER NOT NULL,
+                        `label` TEXT NOT NULL,
+                        `createdAtMs` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_video_bookmarks_videoId` ON `video_bookmarks` (`videoId`)"
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `video_favorites` (
+                        `videoId` INTEGER NOT NULL,
+                        `favoritedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`videoId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `video_track_prefs` (
+                        `videoId` INTEGER NOT NULL,
+                        `subtitleDisabled` INTEGER NOT NULL,
+                        `subtitleTrackKey` TEXT,
+                        `externalSubtitleUri` TEXT,
+                        `subtitleDelayMs` INTEGER NOT NULL,
+                        `audioTrackKey` TEXT,
+                        `audioDelayMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`videoId`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: VgmDatabase? = null
 
@@ -106,7 +188,7 @@ abstract class VgmDatabase : RoomDatabase() {
                     VgmDatabase::class.java,
                     DATABASE_NAME
                 )
-                    .addMigrations(MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                     .build()
                     .also { INSTANCE = it }
             }

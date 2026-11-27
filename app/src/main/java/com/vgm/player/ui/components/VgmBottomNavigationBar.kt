@@ -18,9 +18,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -42,7 +44,8 @@ import com.vgm.player.R
 enum class VgmBottomTab(val tag: String) {
     HOME("home"),
     SEARCH("search"),
-    LIBRARY("library")
+    LIBRARY("library"),
+    VIDEOS("videos")
 }
 
 @Composable
@@ -145,6 +148,19 @@ fun VgmBottomNavigationBar(
                 modifier = Modifier
                     .weight(1f)
                     .testTag("bottom_nav_library")
+            )
+
+            BottomNavItem(
+                label = stringResource(R.string.nav_videos),
+                selectedIcon = Icons.Filled.VideoLibrary,
+                unselectedIcon = Icons.Outlined.VideoLibrary,
+                selected = selectedTab == VgmBottomTab.VIDEOS,
+                activeColor = activeColor,
+                inactiveColor = inactiveColor,
+                onClick = { onSelectTab(VgmBottomTab.VIDEOS) },
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("bottom_nav_videos")
             )
         }
     }

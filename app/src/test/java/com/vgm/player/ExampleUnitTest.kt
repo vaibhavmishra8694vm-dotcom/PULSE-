@@ -39,11 +39,38 @@ import com.vgm.player.ui.components.buildAlphabetIndexMap
 import com.vgm.player.ui.library.LibraryViewModel
 import com.vgm.player.ui.library.PermissionState
 import com.vgm.player.ui.library.buildQuickAccessSongs
+import com.vgm.player.data.preferences.VideoPreferences
+import com.vgm.player.data.preferences.VideoPreferencesRepository
+import com.vgm.player.domain.model.AbRepeatState
+import com.vgm.player.domain.model.MIN_AB_REPEAT_SPAN_MS
+import com.vgm.player.domain.model.SubtitleDelayShifter
+import com.vgm.player.domain.model.Video
+import com.vgm.player.domain.model.VideoAspectRatioMode
+import com.vgm.player.domain.model.VideoDecoderMode
+import com.vgm.player.domain.model.VideoOrientationMode
+import com.vgm.player.domain.model.VideoRepeatMode
+import com.vgm.player.domain.model.VideoSortDirection
+import com.vgm.player.domain.model.VideoSortField
+import com.vgm.player.domain.model.VideoSortPreference
+import com.vgm.player.domain.model.computePositionToPersistMs
+import com.vgm.player.domain.model.formatVideoSpeed
+import com.vgm.player.domain.model.formatVideoTimestamp
+import com.vgm.player.domain.model.nextAbRepeatState
+import com.vgm.player.domain.model.resolveAbRepeatJumpTargetMs
+import com.vgm.player.domain.model.resolveResumePositionMs
+import com.vgm.player.domain.model.selectNextVideoIndex
+import com.vgm.player.domain.model.selectPreviousVideoIndex
+import com.vgm.player.domain.repository.VideoRepository
 import com.vgm.player.ui.player.MiniPlayerFallbackColor
 import com.vgm.player.ui.player.calculateContrastingOnColor
 import com.vgm.player.ui.player.deriveMiniPlayerColor
 import com.vgm.player.ui.player.deriveNowPlayingPalette
 import com.vgm.player.ui.player.ensureReadableAccent
+import com.vgm.player.ui.videos.VideoPermissionState
+import com.vgm.player.ui.videos.VideosViewModel
+import com.vgm.player.ui.videos.buildVideoFolders
+import com.vgm.player.ui.videos.filterRecentVideos
+import com.vgm.player.ui.videos.sortVideos
 import java.io.ByteArrayOutputStream
 import java.nio.charset.StandardCharsets
 import kotlinx.coroutines.CompletableDeferred
@@ -1345,6 +1372,507 @@ class ExampleUnitTest {
         assertTrue(viewModel.uiState.value.artists.isEmpty())
 
         job.cancel()
+    }
+
+    @Test
+    fun buildVideoFolders_groupsByFolderFiltersHiddenTracksNewBadgeAndSorts() {
+        val v1 = Video(
+            id = 1L,
+            title = "Zeta Clip",
+            displayName = "zeta.mp4",
+            durationMs = 90_000L,
+            sizeBytes = 50_000_000L,
+            width = 1920,
+            height = 1080,
+            folderName = "Camera",
+            folderPath = "DCIM/Camera",
+            dateAddedSeconds = 1_700_000_100L,
+            contentUri = "content://media/external/video/media/1"
+        )
+        val v2 = Video(
+            id = 2L,
+            title = "Alpha Clip",
+            displayName = "alpha.mp4",
+            durationMs = 30_000L,
+            sizeBytes = 10_000_000L,
+            width = 1280,
+            height = 720,
+            folderName = "Camera",
+            folderPath = "DCIM/Camera",
+            dateAddedSeconds = 1_700_000_500L,
+            contentUri = "content://media/external/video/media/2"
+        )
+        val v3 = Video(
+            id = 3L,
+            title = "Boss Fight",
+            displayName = "boss.mkv",
+            durationMs = 300_000L,
+            sizeBytes = 200_000_000L,
+            width = 3840,
+            height = 2160,
+            folderName = "Downloads",
+            folderPath = "Download",
+            dateAddedSeconds = 1_700_000_200L,
+            contentUri = "content://media/external/video/media/3"
+        )
+        val v4 = Video(
+            id = 4L,
+            title = "Secret",
+            displayName = "secret.mp4",
+            durationMs = 15_000L,
+            sizeBytes = 5_000_000L,
+            width = 640,
+            height = 360,
+            folderName = "HiddenDir",
+            folderPath = "Movies/HiddenDir",
+            dateAddedSeconds = 1_700_000_900L,
+            contentUri = "content://media/external/video/media/4"
+        )
+
+        val folders = buildVideoFolders(
+            videos = listOf(v1, v2, v3, v4),
+            hiddenFolderKeys = setOf("movies/hiddendir"),
+            seenVideoIds = setOf(3L),
+            sortPreference = VideoSortPreference(VideoSortField.NAME, VideoSortDirection.ASC)
+        )
+
+        assertEquals(2, folders.size)
+        assertEquals("Camera", folders[0].name)
+        assertEquals(2, folders[0].videoCount)
+        assertTrue(folders[0].hasNewVideos)
+        assertEquals(listOf(2L, 1L), folders[0].videos.map { it.id })
+
+        assertEquals("Downloads", folders[1].name)
+        assertEquals(1, folders[1].videoCount)
+        assertFalse(folders[1].hasNewVideos)
+
+        // Verify sort by size DESC and duration ASC
+        val bySizeDesc = sortVideos(
+            listOf(v1, v2, v3),
+            VideoSortPreference(VideoSortField.SIZE, VideoSortDirection.DESC)
+        )
+        assertEquals(listOf(3L, 1L, 2L), bySizeDesc.map { it.id })
+
+        val byDurationAsc = sortVideos(
+            listOf(v1, v2, v3),
+            VideoSortPreference(VideoSortField.DURATION, VideoSortDirection.ASC)
+        )
+        assertEquals(listOf(2L, 1L, 3L), byDurationAsc.map { it.id })
+    }
+
+    @Test
+    fun filterRecentVideos_includesOnlyLastSevenDaysAndHandlesBoundary() {
+        val now = 1_700_700_000L
+        val sevenDaysSeconds = 7L * 86_400L
+
+        val justAdded = Video(1L, "Today", "today.mp4", 60_000L, 1000L, 1920, 1080, "Cam", "DCIM", now - 3_600L, "u1")
+        val exactBoundary = Video(2L, "Boundary", "b.mp4", 60_000L, 1000L, 1920, 1080, "Cam", "DCIM", now - sevenDaysSeconds, "u2")
+        val tooOld = Video(3L, "Old", "old.mp4", 60_000L, 1000L, 1920, 1080, "Cam", "DCIM", now - sevenDaysSeconds - 1L, "u3")
+
+        val recent = filterRecentVideos(listOf(justAdded, exactBoundary, tooOld), nowEpochSeconds = now)
+        assertEquals(listOf(1L, 2L), recent.map { it.id })
+    }
+
+    @Test
+    fun videosViewModel_gatesInitialLoadDebouncesSearchSupportsSelectionAndDeleteRename() = runTest {
+        val scanGate = CompletableDeferred<Unit>()
+        val now = 1_700_700_000L
+        val v1 = Video(1L, "Mario Speedrun", "mario.mp4", 120_000L, 20_000_000L, 1920, 1080, "Games", "Movies/Games", now - 100L, "u1", watchedPositionMs = 60_000L)
+        val v2 = Video(2L, "Zelda Trailer", "zelda.mp4", 60_000L, 10_000_000L, 1280, 720, "Games", "Movies/Games", now - 900_000L, "u2")
+        val videosFlow = MutableStateFlow<List<Video>>(emptyList())
+        val prefsFlow = MutableStateFlow(VideoPreferences())
+
+        val fakeVideoRepo = object : VideoRepository {
+            override fun observeVideos(): Flow<List<Video>> = videosFlow
+            override suspend fun getCachedVideoCount(): Int = videosFlow.value.size
+            override suspend fun rescanDeviceVideos(): Int {
+                scanGate.await()
+                videosFlow.value = listOf(v1, v2)
+                return 2
+            }
+            override suspend fun purgeDeletedVideos(videoIds: List<Long>) {
+                videosFlow.value = videosFlow.value.filterNot { it.id in videoIds }
+            }
+            override suspend fun updateVideoName(videoId: Long, newTitle: String, newDisplayName: String) {
+                videosFlow.value = videosFlow.value.map {
+                    if (it.id == videoId) it.copy(title = newTitle, displayName = newDisplayName) else it
+                }
+            }
+            override suspend fun saveWatchProgress(videoId: Long, positionMs: Long) = Unit
+        }
+        val fakePrefsRepo = object : VideoPreferencesRepository {
+            override val videoPreferences: Flow<VideoPreferences> = prefsFlow
+            override suspend fun setSortPreference(preference: VideoSortPreference) {
+                prefsFlow.update { it.copy(sortPreference = preference) }
+            }
+            override suspend fun hideFolder(folderKey: String) {
+                prefsFlow.update { it.copy(hiddenFolderKeys = it.hiddenFolderKeys + folderKey) }
+            }
+            override suspend fun unhideFolder(folderKey: String) {
+                prefsFlow.update { it.copy(hiddenFolderKeys = it.hiddenFolderKeys - folderKey) }
+            }
+            override suspend fun markVideosSeen(videoIds: Collection<Long>) {
+                prefsFlow.update { it.copy(seenVideoIds = it.seenVideoIds + videoIds) }
+            }
+        }
+
+        val viewModel = VideosViewModel(
+            videoRepository = fakeVideoRepo,
+            videoPreferencesRepository = fakePrefsRepo,
+            nowEpochSecondsProvider = { now }
+        )
+        val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect()
+        }
+
+        assertEquals(VideoPermissionState.RATIONALE, viewModel.uiState.value.permissionState)
+        assertFalse(viewModel.uiState.value.hasCompletedInitialLoad)
+
+        // Opening Videos tab with permission starts scan; hasCompletedInitialLoad stays false until scan completes
+        viewModel.onVideosTabOpened(hasPermission = true)
+        assertEquals(VideoPermissionState.GRANTED, viewModel.uiState.value.permissionState)
+        assertFalse(viewModel.uiState.value.hasCompletedInitialLoad)
+
+        scanGate.complete(Unit)
+        assertTrue(viewModel.uiState.value.hasCompletedInitialLoad)
+        assertEquals(2, viewModel.uiState.value.visibleVideos.size)
+        assertEquals(1, viewModel.uiState.value.recentVideos.size)
+        assertEquals(1, viewModel.uiState.value.folders.size)
+        assertTrue(viewModel.uiState.value.folders.first().hasNewVideos)
+        assertEquals(0.5f, viewModel.uiState.value.visibleVideos.first { it.id == 1L }.watchProgressFraction, 0.01f)
+
+        // Mark folder seen clears NEW badge
+        viewModel.onMarkFolderSeen(viewModel.uiState.value.folders.first())
+        assertFalse(viewModel.uiState.value.folders.first().hasNewVideos)
+
+        // 200ms debounced title search
+        viewModel.onOpenSearch()
+        viewModel.onSearchQueryChange("Zelda")
+        advanceTimeBy(100L)
+        assertEquals(2, viewModel.uiState.value.searchResults.size)
+        advanceTimeBy(150L)
+        assertEquals(listOf(2L), viewModel.uiState.value.searchResults.map { it.id })
+        viewModel.onCloseSearch()
+
+        // Multi-select + rename + delete
+        viewModel.onEnterSelectionMode(1L)
+        assertTrue(viewModel.uiState.value.isSelectionMode)
+        assertEquals(setOf(1L), viewModel.uiState.value.selectedVideoIds)
+        viewModel.onSelectAllVideos(viewModel.uiState.value.visibleVideos)
+        assertEquals(setOf(1L, 2L), viewModel.uiState.value.selectedVideoIds)
+        viewModel.onExitSelectionMode()
+        assertFalse(viewModel.uiState.value.isSelectionMode)
+
+        viewModel.onVideoRenamedOnDevice(1L, "Mario 120 Star", "Mario 120 Star.mp4", "Video renamed")
+        assertEquals("Mario 120 Star", viewModel.uiState.value.findVideoById(1L)?.title)
+
+        viewModel.onVideosDeletedFromDevice(listOf(2L), "Video deleted")
+        assertEquals(listOf(1L), viewModel.uiState.value.visibleVideos.map { it.id })
+
+        job.cancel()
+    }
+
+    @Test
+    fun videoResumePositionLogic_resumesMidVideoAndRestartsWithinLast3Seconds() {
+        val duration = 120_000L
+
+        // Zero or negative restarts from 0
+        assertEquals(0L, resolveResumePositionMs(0L, duration))
+        assertEquals(0L, resolveResumePositionMs(-5_000L, duration))
+
+        // Mid-video resumes accurately
+        assertEquals(42_500L, resolveResumePositionMs(42_500L, duration))
+
+        // Just before the 3-second end threshold still resumes
+        assertEquals(116_999L, resolveResumePositionMs(116_999L, duration))
+
+        // Exactly 3 seconds remaining or less restarts from 0
+        assertEquals(0L, resolveResumePositionMs(117_000L, duration))
+        assertEquals(0L, resolveResumePositionMs(119_500L, duration))
+        assertEquals(0L, resolveResumePositionMs(125_000L, duration))
+
+        // Unknown duration preserves positive saved position
+        assertEquals(30_000L, resolveResumePositionMs(30_000L, 0L))
+
+        // Persist helper saves mid-video and clears to 0 near the end
+        assertEquals(0L, computePositionToPersistMs(0L, duration))
+        assertEquals(0L, computePositionToPersistMs(-100L, duration))
+        assertEquals(65_000L, computePositionToPersistMs(65_000L, duration))
+        assertEquals(0L, computePositionToPersistMs(117_000L, duration))
+        assertEquals(0L, computePositionToPersistMs(120_000L, duration))
+    }
+
+    @Test
+    fun videoRepeatAndNextSelectionLogic_handlesAllModesAndAutoPlayNext() {
+        // ORDER mode
+        assertEquals(
+            1,
+            selectNextVideoIndex(
+                currentIndex = 0,
+                queueSize = 3,
+                repeatMode = VideoRepeatMode.ORDER,
+                autoPlayNext = true,
+                isManualNext = false
+            )
+        )
+        assertNull(
+            selectNextVideoIndex(
+                currentIndex = 2,
+                queueSize = 3,
+                repeatMode = VideoRepeatMode.ORDER,
+                autoPlayNext = true,
+                isManualNext = false
+            )
+        )
+        // ORDER respects autoPlayNext = false on completion, but still advances on manual Next
+        assertNull(
+            selectNextVideoIndex(
+                currentIndex = 0,
+                queueSize = 3,
+                repeatMode = VideoRepeatMode.ORDER,
+                autoPlayNext = false,
+                isManualNext = false
+            )
+        )
+        assertEquals(
+            1,
+            selectNextVideoIndex(
+                currentIndex = 0,
+                queueSize = 3,
+                repeatMode = VideoRepeatMode.ORDER,
+                autoPlayNext = false,
+                isManualNext = true
+            )
+        )
+
+        // REPEAT_ONE loops current video even if autoPlayNext is false; manual Next advances and wraps
+        assertEquals(
+            1,
+            selectNextVideoIndex(
+                currentIndex = 1,
+                queueSize = 3,
+                repeatMode = VideoRepeatMode.REPEAT_ONE,
+                autoPlayNext = false,
+                isManualNext = false
+            )
+        )
+        assertEquals(
+            0,
+            selectNextVideoIndex(
+                currentIndex = 2,
+                queueSize = 3,
+                repeatMode = VideoRepeatMode.REPEAT_ONE,
+                autoPlayNext = false,
+                isManualNext = true
+            )
+        )
+
+        // REPEAT_ALL wraps around when autoPlayNext = true, stops when autoPlayNext = false
+        assertEquals(
+            0,
+            selectNextVideoIndex(
+                currentIndex = 2,
+                queueSize = 3,
+                repeatMode = VideoRepeatMode.REPEAT_ALL,
+                autoPlayNext = true,
+                isManualNext = false
+            )
+        )
+        assertNull(
+            selectNextVideoIndex(
+                currentIndex = 1,
+                queueSize = 3,
+                repeatMode = VideoRepeatMode.REPEAT_ALL,
+                autoPlayNext = false,
+                isManualNext = false
+            )
+        )
+
+        // STOP_AFTER_CURRENT never auto-advances on completion, even with autoPlayNext = true
+        assertNull(
+            selectNextVideoIndex(
+                currentIndex = 0,
+                queueSize = 3,
+                repeatMode = VideoRepeatMode.STOP_AFTER_CURRENT,
+                autoPlayNext = true,
+                isManualNext = false
+            )
+        )
+        assertEquals(
+            1,
+            selectNextVideoIndex(
+                currentIndex = 0,
+                queueSize = 3,
+                repeatMode = VideoRepeatMode.STOP_AFTER_CURRENT,
+                autoPlayNext = true,
+                isManualNext = true
+            )
+        )
+
+        // SHUFFLE picks a different index than currentIndex when queueSize > 1
+        val shuffledFrom1 = selectNextVideoIndex(
+            currentIndex = 1,
+            queueSize = 3,
+            repeatMode = VideoRepeatMode.SHUFFLE,
+            autoPlayNext = true,
+            isManualNext = false,
+            randomInt = { 1 } // maps raw 1 >= currentIndex(1) -> 2
+        )
+        assertEquals(2, shuffledFrom1)
+        val shuffledFrom1Zero = selectNextVideoIndex(
+            currentIndex = 1,
+            queueSize = 3,
+            repeatMode = VideoRepeatMode.SHUFFLE,
+            autoPlayNext = true,
+            isManualNext = false,
+            randomInt = { 0 } // maps raw 0 < currentIndex(1) -> 0
+        )
+        assertEquals(0, shuffledFrom1Zero)
+        assertNull(
+            selectNextVideoIndex(
+                currentIndex = 0,
+                queueSize = 1,
+                repeatMode = VideoRepeatMode.SHUFFLE,
+                autoPlayNext = true,
+                isManualNext = false
+            )
+        )
+
+        // Previous index logic
+        assertEquals(1, selectPreviousVideoIndex(2, 3, VideoRepeatMode.ORDER))
+        assertNull(selectPreviousVideoIndex(0, 3, VideoRepeatMode.ORDER))
+        assertEquals(2, selectPreviousVideoIndex(0, 3, VideoRepeatMode.REPEAT_ALL))
+        assertNull(selectPreviousVideoIndex(0, 0, VideoRepeatMode.REPEAT_ALL))
+    }
+
+    @Test
+    fun videoPlayerOptionFormattersAndCycles_workAccurately() {
+        assertEquals("00:00", formatVideoTimestamp(0L))
+        assertEquals("02:05", formatVideoTimestamp(125_000L))
+        assertEquals("1:01:09", formatVideoTimestamp(3_669_000L))
+
+        assertEquals("0.25x", formatVideoSpeed(0.25f))
+        assertEquals("1x", formatVideoSpeed(1.0f))
+        assertEquals("1.5x", formatVideoSpeed(1.5f))
+        assertEquals("8x", formatVideoSpeed(8.0f))
+        assertEquals("8x", formatVideoSpeed(12.0f))
+
+        assertEquals(VideoDecoderMode.SW, VideoDecoderMode.HW.toggled())
+        assertEquals(VideoDecoderMode.HW, VideoDecoderMode.SW.toggled())
+        assertEquals(VideoOrientationMode.LANDSCAPE, VideoOrientationMode.AUTO.next())
+        assertEquals(VideoOrientationMode.PORTRAIT, VideoOrientationMode.LANDSCAPE.next())
+        assertEquals(VideoOrientationMode.AUTO, VideoOrientationMode.PORTRAIT.next())
+        assertEquals(VideoAspectRatioMode.FILL, VideoAspectRatioMode.FIT.next())
+    }
+
+    @Test
+    fun abRepeatLogic_setsAAndBAutoSwapsEnforcesMinimumSpanLoopsAndClears() {
+        val duration = 120_000L
+
+        // Step 1: First tap sets point A
+        val step1 = nextAbRepeatState(AbRepeatState(), currentPositionMs = 15_000L, durationMs = duration)
+        assertTrue(step1.hasPointA)
+        assertFalse(step1.isLooping)
+        assertEquals(15_000L, step1.pointAMs)
+        assertNull(step1.pointBMs)
+        assertNull(resolveAbRepeatJumpTargetMs(step1, 20_000L))
+
+        // Step 2: Second tap sets point B and activates loop
+        val step2 = nextAbRepeatState(step1, currentPositionMs = 30_000L, durationMs = duration)
+        assertTrue(step2.isLooping)
+        assertEquals(15_000L, step2.pointAMs)
+        assertEquals(30_000L, step2.pointBMs)
+        assertNull(resolveAbRepeatJumpTargetMs(step2, 29_999L))
+        assertEquals(15_000L, resolveAbRepeatJumpTargetMs(step2, 30_000L))
+        assertEquals(15_000L, resolveAbRepeatJumpTargetMs(step2, 32_500L))
+
+        // Step 3: Third tap clears both A and B
+        val step3 = nextAbRepeatState(step2, currentPositionMs = 20_000L, durationMs = duration)
+        assertFalse(step3.hasPointA)
+        assertFalse(step3.isLooping)
+        assertNull(step3.pointAMs)
+        assertNull(step3.pointBMs)
+
+        // Reverse order (B tapped earlier than A) auto-swaps to ordered [A, B]
+        val swapped = nextAbRepeatState(
+            AbRepeatState(pointAMs = 40_000L),
+            currentPositionMs = 12_000L,
+            durationMs = duration
+        )
+        assertEquals(12_000L, swapped.pointAMs)
+        assertEquals(40_000L, swapped.pointBMs)
+
+        // Too-small span is expanded to at least MIN_AB_REPEAT_SPAN_MS
+        val expanded = nextAbRepeatState(
+            AbRepeatState(pointAMs = 10_000L),
+            currentPositionMs = 10_100L,
+            durationMs = duration
+        )
+        assertEquals(10_000L, expanded.pointAMs)
+        assertEquals(10_000L + MIN_AB_REPEAT_SPAN_MS, expanded.pointBMs)
+
+        // At exact end of video where no valid span exists, clears safely
+        val atEnd = nextAbRepeatState(
+            AbRepeatState(pointAMs = duration),
+            currentPositionMs = duration,
+            durationMs = duration
+        )
+        assertFalse(atEnd.isLooping)
+        assertNull(atEnd.pointAMs)
+    }
+
+    @Test
+    fun subtitleDelayShifter_shiftsSrtVttAndAssTimestampsAndClampsAtZero() {
+        // Zero offset returns unchanged content
+        val rawSrt = """
+            1
+            00:00:00,400 --> 00:00:02,000
+            Opening line
+
+            2
+            00:01:59,800 --> 00:02:01,500
+            Second line
+        """.trimIndent()
+        assertEquals(rawSrt, SubtitleDelayShifter.shiftSubtitleContent(rawSrt, "srt", 0L))
+
+        // Positive +300ms SRT shift crosses minute boundary accurately
+        val srtPlus = SubtitleDelayShifter.shiftSubtitleContent(rawSrt, ".srt", 300L)
+        assertTrue(srtPlus.contains("00:00:00,700 --> 00:00:02,300"))
+        assertTrue(srtPlus.contains("00:02:00,100 --> 00:02:01,800"))
+
+        // Negative -600ms SRT shift clamps first start timestamp to 00:00:00,000
+        val srtMinus = SubtitleDelayShifter.shiftSubtitleContent(rawSrt, "srt", -600L)
+        assertTrue(srtMinus.contains("00:00:00,000 --> 00:00:01,400"))
+        assertTrue(srtMinus.contains("00:01:59,200 --> 00:02:00,900"))
+
+        // VTT supports both MM:SS.mmm and HH:MM:SS.mmm
+        val rawVtt = """
+            WEBVTT
+
+            00:01.200 --> 00:03.500
+            Short form cue
+
+            01:00:00.100 --> 01:00:02.000
+            Long form cue
+        """.trimIndent()
+        val vttPlus = SubtitleDelayShifter.shiftSubtitleContent(rawVtt, "vtt", 500L)
+        assertTrue(vttPlus.contains("00:00:01.700 --> 00:00:04.000"))
+        assertTrue(vttPlus.contains("01:00:00.600 --> 01:00:02.500"))
+
+        val vttMinus = SubtitleDelayShifter.shiftSubtitleContent(rawVtt, "vtt", -2_000L)
+        assertTrue(vttMinus.contains("00:00:00.000 --> 00:00:01.500"))
+        assertTrue(vttMinus.contains("00:59:58.100 --> 01:00:00.000"))
+
+        // ASS/SSA centisecond timestamps shift while preserving metadata columns & text
+        val rawAss = """
+            [Events]
+            Dialogue: 0,0:00:00.50,0:00:03.25,Default,,0,0,0,,Boss phase starts!
+        """.trimIndent()
+        val assPlus = SubtitleDelayShifter.shiftSubtitleContent(rawAss, "ass", 250L)
+        assertTrue(assPlus.contains("Dialogue: 0,0:00:00.75,0:00:03.50,Default,,0,0,0,,Boss phase starts!"))
+
+        val assMinus = SubtitleDelayShifter.shiftSubtitleContent(rawAss, "ssa", -1_000L)
+        assertTrue(assMinus.contains("Dialogue: 0,0:00:00.00,0:00:02.25,Default,,0,0,0,,Boss phase starts!"))
     }
 
     private fun bigEndianBytes(value: Int): ByteArray = byteArrayOf(

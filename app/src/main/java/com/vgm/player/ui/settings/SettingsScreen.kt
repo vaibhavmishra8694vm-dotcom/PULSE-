@@ -33,14 +33,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Brightness6
 import androidx.compose.material.icons.rounded.BrightnessMedium
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
@@ -48,11 +52,14 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.ScreenLockPortrait
+import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Waves
@@ -84,10 +91,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.vgm.player.BuildConfig
 import com.vgm.player.R
+import com.vgm.player.data.preferences.VideoPreferences
 import com.vgm.player.domain.model.AppSettings
 import com.vgm.player.domain.model.AppThemeMode
 import com.vgm.player.domain.model.DeviceFolder
+import com.vgm.player.domain.model.SubtitleBackgroundOption
+import com.vgm.player.domain.model.SubtitleColorOption
+import com.vgm.player.domain.model.SubtitleStyleSettings
+import com.vgm.player.domain.model.VideoAspectRatioMode
+import com.vgm.player.domain.model.VideoDecoderMode
+import com.vgm.player.domain.model.VideoOrientationMode
 import com.vgm.player.ui.components.AmbientGlassBackground
+import com.vgm.player.ui.videos.player.aspectRatioLabelRes
+import com.vgm.player.ui.videos.player.orientationModeLabelRes
+import kotlin.math.roundToInt
 
 private data class SettingRowSpec(
     val id: String,
@@ -131,6 +148,15 @@ fun SettingsScreen(
     onSetKeepScreenOnNowPlaying: (Boolean) -> Unit,
     onSetPrivateSession: (Boolean) -> Unit,
     onClearListeningHistoryAndStats: () -> Unit,
+    videoPreferences: VideoPreferences = VideoPreferences(),
+    onSetVideoAutoPlayNext: (Boolean) -> Unit = {},
+    onToggleVideoDecoderMode: () -> Unit = {},
+    onSetVideoAspectRatioMode: (VideoAspectRatioMode) -> Unit = {},
+    onSetVideoOrientationMode: (VideoOrientationMode) -> Unit = {},
+    onSetVideoRememberBrightness: (Boolean) -> Unit = {},
+    onSetVideoDoubleTapSeekSeconds: (Int) -> Unit = {},
+    onSetVideoSubtitleStyle: (SubtitleStyleSettings) -> Unit = {},
+    onSetVideoBackgroundPlayEnabled: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
@@ -144,6 +170,10 @@ fun SettingsScreen(
     var showExcludedFoldersDialog by rememberSaveable { mutableStateOf(false) }
     var showClearHistoryDialog by rememberSaveable { mutableStateOf(false) }
     var showLicensesDialog by rememberSaveable { mutableStateOf(false) }
+    var showVideoAspectDialog by rememberSaveable { mutableStateOf(false) }
+    var showVideoOrientationDialog by rememberSaveable { mutableStateOf(false) }
+    var showVideoDoubleTapDialog by rememberSaveable { mutableStateOf(false) }
+    var showVideoSubtitleDefaultsDialog by rememberSaveable { mutableStateOf(false) }
 
     val primaryColor = MaterialTheme.colorScheme.primary
     val neutralIconColor = MaterialTheme.colorScheme.onSurface
@@ -206,6 +236,114 @@ fun SettingsScreen(
                     iconTint = primaryColor,
                     checked = settings.audioFocusAndHeadset,
                     onCheckedChange = onSetAudioFocusAndHeadset
+                )
+            )
+        ),
+        SettingGroupSpec(
+            title = stringResource(R.string.settings_group_video),
+            rows = listOf(
+                SettingRowSpec(
+                    id = "video_decoder",
+                    title = stringResource(R.string.settings_video_decoder_title),
+                    subtitle = stringResource(
+                        R.string.settings_video_decoder_subtitle,
+                        stringResource(
+                            if (videoPreferences.decoderMode == VideoDecoderMode.HW) {
+                                R.string.video_player_decoder_hw_full
+                            } else {
+                                R.string.video_player_decoder_sw_full
+                            }
+                        )
+                    ),
+                    icon = Icons.Rounded.Memory,
+                    iconTint = primaryColor,
+                    onClick = onToggleVideoDecoderMode
+                ),
+                SettingRowSpec(
+                    id = "video_aspect_ratio",
+                    title = stringResource(R.string.settings_video_aspect_title),
+                    subtitle = stringResource(
+                        R.string.settings_video_aspect_subtitle,
+                        stringResource(aspectRatioLabelRes(videoPreferences.aspectRatioMode))
+                    ),
+                    icon = Icons.Rounded.AspectRatio,
+                    iconTint = neutralIconColor,
+                    onClick = { showVideoAspectDialog = true }
+                ),
+                SettingRowSpec(
+                    id = "video_orientation_lock",
+                    title = stringResource(R.string.settings_video_orientation_title),
+                    subtitle = stringResource(
+                        R.string.settings_video_orientation_subtitle,
+                        stringResource(orientationModeLabelRes(videoPreferences.orientationMode))
+                    ),
+                    icon = Icons.Rounded.ScreenRotation,
+                    iconTint = neutralIconColor,
+                    onClick = { showVideoOrientationDialog = true }
+                ),
+                SettingRowSpec(
+                    id = "video_auto_play_next",
+                    title = stringResource(R.string.settings_video_auto_play_next_title),
+                    subtitle = stringResource(R.string.settings_video_auto_play_next_subtitle),
+                    icon = Icons.Rounded.SkipNext,
+                    iconTint = primaryColor,
+                    checked = videoPreferences.autoPlayNext,
+                    onCheckedChange = onSetVideoAutoPlayNext
+                ),
+                SettingRowSpec(
+                    id = "video_remember_brightness",
+                    title = stringResource(R.string.settings_video_remember_brightness_title),
+                    subtitle = stringResource(R.string.settings_video_remember_brightness_subtitle),
+                    icon = Icons.Rounded.Brightness6,
+                    iconTint = neutralIconColor,
+                    checked = videoPreferences.rememberBrightness,
+                    onCheckedChange = onSetVideoRememberBrightness
+                ),
+                SettingRowSpec(
+                    id = "video_double_tap_seek",
+                    title = stringResource(R.string.settings_video_double_tap_title),
+                    subtitle = stringResource(
+                        R.string.settings_video_double_tap_subtitle,
+                        videoPreferences.doubleTapSeekSeconds
+                    ),
+                    icon = Icons.Rounded.FastForward,
+                    iconTint = primaryColor,
+                    onClick = { showVideoDoubleTapDialog = true }
+                ),
+                SettingRowSpec(
+                    id = "video_subtitle_defaults",
+                    title = stringResource(R.string.settings_video_subtitle_defaults_title),
+                    subtitle = stringResource(
+                        R.string.settings_video_subtitle_defaults_subtitle,
+                        videoPreferences.subtitleStyle.textSizeSp.roundToInt(),
+                        stringResource(
+                            when (videoPreferences.subtitleStyle.textColor) {
+                                SubtitleColorOption.WHITE -> R.string.video_subtitles_color_white
+                                SubtitleColorOption.YELLOW -> R.string.video_subtitles_color_yellow
+                                SubtitleColorOption.GREEN -> R.string.video_subtitles_color_green
+                                SubtitleColorOption.CYAN -> R.string.video_subtitles_color_cyan
+                            }
+                        ),
+                        stringResource(
+                            when (videoPreferences.subtitleStyle.background) {
+                                SubtitleBackgroundOption.SEMI_TRANSPARENT -> R.string.video_subtitles_bg_semi
+                                SubtitleBackgroundOption.SOLID_BLACK -> R.string.video_subtitles_bg_solid
+                                SubtitleBackgroundOption.NONE -> R.string.video_subtitles_bg_none
+                            }
+                        )
+                    ),
+                    icon = Icons.Rounded.ClosedCaption,
+                    iconTint = neutralIconColor,
+                    onClick = { showVideoSubtitleDefaultsDialog = true }
+                ),
+                SettingRowSpec(
+                    id = "video_background_play",
+                    title = stringResource(R.string.settings_video_background_play_title),
+                    subtitle = stringResource(R.string.settings_video_background_play_subtitle),
+                    icon = Icons.Rounded.Headphones,
+                    iconTint = primaryColor,
+                    checked = videoPreferences.backgroundPlayEnabled,
+                    onCheckedChange = onSetVideoBackgroundPlayEnabled
                 )
             )
         ),
@@ -645,6 +783,38 @@ fun SettingsScreen(
     if (showLicensesDialog) {
         OpenSourceLicensesDialog(
             onDismiss = { showLicensesDialog = false }
+        )
+    }
+
+    if (showVideoAspectDialog) {
+        VideoAspectRatioSettingsDialog(
+            currentMode = videoPreferences.aspectRatioMode,
+            onSelectMode = onSetVideoAspectRatioMode,
+            onDismiss = { showVideoAspectDialog = false }
+        )
+    }
+
+    if (showVideoOrientationDialog) {
+        VideoOrientationSettingsDialog(
+            currentMode = videoPreferences.orientationMode,
+            onSelectMode = onSetVideoOrientationMode,
+            onDismiss = { showVideoOrientationDialog = false }
+        )
+    }
+
+    if (showVideoDoubleTapDialog) {
+        VideoDoubleTapSeekDialog(
+            currentSeconds = videoPreferences.doubleTapSeekSeconds,
+            onConfirm = onSetVideoDoubleTapSeekSeconds,
+            onDismiss = { showVideoDoubleTapDialog = false }
+        )
+    }
+
+    if (showVideoSubtitleDefaultsDialog) {
+        VideoSubtitleDefaultsDialog(
+            currentStyle = videoPreferences.subtitleStyle,
+            onUpdateStyle = onSetVideoSubtitleStyle,
+            onDismiss = { showVideoSubtitleDefaultsDialog = false }
         )
     }
 }

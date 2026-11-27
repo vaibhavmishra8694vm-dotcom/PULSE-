@@ -1,0 +1,46 @@
+package com.vgm.player.ui.videos
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import com.vgm.player.R
+import com.vgm.player.domain.model.Video
+
+fun shareVideos(
+    context: Context,
+    videos: List<Video>,
+    onFailure: () -> Unit
+) {
+    if (videos.isEmpty()) return
+    runCatching {
+        if (videos.size == 1) {
+            val video = videos.first()
+            val uri = Uri.parse(video.contentUri)
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = video.mimeType ?: "video/*"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, video.title)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val chooser = Intent.createChooser(
+                sendIntent,
+                context.getString(R.string.videos_share_title, video.title)
+            )
+            context.startActivity(chooser)
+        } else {
+            val uris = ArrayList(videos.map { Uri.parse(it.contentUri) })
+            val sendIntent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = "video/*"
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val chooser = Intent.createChooser(
+                sendIntent,
+                context.getString(R.string.videos_share_multi_title, videos.size)
+            )
+            context.startActivity(chooser)
+        }
+    }.onFailure {
+        onFailure()
+    }
+}

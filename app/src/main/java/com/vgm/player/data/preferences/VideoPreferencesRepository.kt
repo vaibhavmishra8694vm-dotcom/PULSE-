@@ -1,0 +1,247 @@
+package com.vgm.player.data.preferences
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.vgm.player.domain.model.MAX_DOUBLE_TAP_SEEK_SECONDS
+import com.vgm.player.domain.model.MIN_DOUBLE_TAP_SEEK_SECONDS
+import com.vgm.player.domain.model.SubtitleBackgroundOption
+import com.vgm.player.domain.model.SubtitleColorOption
+import com.vgm.player.domain.model.SubtitleStyleSettings
+import com.vgm.player.domain.model.VideoAspectRatioMode
+import com.vgm.player.domain.model.VideoDecoderMode
+import com.vgm.player.domain.model.VideoOrientationMode
+import com.vgm.player.domain.model.VideoRepeatMode
+import com.vgm.player.domain.model.VideoSortDirection
+import com.vgm.player.domain.model.VideoSortField
+import com.vgm.player.domain.model.VideoSortPreference
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import java.io.IOException
+
+private val Context.videoPreferencesDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "vgm_video_preferences"
+)
+
+data class VideoPreferences(
+    val sortPreference: VideoSortPreference = VideoSortPreference(),
+    val hiddenFolderKeys: Set<String> = emptySet(),
+    val seenVideoIds: Set<Long> = emptySet(),
+    val decoderMode: VideoDecoderMode = VideoDecoderMode.HW,
+    val aspectRatioMode: VideoAspectRatioMode = VideoAspectRatioMode.FIT,
+    val orientationMode: VideoOrientationMode = VideoOrientationMode.AUTO,
+    val repeatMode: VideoRepeatMode = VideoRepeatMode.ORDER,
+    val autoPlayNext: Boolean = true,
+    val nightModeEnabled: Boolean = false,
+    val nightModeStrength: Float = 0.45f,
+    val rememberBrightness: Boolean = true,
+    val savedBrightness: Float = 0.5f,
+    val doubleTapSeekSeconds: Int = 10,
+    val backgroundPlayEnabled: Boolean = true,
+    val subtitleStyle: SubtitleStyleSettings = SubtitleStyleSettings()
+)
+
+interface VideoPreferencesRepository {
+    val videoPreferences: Flow<VideoPreferences>
+    suspend fun setSortPreference(preference: VideoSortPreference)
+    suspend fun hideFolder(folderKey: String)
+    suspend fun unhideFolder(folderKey: String)
+    suspend fun markVideosSeen(videoIds: Collection<Long>)
+    suspend fun setDecoderMode(mode: VideoDecoderMode) = Unit
+    suspend fun setAspectRatioMode(mode: VideoAspectRatioMode) = Unit
+    suspend fun setOrientationMode(mode: VideoOrientationMode) = Unit
+    suspend fun setRepeatMode(mode: VideoRepeatMode) = Unit
+    suspend fun setAutoPlayNext(enabled: Boolean) = Unit
+    suspend fun setNightModeEnabled(enabled: Boolean) = Unit
+    suspend fun setNightModeStrength(strength: Float) = Unit
+    suspend fun setRememberBrightness(enabled: Boolean) = Unit
+    suspend fun setSavedBrightness(brightness: Float) = Unit
+    suspend fun setDoubleTapSeekSeconds(seconds: Int) = Unit
+    suspend fun setBackgroundPlayEnabled(enabled: Boolean) = Unit
+    suspend fun setSubtitleStyle(style: SubtitleStyleSettings) = Unit
+}
+
+class DataStoreVideoPreferencesRepository(
+    private val context: Context
+) : VideoPreferencesRepository {
+
+    private object Keys {
+        val SORT_FIELD = stringPreferencesKey("video_sort_field")
+        val SORT_DIRECTION = stringPreferencesKey("video_sort_direction")
+        val HIDDEN_FOLDERS = stringSetPreferencesKey("video_hidden_folders")
+        val SEEN_VIDEO_IDS = stringSetPreferencesKey("video_seen_ids")
+        val DECODER_MODE = stringPreferencesKey("video_decoder_mode")
+        val ASPECT_RATIO_MODE = stringPreferencesKey("video_aspect_ratio_mode")
+        val ORIENTATION_MODE = stringPreferencesKey("video_orientation_mode")
+        val REPEAT_MODE = stringPreferencesKey("video_repeat_mode")
+        val AUTO_PLAY_NEXT = booleanPreferencesKey("video_auto_play_next")
+        val NIGHT_MODE_ENABLED = booleanPreferencesKey("video_night_mode_enabled")
+        val NIGHT_MODE_STRENGTH = floatPreferencesKey("video_night_mode_strength")
+        val REMEMBER_BRIGHTNESS = booleanPreferencesKey("video_remember_brightness")
+        val SAVED_BRIGHTNESS = floatPreferencesKey("video_saved_brightness")
+        val DOUBLE_TAP_SEEK_SECONDS = intPreferencesKey("video_double_tap_seek_seconds")
+        val BACKGROUND_PLAY_ENABLED = booleanPreferencesKey("video_background_play_enabled")
+        val SUBTITLE_TEXT_SIZE_SP = floatPreferencesKey("video_subtitle_text_size_sp")
+        val SUBTITLE_TEXT_COLOR = stringPreferencesKey("video_subtitle_text_color")
+        val SUBTITLE_BACKGROUND = stringPreferencesKey("video_subtitle_background")
+        val SUBTITLE_BOTTOM_PADDING_DP = intPreferencesKey("video_subtitle_bottom_padding_dp")
+    }
+
+    override val videoPreferences: Flow<VideoPreferences> = context.videoPreferencesDataStore.data
+        .catch { exception ->
+            if (exception is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw exception
+            }
+        }
+        .map { prefs ->
+            VideoPreferences(
+                sortPreference = VideoSortPreference(
+                    field = VideoSortField.fromKey(prefs[Keys.SORT_FIELD]),
+                    direction = VideoSortDirection.fromKey(prefs[Keys.SORT_DIRECTION])
+                ),
+                hiddenFolderKeys = prefs[Keys.HIDDEN_FOLDERS] ?: emptySet(),
+                seenVideoIds = (prefs[Keys.SEEN_VIDEO_IDS] ?: emptySet())
+                    .mapNotNull { it.toLongOrNull() }
+                    .toSet(),
+                decoderMode = VideoDecoderMode.fromKey(prefs[Keys.DECODER_MODE]),
+                aspectRatioMode = VideoAspectRatioMode.fromKey(prefs[Keys.ASPECT_RATIO_MODE]),
+                orientationMode = VideoOrientationMode.fromKey(prefs[Keys.ORIENTATION_MODE]),
+                repeatMode = VideoRepeatMode.fromKey(prefs[Keys.REPEAT_MODE]),
+                autoPlayNext = prefs[Keys.AUTO_PLAY_NEXT] ?: true,
+                nightModeEnabled = prefs[Keys.NIGHT_MODE_ENABLED] ?: false,
+                nightModeStrength = (prefs[Keys.NIGHT_MODE_STRENGTH] ?: 0.45f).coerceIn(0.1f, 0.85f),
+                rememberBrightness = prefs[Keys.REMEMBER_BRIGHTNESS] ?: true,
+                savedBrightness = (prefs[Keys.SAVED_BRIGHTNESS] ?: 0.5f).coerceIn(0.01f, 1.0f),
+                doubleTapSeekSeconds = (prefs[Keys.DOUBLE_TAP_SEEK_SECONDS] ?: 10)
+                    .coerceIn(MIN_DOUBLE_TAP_SEEK_SECONDS, MAX_DOUBLE_TAP_SEEK_SECONDS),
+                backgroundPlayEnabled = prefs[Keys.BACKGROUND_PLAY_ENABLED] ?: true,
+                subtitleStyle = SubtitleStyleSettings(
+                    textSizeSp = (prefs[Keys.SUBTITLE_TEXT_SIZE_SP] ?: 18f).coerceIn(12f, 36f),
+                    textColor = SubtitleColorOption.fromKey(prefs[Keys.SUBTITLE_TEXT_COLOR]),
+                    background = SubtitleBackgroundOption.fromKey(prefs[Keys.SUBTITLE_BACKGROUND]),
+                    bottomPaddingDp = (prefs[Keys.SUBTITLE_BOTTOM_PADDING_DP] ?: 28).coerceIn(8, 120)
+                )
+            )
+        }
+
+    override suspend fun setSortPreference(preference: VideoSortPreference) {
+        context.videoPreferencesDataStore.edit { prefs ->
+            prefs[Keys.SORT_FIELD] = preference.field.key
+            prefs[Keys.SORT_DIRECTION] = preference.direction.key
+        }
+    }
+
+    override suspend fun hideFolder(folderKey: String) {
+        val normalized = folderKey.trim().lowercase()
+        if (normalized.isEmpty()) return
+        context.videoPreferencesDataStore.edit { prefs ->
+            val current = prefs[Keys.HIDDEN_FOLDERS] ?: emptySet()
+            prefs[Keys.HIDDEN_FOLDERS] = current + normalized
+        }
+    }
+
+    override suspend fun unhideFolder(folderKey: String) {
+        val normalized = folderKey.trim().lowercase()
+        if (normalized.isEmpty()) return
+        context.videoPreferencesDataStore.edit { prefs ->
+            val current = prefs[Keys.HIDDEN_FOLDERS] ?: emptySet()
+            prefs[Keys.HIDDEN_FOLDERS] = current - normalized
+        }
+    }
+
+    override suspend fun markVideosSeen(videoIds: Collection<Long>) {
+        if (videoIds.isEmpty()) return
+        context.videoPreferencesDataStore.edit { prefs ->
+            val current = prefs[Keys.SEEN_VIDEO_IDS] ?: emptySet()
+            val updated = current + videoIds.map { it.toString() }
+            prefs[Keys.SEEN_VIDEO_IDS] = updated
+        }
+    }
+
+    override suspend fun setDecoderMode(mode: VideoDecoderMode) {
+        context.videoPreferencesDataStore.edit { prefs ->
+            prefs[Keys.DECODER_MODE] = mode.key
+        }
+    }
+
+    override suspend fun setAspectRatioMode(mode: VideoAspectRatioMode) {
+        context.videoPreferencesDataStore.edit { prefs ->
+            prefs[Keys.ASPECT_RATIO_MODE] = mode.key
+        }
+    }
+
+    override suspend fun setOrientationMode(mode: VideoOrientationMode) {
+        context.videoPreferencesDataStore.edit { prefs ->
+            prefs[Keys.ORIENTATION_MODE] = mode.key
+        }
+    }
+
+    override suspend fun setRepeatMode(mode: VideoRepeatMode) {
+        context.videoPreferencesDataStore.edit { prefs ->
+            prefs[Keys.REPEAT_MODE] = mode.key
+        }
+    }
+
+    override suspend fun setAutoPlayNext(enabled: Boolean) {
+        context.videoPreferencesDataStore.edit { prefs ->
+            prefs[Keys.AUTO_PLAY_NEXT] = enabled
+        }
+    }
+
+    override suspend fun setNightModeEnabled(enabled: Boolean) {
+        context.videoPreferencesDataStore.edit { prefs ->
+            prefs[Keys.NIGHT_MODE_ENABLED] = enabled
+        }
+    }
+
+    override suspend fun setNightModeStrength(strength: Float) {
+        context.videoPreferencesDataStore.edit { prefs ->
+            prefs[Keys.NIGHT_MODE_STRENGTH] = strength.coerceIn(0.1f, 0.85f)
+        }
+    }
+
+    override suspend fun setRememberBrightness(enabled: Boolean) {
+        context.videoPreferencesDataStore.edit { prefs ->
+            prefs[Keys.REMEMBER_BRIGHTNESS] = enabled
+        }
+    }
+
+    override suspend fun setSavedBrightness(brightness: Float) {
+        context.videoPreferencesDataStore.edit { prefs ->
+            prefs[Keys.SAVED_BRIGHTNESS] = brightness.coerceIn(0.01f, 1.0f)
+        }
+    }
+
+    override suspend fun setDoubleTapSeekSeconds(seconds: Int) {
+        context.videoPreferencesDataStore.edit { prefs ->
+            prefs[Keys.DOUBLE_TAP_SEEK_SECONDS] =
+                seconds.coerceIn(MIN_DOUBLE_TAP_SEEK_SECONDS, MAX_DOUBLE_TAP_SEEK_SECONDS)
+        }
+    }
+
+    override suspend fun setBackgroundPlayEnabled(enabled: Boolean) {
+        context.videoPreferencesDataStore.edit { prefs ->
+            prefs[Keys.BACKGROUND_PLAY_ENABLED] = enabled
+        }
+    }
+
+    override suspend fun setSubtitleStyle(style: SubtitleStyleSettings) {
+        context.videoPreferencesDataStore.edit { prefs ->
+            prefs[Keys.SUBTITLE_TEXT_SIZE_SP] = style.textSizeSp.coerceIn(12f, 36f)
+            prefs[Keys.SUBTITLE_TEXT_COLOR] = style.textColor.key
+            prefs[Keys.SUBTITLE_BACKGROUND] = style.background.key
+            prefs[Keys.SUBTITLE_BOTTOM_PADDING_DP] = style.bottomPaddingDp.coerceIn(8, 120)
+        }
+    }
+}

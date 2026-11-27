@@ -1,0 +1,129 @@
+package com.vgm.player.data.local
+
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import com.vgm.player.domain.model.Video
+import com.vgm.player.domain.model.VideoBookmark
+import com.vgm.player.domain.model.VideoTrackPrefs
+
+@Entity(tableName = "videos")
+data class VideoEntity(
+    @PrimaryKey val id: Long,
+    val title: String,
+    val displayName: String,
+    val durationMs: Long,
+    val sizeBytes: Long,
+    val width: Int,
+    val height: Int,
+    val folderName: String,
+    val folderPath: String,
+    val dateAddedSeconds: Long,
+    val contentUri: String,
+    val mimeType: String? = null,
+    val filePath: String? = null
+)
+
+@Entity(tableName = "video_progress")
+data class VideoProgressEntity(
+    @PrimaryKey val videoId: Long,
+    val positionMs: Long
+)
+
+@Entity(
+    tableName = "video_bookmarks",
+    indices = [Index(value = ["videoId"])]
+)
+data class VideoBookmarkEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val videoId: Long,
+    val positionMs: Long,
+    val label: String,
+    val createdAtMs: Long
+)
+
+@Entity(tableName = "video_favorites")
+data class VideoFavoriteEntity(
+    @PrimaryKey val videoId: Long,
+    val favoritedAtMs: Long
+)
+
+@Entity(tableName = "video_track_prefs")
+data class VideoTrackPrefsEntity(
+    @PrimaryKey val videoId: Long,
+    val subtitleDisabled: Boolean = false,
+    val subtitleTrackKey: String? = null,
+    val externalSubtitleUri: String? = null,
+    val subtitleDelayMs: Long = 0L,
+    val audioTrackKey: String? = null,
+    val audioDelayMs: Long = 0L
+)
+
+fun VideoEntity.toDomain(watchedPositionMs: Long = 0L): Video = Video(
+    id = id,
+    title = title,
+    displayName = displayName,
+    durationMs = durationMs,
+    sizeBytes = sizeBytes,
+    width = width,
+    height = height,
+    folderName = folderName,
+    folderPath = folderPath,
+    dateAddedSeconds = dateAddedSeconds,
+    contentUri = contentUri,
+    mimeType = mimeType,
+    filePath = filePath,
+    watchedPositionMs = watchedPositionMs
+)
+
+fun Video.toEntity(): VideoEntity = VideoEntity(
+    id = id,
+    title = title,
+    displayName = displayName,
+    durationMs = durationMs,
+    sizeBytes = sizeBytes,
+    width = width,
+    height = height,
+    folderName = folderName,
+    folderPath = folderPath,
+    dateAddedSeconds = dateAddedSeconds,
+    contentUri = contentUri,
+    mimeType = mimeType,
+    filePath = filePath
+)
+
+fun VideoBookmarkEntity.toDomain(): VideoBookmark = VideoBookmark(
+    id = id,
+    videoId = videoId,
+    positionMs = positionMs,
+    label = label,
+    createdAtMs = createdAtMs
+)
+
+fun VideoBookmark.toEntity(): VideoBookmarkEntity = VideoBookmarkEntity(
+    id = id,
+    videoId = videoId,
+    positionMs = positionMs,
+    label = label,
+    createdAtMs = createdAtMs
+)
+
+fun VideoTrackPrefsEntity.toDomain(): VideoTrackPrefs = VideoTrackPrefs(
+    videoId = videoId,
+    subtitleDisabled = subtitleDisabled,
+    subtitleTrackKey = subtitleTrackKey,
+    externalSubtitleUri = externalSubtitleUri,
+    subtitleDelayMs = subtitleDelayMs,
+    audioTrackKey = audioTrackKey,
+    audioDelayMs = audioDelayMs
+)
+
+fun VideoTrackPrefs.toEntity(): VideoTrackPrefsEntity = VideoTrackPrefsEntity(
+    videoId = videoId,
+    subtitleDisabled = subtitleDisabled,
+    subtitleTrackKey = subtitleTrackKey,
+    externalSubtitleUri = externalSubtitleUri,
+    subtitleDelayMs = subtitleDelayMs,
+    audioTrackKey = audioTrackKey,
+    audioDelayMs = audioDelayMs
+)
