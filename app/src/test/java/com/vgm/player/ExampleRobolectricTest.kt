@@ -1207,6 +1207,30 @@ class ExampleRobolectricTest {
     }
 
     @Test
+    fun `video long press speed and ramp up preferences persist and sanitize in datastore`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefsRepo = DataStoreVideoPreferencesRepository(context)
+
+        val initial = prefsRepo.videoPreferences.first()
+        assertEquals(2f, initial.longPressSpeed, 0.001f)
+        assertFalse(initial.longPressRampUp)
+
+        prefsRepo.setLongPressSpeed(4f)
+        prefsRepo.setLongPressRampUp(true)
+        var saved = prefsRepo.videoPreferences.first()
+        assertEquals(4f, saved.longPressSpeed, 0.001f)
+        assertTrue(saved.longPressRampUp)
+
+        prefsRepo.setLongPressSpeed(8f)
+        saved = prefsRepo.videoPreferences.first()
+        assertEquals(8f, saved.longPressSpeed, 0.001f)
+
+        // Unsupported value sanitizes cleanly to supported tier
+        prefsRepo.setLongPressSpeed(1.25f)
+        assertEquals(2f, prefsRepo.videoPreferences.first().longPressSpeed, 0.001f)
+    }
+
+    @Test
     fun `video background playback service is declared with mediaPlayback foreground service type`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val serviceInfo = context.packageManager.getServiceInfo(

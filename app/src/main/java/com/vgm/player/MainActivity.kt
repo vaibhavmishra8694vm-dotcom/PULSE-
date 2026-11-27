@@ -71,7 +71,6 @@ import com.vgm.player.ui.videos.player.VideoPipController
 import com.vgm.player.ui.videos.rememberVideoFileActionController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -622,11 +621,10 @@ fun VgmPlayerRoot(
                         onSetVideoRememberBrightness = { enabled -> videosViewModel?.onSetRememberBrightness(enabled) },
                         onSetVideoSavedBrightness = { brightness -> videosViewModel?.onSetSavedBrightness(brightness) },
                         onSetVideoDoubleTapSeekSeconds = { sec -> videosViewModel?.onSetDoubleTapSeekSeconds(sec) },
+                        onSetVideoLongPressSpeed = { speed -> videosViewModel?.onSetLongPressSpeed(speed) },
+                        onSetVideoLongPressRampUp = { enabled -> videosViewModel?.onSetLongPressRampUp(enabled) },
                         onSetVideoBackgroundPlayEnabled = { enabled -> videosViewModel?.onSetBackgroundPlayEnabled(enabled) },
                         onSetVideoSubtitleStyle = { style -> videosViewModel?.onSetSubtitleStyle(style) },
-                        observeVideoBookmarks = { vid -> videosViewModel?.observeBookmarks(vid) ?: emptyFlow() },
-                        onAddVideoBookmark = { vid, pos, label -> videosViewModel?.onAddBookmark(vid, pos, label) },
-                        onDeleteVideoBookmark = { bmId -> videosViewModel?.onDeleteBookmark(bmId) },
                         onToggleFavoriteVideo = { vid -> videosViewModel?.onToggleFavoriteVideo(vid) },
                         onLoadVideoTrackPrefs = { vid -> videosViewModel?.loadTrackPrefs(vid) },
                         onSaveVideoTrackPrefs = { prefs -> videosViewModel?.saveTrackPrefs(prefs) },

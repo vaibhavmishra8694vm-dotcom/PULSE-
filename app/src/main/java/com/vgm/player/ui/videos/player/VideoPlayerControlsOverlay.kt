@@ -28,8 +28,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AspectRatio
-import androidx.compose.material.icons.rounded.Bookmark
-import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Lock
@@ -74,7 +72,6 @@ import com.vgm.player.domain.model.AbRepeatState
 import com.vgm.player.domain.model.SleepTimerMode
 import com.vgm.player.domain.model.SleepTimerState
 import com.vgm.player.domain.model.VideoAspectRatioMode
-import com.vgm.player.domain.model.VideoBookmark
 import com.vgm.player.domain.model.VideoDecoderMode
 import com.vgm.player.domain.model.VideoOrientationMode
 import com.vgm.player.domain.model.VideoRepeatMode
@@ -98,15 +95,8 @@ fun VideoPlayerControlsOverlay(
     orientationMode: VideoOrientationMode,
     decoderMode: VideoDecoderMode,
     repeatMode: VideoRepeatMode,
-    nightModeEnabled: Boolean,
     abRepeatState: AbRepeatState,
-    isPipActive: Boolean,
-    equalizerEnabled: Boolean,
-    isMirrored: Boolean,
-    isMuted: Boolean,
-    backgroundPlayEnabled: Boolean,
     hasActiveSubtitles: Boolean,
-    bookmarks: List<VideoBookmark>,
     sleepTimerState: SleepTimerState,
     onBack: () -> Unit,
     onTogglePlayPause: () -> Unit,
@@ -123,15 +113,7 @@ fun VideoPlayerControlsOverlay(
     onOpenAspectRatioSheet: () -> Unit,
     onOpenRepeatModeSheet: () -> Unit,
     onOpenDecoderSheet: () -> Unit,
-    onOpenNightModeSheet: () -> Unit,
-    onAbRepeatClick: () -> Unit,
-    onPopupPlayClick: () -> Unit,
-    onOpenEqualizer: () -> Unit,
-    onToggleMirror: () -> Unit,
-    onToggleMute: () -> Unit,
-    onBackgroundPlayClick: () -> Unit,
     onOpenSubtitlesSheet: () -> Unit,
-    onOpenBookmarksSheet: () -> Unit,
     onOpenTimerSheet: () -> Unit,
     onOpenToolsDrawer: () -> Unit,
     onUserInteraction: () -> Unit,
@@ -211,7 +193,7 @@ fun VideoPlayerControlsOverlay(
             modifier = Modifier.fillMaxSize()
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                // Top scrim + title bar + horizontally scrollable Quick Action Row
+                // Top scrim + single clean title bar (back, title, orientation icon, 3-dot menu)
                 Column(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
@@ -219,15 +201,15 @@ fun VideoPlayerControlsOverlay(
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
-                                    Color.Black.copy(alpha = 0.82f),
-                                    Color.Black.copy(alpha = 0.45f),
+                                    Color.Black.copy(alpha = 0.80f),
+                                    Color.Black.copy(alpha = 0.35f),
                                     Color.Transparent
                                 )
                             )
                         )
                         .statusBarsPadding()
                         .displayCutoutPadding()
-                        .padding(top = 6.dp, bottom = 10.dp)
+                        .padding(top = 6.dp, bottom = 14.dp)
                 ) {
                     Row(
                         modifier = Modifier
@@ -335,62 +317,9 @@ fun VideoPlayerControlsOverlay(
                             )
                         }
                     }
-
-                    // Quick action row (top-left under title, horizontally scrollable)
-                    VideoQuickActionRow(
-                        nightModeEnabled = nightModeEnabled,
-                        abRepeatState = abRepeatState,
-                        isPipActive = isPipActive,
-                        equalizerEnabled = equalizerEnabled,
-                        isMirrored = isMirrored,
-                        orientationMode = orientationMode,
-                        isMuted = isMuted,
-                        backgroundPlayEnabled = backgroundPlayEnabled,
-                        playbackSpeed = playbackSpeed,
-                        onNightModeClick = {
-                            onUserInteraction()
-                            onOpenNightModeSheet()
-                        },
-                        onAbRepeatClick = {
-                            onUserInteraction()
-                            onAbRepeatClick()
-                        },
-                        onPopupPlayClick = {
-                            onUserInteraction()
-                            onPopupPlayClick()
-                        },
-                        onEqualizerClick = {
-                            onUserInteraction()
-                            onOpenEqualizer()
-                        },
-                        onMirrorClick = {
-                            onUserInteraction()
-                            onToggleMirror()
-                        },
-                        onLandscapeClick = {
-                            onUserInteraction()
-                            onCycleOrientation()
-                        },
-                        onMuteClick = {
-                            onUserInteraction()
-                            onToggleMute()
-                        },
-                        onBackgroundPlayClick = {
-                            onUserInteraction()
-                            onBackgroundPlayClick()
-                        },
-                        onSpeedClick = {
-                            onUserInteraction()
-                            onOpenSpeedSheet()
-                        },
-                        onMoreClick = {
-                            onUserInteraction()
-                            onOpenToolsDrawer()
-                        }
-                    )
                 }
 
-                // Bottom scrim + seek bar (with A/B & bookmark markers) + transport + bottom bar
+                // Bottom scrim + seek bar (with A/B markers) + transport + bottom bar
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -486,8 +415,8 @@ fun VideoPlayerControlsOverlay(
                                     .testTag("video_player_seek_slider")
                             )
 
-                            // Overlay A/B markers and Bookmark markers along the seek bar track
-                            if (durationMs > 0L && (abRepeatState.hasPointA || bookmarks.isNotEmpty())) {
+                            // Overlay A/B repeat markers along the seek bar track
+                            if (durationMs > 0L && abRepeatState.hasPointA) {
                                 Canvas(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -497,17 +426,6 @@ fun VideoPlayerControlsOverlay(
                                 ) {
                                     val w = size.width
                                     val centerY = size.height / 2f
-
-                                    // Bookmark amber dots
-                                    bookmarks.forEach { bm ->
-                                        val frac = (bm.positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-                                        val x = w * frac
-                                        drawCircle(
-                                            color = Color(0xFFFFCA28),
-                                            radius = 4.dp.toPx(),
-                                            center = Offset(x, centerY - 9.dp.toPx())
-                                        )
-                                    }
 
                                     // AB Repeat segment and vertical markers
                                     val pointA = abRepeatState.pointAMs
@@ -725,27 +643,6 @@ fun VideoPlayerControlsOverlay(
                                     imageVector = Icons.Rounded.ClosedCaption,
                                     contentDescription = stringResource(R.string.video_subtitles_cc_desc),
                                     tint = if (hasActiveSubtitles) primaryColor else Color.White,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-
-                            IconButton(
-                                onClick = {
-                                    onUserInteraction()
-                                    onOpenBookmarksSheet()
-                                },
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("video_player_bookmark_button")
-                            ) {
-                                Icon(
-                                    imageVector = if (bookmarks.isNotEmpty()) {
-                                        Icons.Rounded.Bookmark
-                                    } else {
-                                        Icons.Rounded.BookmarkBorder
-                                    },
-                                    contentDescription = stringResource(R.string.video_bookmarks_desc),
-                                    tint = if (bookmarks.isNotEmpty()) primaryColor else Color.White,
                                     modifier = Modifier.size(22.dp)
                                 )
                             }

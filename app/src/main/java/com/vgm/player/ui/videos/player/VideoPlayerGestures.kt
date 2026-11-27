@@ -1,5 +1,6 @@
 package com.vgm.player.ui.videos.player
 
+import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -39,17 +40,23 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.vgm.player.R
+import com.vgm.player.domain.model.LongPressSeekDirection
 import com.vgm.player.domain.model.VideoAspectRatioMode
+import com.vgm.player.domain.model.formatVideoSpeed
 import com.vgm.player.domain.model.formatVideoTimestamp
+import com.vgm.player.ui.theme.VgmPrimaryDark
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.roundToLong
 
 sealed interface VideoGestureFeedback {
@@ -60,10 +67,13 @@ sealed interface VideoGestureFeedback {
     data class DoubleTapForward(val seconds: Int = 10) : VideoGestureFeedback
     data class PlayPauseToggle(val isPlaying: Boolean) : VideoGestureFeedback
     data class StatusBadge(val label: String) : VideoGestureFeedback
+    data class LongPressFastForward(val speed: Float) : VideoGestureFeedback
+    data class LongPressRewind(val speed: Float) : VideoGestureFeedback
 }
 
-private enum class ActiveDragAxis {
+private enum class ActiveGestureMode {
     NONE,
+    LONG_PRESS,
     HORIZONTAL_SEEK,
     VERTICAL_LEFT_BRIGHTNESS,
     VERTICAL_RIGHT_VOLUME,
@@ -71,13 +81,15 @@ private enum class ActiveDragAxis {
 }
 
 /**
- * Full-screen gesture capture layer above the video surface.
+ * Full-screen unified gesture capture layer above the video surface.
  *
- * - Locked mode: absorbs all drags/pinches/double-taps and only forwards single taps
+ * - Locked mode: absorbs all drags/pinches/double-taps/long-presses and only forwards single taps
  *   to reveal the single unlock button.
  * - Unlocked mode:
  *   - Single tap toggles controls.
- *   - Double tap left (< 35%) rewinds 10s; right (> 65%) forwards 10s; center toggles play/pause.
+ *   - Double tap left (< 35%) rewinds; right (> 65%) forwards; center toggles play/pause.
+ *   - Long press & hold left half (< 50%) steps rewind until release; right half (>= 50%) fast-forwards until release.
+ *     Once a long press starts, all other gestures are cancelled until release.
  *   - Vertical drag left half adjusts window brightness; right half adjusts media volume.
  *   - Horizontal drag previews seek position live and commits seekTo ONLY on release.
  *   - Two-finger pinch switches between Zoom (crop) and Fit.
@@ -92,6 +104,8 @@ fun VideoGestureSurface(
     onDoubleTapRewind: () -> Unit,
     onDoubleTapForward: () -> Unit,
     onDoubleTapCenter: () -> Unit,
+    onLongPressStart: (LongPressSeekDirection) -> Unit,
+    onLongPressEnd: () -> Unit,
     onDragStartBrightness: () -> Float,
     onAdjustBrightness: (newFraction: Float) -> Unit,
     onDragStartVolume: () -> Float,
@@ -109,6 +123,8 @@ fun VideoGestureSurface(
     val latestOnDoubleTapRewind by rememberUpdatedState(onDoubleTapRewind)
     val latestOnDoubleTapForward by rememberUpdatedState(onDoubleTapForward)
     val latestOnDoubleTapCenter by rememberUpdatedState(onDoubleTapCenter)
+    val latestOnLongPressStart by rememberUpdatedState(onLongPressStart)
+    val latestOnLongPressEnd by rememberUpdatedState(onLongPressEnd)
     val latestOnDragStartBrightness by rememberUpdatedState(onDragStartBrightness)
     val latestOnAdjustBrightness by rememberUpdatedState(onAdjustBrightness)
     val latestOnDragStartVolume by rememberUpdatedState(onDragStartVolume)
@@ -117,6 +133,8 @@ fun VideoGestureSurface(
     val latestOnHorizontalSeekCommit by rememberUpdatedState(onHorizontalSeekCommit)
     val latestOnPinchAspectRatio by rememberUpdatedState(onPinchAspectRatio)
     val latestOnGestureEnded by rememberUpdatedState(onGestureEnded)
+
+    val doubleTapSlopPx = with(LocalDensity.current) { 100.dp.toPx() }
 
     Box(
         modifier = modifier
@@ -127,157 +145,282 @@ fun VideoGestureSurface(
                     detectTapGestures(
                         onTap = { latestOnLockedTap() }
                     )
-                } else {
-                    detectTapGestures(
-                        onTap = { latestOnSingleTap() },
-                        onDoubleTap = { offset ->
-                            val width = size.width.toFloat().coerceAtLeast(1f)
-                            val fractionX = offset.x / width
-                            when {
-                                fractionX < 0.35f -> latestOnDoubleTapRewind()
-                                fractionX > 0.65f -> latestOnDoubleTapForward()
-                                else -> latestOnDoubleTapCenter()
-                            }
-                        }
-                    )
+                    return@pointerInput
                 }
-            }
-            .pointerInput(isLocked) {
-                if (isLocked) return@pointerInput
+
                 val touchSlop = viewConfiguration.touchSlop
+                val longPressTimeoutMs = viewConfiguration.longPressTimeoutMillis
+                val doubleTapTimeoutMs = viewConfiguration.doubleTapTimeoutMillis
 
                 awaitEachGesture {
                     val firstDown = awaitFirstDown(requireUnconsumed = false)
-                    val startX = firstDown.position.x
-                    val startY = firstDown.position.y
+                    val startPos = firstDown.position
+                    val startX = startPos.x
+                    val startY = startPos.y
+                    val longPressDeadlineMs = SystemClock.uptimeMillis() + longPressTimeoutMs
 
-                    var activeAxis = ActiveDragAxis.NONE
+                    var activeMode = ActiveGestureMode.NONE
+                    var longPressActive = false
+                    var liftedCleanlyForTap = false
                     var startBrightness = 0.5f
                     var startVolume = 0.5f
                     var seekStartPositionMs = 0L
                     var pendingSeekTargetMs = 0L
                     var cumulativeZoom = 1f
                     var pinchTriggered = false
-                    var lastPosition = firstDown.position
 
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val pressedChanges = event.changes.filter { it.pressed }
-
-                        if (pressedChanges.isEmpty()) {
-                            // All fingers lifted
-                            if (activeAxis == ActiveDragAxis.HORIZONTAL_SEEK) {
-                                latestOnHorizontalSeekCommit(pendingSeekTargetMs)
-                            }
-                            if (activeAxis != ActiveDragAxis.NONE) {
-                                latestOnGestureEnded()
-                            }
-                            break
-                        }
-
-                        // Multi-touch pinch zoom detection
-                        if (pressedChanges.size >= 2) {
-                            if (activeAxis != ActiveDragAxis.PINCH_ZOOM) {
-                                activeAxis = ActiveDragAxis.PINCH_ZOOM
-                                cumulativeZoom = 1f
-                                pinchTriggered = false
-                            }
-                            val zoomChange = event.calculateZoom()
-                            if (zoomChange != 1f) {
-                                cumulativeZoom *= zoomChange
-                                event.changes.forEach { change ->
-                                    if (change.positionChanged()) change.consume()
+                    try {
+                        while (true) {
+                            val event = if (activeMode == ActiveGestureMode.NONE) {
+                                val remainingMs = (longPressDeadlineMs - SystemClock.uptimeMillis()).coerceAtLeast(1L)
+                                val timedEvent = withTimeoutOrNull(remainingMs) {
+                                    awaitPointerEvent()
                                 }
-                                if (!pinchTriggered) {
-                                    when {
-                                        cumulativeZoom >= 1.15f -> {
-                                            pinchTriggered = true
-                                            latestOnPinchAspectRatio(VideoAspectRatioMode.ZOOM)
+                                if (timedEvent == null) {
+                                    // Long-press threshold reached without movement or lift
+                                    activeMode = ActiveGestureMode.LONG_PRESS
+                                    longPressActive = true
+                                    val surfaceWidth = size.width.toFloat().coerceAtLeast(1f)
+                                    val direction = if (startX < surfaceWidth / 2f) {
+                                        LongPressSeekDirection.REWIND
+                                    } else {
+                                        LongPressSeekDirection.FAST_FORWARD
+                                    }
+                                    latestOnLongPressStart(direction)
+                                    continue
+                                }
+                                timedEvent
+                            } else {
+                                awaitPointerEvent()
+                            }
+
+                            val pressedChanges = event.changes.filter { it.pressed }
+
+                            if (pressedChanges.isEmpty()) {
+                                // All fingers lifted
+                                when (activeMode) {
+                                    ActiveGestureMode.LONG_PRESS -> {
+                                        if (longPressActive) {
+                                            longPressActive = false
+                                            latestOnLongPressEnd()
                                         }
-                                        cumulativeZoom <= 0.85f -> {
-                                            pinchTriggered = true
-                                            latestOnPinchAspectRatio(VideoAspectRatioMode.FIT)
+                                    }
+                                    ActiveGestureMode.HORIZONTAL_SEEK -> {
+                                        latestOnHorizontalSeekCommit(pendingSeekTargetMs)
+                                        latestOnGestureEnded()
+                                    }
+                                    ActiveGestureMode.VERTICAL_LEFT_BRIGHTNESS,
+                                    ActiveGestureMode.VERTICAL_RIGHT_VOLUME,
+                                    ActiveGestureMode.PINCH_ZOOM -> {
+                                        latestOnGestureEnded()
+                                    }
+                                    ActiveGestureMode.NONE -> {
+                                        liftedCleanlyForTap = true
+                                    }
+                                }
+                                break
+                            }
+
+                            // Once long press has started, cancel/consume all other gestures until finger release
+                            if (activeMode == ActiveGestureMode.LONG_PRESS) {
+                                event.changes.forEach { it.consume() }
+                                continue
+                            }
+
+                            // Multi-touch pinch zoom detection
+                            if (pressedChanges.size >= 2) {
+                                if (activeMode != ActiveGestureMode.PINCH_ZOOM) {
+                                    activeMode = ActiveGestureMode.PINCH_ZOOM
+                                    cumulativeZoom = 1f
+                                    pinchTriggered = false
+                                }
+                                val zoomChange = event.calculateZoom()
+                                if (zoomChange != 1f) {
+                                    cumulativeZoom *= zoomChange
+                                    event.changes.forEach { change ->
+                                        if (change.positionChanged()) change.consume()
+                                    }
+                                    if (!pinchTriggered) {
+                                        when {
+                                            cumulativeZoom >= 1.15f -> {
+                                                pinchTriggered = true
+                                                latestOnPinchAspectRatio(VideoAspectRatioMode.ZOOM)
+                                            }
+                                            cumulativeZoom <= 0.85f -> {
+                                                pinchTriggered = true
+                                                latestOnPinchAspectRatio(VideoAspectRatioMode.FIT)
+                                            }
                                         }
                                     }
                                 }
+                                continue
                             }
-                            continue
-                        }
 
-                        // If we were pinching and lifted down to 1 finger, keep waiting until all fingers lift
-                        if (activeAxis == ActiveDragAxis.PINCH_ZOOM) {
-                            event.changes.forEach { if (it.positionChanged()) it.consume() }
-                            continue
-                        }
+                            // If we were pinching and lifted down to 1 finger, keep waiting until all fingers lift
+                            if (activeMode == ActiveGestureMode.PINCH_ZOOM) {
+                                event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                continue
+                            }
 
-                        val primary = pressedChanges.first()
-                        val totalDx = primary.position.x - startX
-                        val totalDy = primary.position.y - startY
+                            val primary = pressedChanges.first()
+                            val totalDx = primary.position.x - startX
+                            val totalDy = primary.position.y - startY
 
-                        if (activeAxis == ActiveDragAxis.NONE) {
-                            if (abs(totalDx) > touchSlop || abs(totalDy) > touchSlop) {
+                            if (activeMode == ActiveGestureMode.NONE) {
+                                if (abs(totalDx) > touchSlop || abs(totalDy) > touchSlop) {
+                                    val surfaceWidth = size.width.toFloat().coerceAtLeast(1f)
+                                    activeMode = if (abs(totalDx) > abs(totalDy)) {
+                                        seekStartPositionMs = latestPositionMs.coerceAtLeast(0L)
+                                        pendingSeekTargetMs = seekStartPositionMs
+                                        ActiveGestureMode.HORIZONTAL_SEEK
+                                    } else if (startX < surfaceWidth / 2f) {
+                                        startBrightness = latestOnDragStartBrightness()
+                                        ActiveGestureMode.VERTICAL_LEFT_BRIGHTNESS
+                                    } else {
+                                        startVolume = latestOnDragStartVolume()
+                                        ActiveGestureMode.VERTICAL_RIGHT_VOLUME
+                                    }
+                                } else if (SystemClock.uptimeMillis() >= longPressDeadlineMs) {
+                                    activeMode = ActiveGestureMode.LONG_PRESS
+                                    longPressActive = true
+                                    val surfaceWidth = size.width.toFloat().coerceAtLeast(1f)
+                                    val direction = if (startX < surfaceWidth / 2f) {
+                                        LongPressSeekDirection.REWIND
+                                    } else {
+                                        LongPressSeekDirection.FAST_FORWARD
+                                    }
+                                    primary.consume()
+                                    latestOnLongPressStart(direction)
+                                    continue
+                                }
+                            }
+
+                            if (activeMode != ActiveGestureMode.NONE) {
                                 val surfaceWidth = size.width.toFloat().coerceAtLeast(1f)
-                                activeAxis = if (abs(totalDx) > abs(totalDy)) {
-                                    seekStartPositionMs = latestPositionMs.coerceAtLeast(0L)
-                                    pendingSeekTargetMs = seekStartPositionMs
-                                    ActiveDragAxis.HORIZONTAL_SEEK
-                                } else if (startX < surfaceWidth / 2f) {
-                                    startBrightness = latestOnDragStartBrightness()
-                                    ActiveDragAxis.VERTICAL_LEFT_BRIGHTNESS
-                                } else {
-                                    startVolume = latestOnDragStartVolume()
-                                    ActiveDragAxis.VERTICAL_RIGHT_VOLUME
+                                val surfaceHeight = size.height.toFloat().coerceAtLeast(1f)
+                                val verticalSpan = (surfaceHeight * 0.65f).coerceAtLeast(120f)
+
+                                when (activeMode) {
+                                    ActiveGestureMode.VERTICAL_LEFT_BRIGHTNESS -> {
+                                        val deltaFraction = -totalDy / verticalSpan
+                                        val target = (startBrightness + deltaFraction).coerceIn(0.01f, 1f)
+                                        latestOnAdjustBrightness(target)
+                                        primary.consume()
+                                    }
+
+                                    ActiveGestureMode.VERTICAL_RIGHT_VOLUME -> {
+                                        val deltaFraction = -totalDy / verticalSpan
+                                        val target = (startVolume + deltaFraction).coerceIn(0f, 1f)
+                                        latestOnAdjustVolume(target)
+                                        primary.consume()
+                                    }
+
+                                    ActiveGestureMode.HORIZONTAL_SEEK -> {
+                                        val duration = latestDurationMs.coerceAtLeast(0L)
+                                        val scrubSpanMs = if (duration > 0L) {
+                                            minOf(duration, 120_000L).coerceAtLeast(15_000L)
+                                        } else {
+                                            90_000L
+                                        }
+                                        val rawDeltaMs = ((totalDx / surfaceWidth) * scrubSpanMs).roundToLong()
+                                        val clampedTarget = if (duration > 0L) {
+                                            (seekStartPositionMs + rawDeltaMs).coerceIn(0L, duration)
+                                        } else {
+                                            (seekStartPositionMs + rawDeltaMs).coerceAtLeast(0L)
+                                        }
+                                        pendingSeekTargetMs = clampedTarget
+                                        latestOnHorizontalSeekPreview(
+                                            clampedTarget,
+                                            clampedTarget - seekStartPositionMs
+                                        )
+                                        primary.consume()
+                                    }
+
+                                    ActiveGestureMode.NONE,
+                                    ActiveGestureMode.LONG_PRESS,
+                                    ActiveGestureMode.PINCH_ZOOM -> Unit
                                 }
                             }
                         }
 
-                        if (activeAxis != ActiveDragAxis.NONE) {
-                            val surfaceWidth = size.width.toFloat().coerceAtLeast(1f)
-                            val surfaceHeight = size.height.toFloat().coerceAtLeast(1f)
-                            val verticalSpan = (surfaceHeight * 0.65f).coerceAtLeast(120f)
+                        // Handle single-tap vs double-tap cleanly after a short clean tap release
+                        if (liftedCleanlyForTap) {
+                            val secondDown = withTimeoutOrNull(doubleTapTimeoutMs) {
+                                awaitFirstDown(requireUnconsumed = false)
+                            }
+                            if (secondDown == null) {
+                                latestOnSingleTap()
+                            } else {
+                                val distance = hypot(
+                                    (secondDown.position.x - startPos.x).toDouble(),
+                                    (secondDown.position.y - startPos.y).toDouble()
+                                ).toFloat()
+                                val secondTapValid = distance <= doubleTapSlopPx
+                                val secondTapDeadlineMs = SystemClock.uptimeMillis() + longPressTimeoutMs
+                                var secondMoved = false
+                                var secondLongPressed = false
 
-                            when (activeAxis) {
-                                ActiveDragAxis.VERTICAL_LEFT_BRIGHTNESS -> {
-                                    val deltaFraction = -totalDy / verticalSpan
-                                    val target = (startBrightness + deltaFraction).coerceIn(0.01f, 1f)
-                                    latestOnAdjustBrightness(target)
-                                    primary.consume()
-                                }
-
-                                ActiveDragAxis.VERTICAL_RIGHT_VOLUME -> {
-                                    val deltaFraction = -totalDy / verticalSpan
-                                    val target = (startVolume + deltaFraction).coerceIn(0f, 1f)
-                                    latestOnAdjustVolume(target)
-                                    primary.consume()
-                                }
-
-                                ActiveDragAxis.HORIZONTAL_SEEK -> {
-                                    val duration = latestDurationMs.coerceAtLeast(0L)
-                                    val scrubSpanMs = if (duration > 0L) {
-                                        minOf(duration, 120_000L).coerceAtLeast(15_000L)
+                                while (true) {
+                                    val remaining = (secondTapDeadlineMs - SystemClock.uptimeMillis()).coerceAtLeast(1L)
+                                    val ev = if (!secondMoved && !secondLongPressed) {
+                                        withTimeoutOrNull(remaining) { awaitPointerEvent() }
                                     } else {
-                                        90_000L
+                                        awaitPointerEvent()
                                     }
-                                    val rawDeltaMs = ((totalDx / surfaceWidth) * scrubSpanMs).roundToLong()
-                                    val clampedTarget = if (duration > 0L) {
-                                        (seekStartPositionMs + rawDeltaMs).coerceIn(0L, duration)
-                                    } else {
-                                        (seekStartPositionMs + rawDeltaMs).coerceAtLeast(0L)
-                                    }
-                                    pendingSeekTargetMs = clampedTarget
-                                    latestOnHorizontalSeekPreview(
-                                        clampedTarget,
-                                        clampedTarget - seekStartPositionMs
-                                    )
-                                    primary.consume()
-                                }
 
-                                ActiveDragAxis.NONE,
-                                ActiveDragAxis.PINCH_ZOOM -> Unit
+                                    if (ev == null) {
+                                        // User tapped once then immediately held a long press on the second touch
+                                        secondLongPressed = true
+                                        longPressActive = true
+                                        val surfaceWidth = size.width.toFloat().coerceAtLeast(1f)
+                                        val dir = if (secondDown.position.x < surfaceWidth / 2f) {
+                                            LongPressSeekDirection.REWIND
+                                        } else {
+                                            LongPressSeekDirection.FAST_FORWARD
+                                        }
+                                        latestOnLongPressStart(dir)
+                                        continue
+                                    }
+
+                                    val stillDown = ev.changes.filter { it.pressed }
+                                    if (stillDown.isEmpty()) {
+                                        if (secondLongPressed) {
+                                            if (longPressActive) {
+                                                longPressActive = false
+                                                latestOnLongPressEnd()
+                                            }
+                                        } else if (secondTapValid && !secondMoved) {
+                                            val width = size.width.toFloat().coerceAtLeast(1f)
+                                            val fractionX = secondDown.position.x / width
+                                            when {
+                                                fractionX < 0.35f -> latestOnDoubleTapRewind()
+                                                fractionX > 0.65f -> latestOnDoubleTapForward()
+                                                else -> latestOnDoubleTapCenter()
+                                            }
+                                        } else if (!secondMoved) {
+                                            latestOnSingleTap()
+                                        }
+                                        break
+                                    }
+
+                                    if (secondLongPressed) {
+                                        ev.changes.forEach { it.consume() }
+                                        continue
+                                    }
+
+                                    val p = stillDown.first()
+                                    if (abs(p.position.x - secondDown.position.x) > touchSlop ||
+                                        abs(p.position.y - secondDown.position.y) > touchSlop
+                                    ) {
+                                        secondMoved = true
+                                    }
+                                }
                             }
                         }
-
-                        lastPosition = primary.position
+                    } finally {
+                        if (longPressActive) {
+                            latestOnLongPressEnd()
+                        }
                     }
                 }
             }
@@ -289,8 +432,8 @@ fun VideoGestureOverlayHud(
     feedback: VideoGestureFeedback?,
     modifier: Modifier = Modifier
 ) {
-    val hudContainerColor = Color.Black.copy(alpha = 0.72f)
-    val accentColor = MaterialTheme.colorScheme.primary
+    val hudContainerColor = Color.Black.copy(alpha = 0.76f)
+    val accentColor = VgmPrimaryDark
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -298,8 +441,8 @@ fun VideoGestureOverlayHud(
     ) {
         AnimatedVisibility(
             visible = feedback != null,
-            enter = fadeIn(animationSpec = tween(120)),
-            exit = fadeOut(animationSpec = tween(180))
+            enter = fadeIn(animationSpec = tween(100)),
+            exit = fadeOut(animationSpec = tween(140))
         ) {
             when (val current = feedback) {
                 is VideoGestureFeedback.Brightness -> {
@@ -485,6 +628,40 @@ fun VideoGestureOverlayHud(
                             text = current.label,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
+                            color = Color.White
+                        )
+                    }
+                }
+
+                is VideoGestureFeedback.LongPressFastForward -> {
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(hudContainerColor)
+                            .padding(horizontal = 18.dp, vertical = 10.dp)
+                            .testTag("video_hud_long_press_ff")
+                    ) {
+                        Text(
+                            text = "${formatVideoSpeed(current.speed)} ▶▶",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                    }
+                }
+
+                is VideoGestureFeedback.LongPressRewind -> {
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(hudContainerColor)
+                            .padding(horizontal = 18.dp, vertical = 10.dp)
+                            .testTag("video_hud_long_press_rw")
+                    ) {
+                        Text(
+                            text = "◀◀ ${formatVideoSpeed(current.speed)}",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
                             color = Color.White
                         )
                     }

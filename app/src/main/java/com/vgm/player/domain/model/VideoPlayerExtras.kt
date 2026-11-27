@@ -1,12 +1,72 @@
 package com.vgm.player.domain.model
 
 import java.util.Locale
+import kotlin.math.roundToLong
 
 const val MIN_AB_REPEAT_SPAN_MS = 500L
 const val SUBTITLE_DELAY_STEP_MS = 100L
 const val AUDIO_DELAY_STEP_MS = 50L
 const val MIN_DOUBLE_TAP_SEEK_SECONDS = 5
 const val MAX_DOUBLE_TAP_SEEK_SECONDS = 30
+const val DEFAULT_LONG_PRESS_SPEED = 2f
+const val LONG_PRESS_REWIND_STEP_INTERVAL_MS = 200L
+const val LONG_PRESS_RAMP_STAGE1_MS = 1_000L
+const val LONG_PRESS_RAMP_STAGE2_MS = 3_000L
+const val LONG_PRESS_RAMP_STAGE3_MS = 6_000L
+val SUPPORTED_LONG_PRESS_SPEEDS = listOf(2f, 4f, 8f)
+
+enum class LongPressSeekDirection {
+    REWIND,
+    FAST_FORWARD
+}
+
+/**
+ * Normalizes any persisted or user-supplied speed to one of the supported long-press options (2x, 4x, 8x).
+ */
+fun sanitizeLongPressSpeed(speed: Float): Float = when {
+    speed >= 8f -> 8f
+    speed >= 4f -> 4f
+    else -> 2f
+}
+
+/**
+ * Resolves the active long-press playback/rewind speed multiplier.
+ * - When [rampUpEnabled] is false, returns the configured speed (2x, 4x, or 8x).
+ * - When [rampUpEnabled] is true, ramps 2x (0–3s, including after 1s), 4x after 3s, 8x after 6s,
+ *   capped at [configuredMaxSpeed].
+ */
+fun resolveLongPressSpeed(
+    configuredMaxSpeed: Float,
+    rampUpEnabled: Boolean,
+    heldDurationMs: Long
+): Float {
+    val maxSpeed = sanitizeLongPressSpeed(configuredMaxSpeed)
+    if (!rampUpEnabled) return maxSpeed
+    val safeHeld = heldDurationMs.coerceAtLeast(0L)
+    val stageSpeed = when {
+        safeHeld >= LONG_PRESS_RAMP_STAGE3_MS -> 8f
+        safeHeld >= LONG_PRESS_RAMP_STAGE2_MS -> 4f
+        safeHeld >= LONG_PRESS_RAMP_STAGE1_MS -> 2f
+        else -> 2f
+    }
+    return minOf(stageSpeed, maxSpeed)
+}
+
+/**
+ * Calculates the next video position for a stepped rewind tick (default 200 ms interval)
+ * at an effective speed multiplier (e.g. 2x -> -400 ms per 200 ms tick), safely clamped >= 0 ms.
+ */
+fun calculateRewindStepPositionMs(
+    currentPositionMs: Long,
+    speedMultiplier: Float,
+    stepIntervalMs: Long = LONG_PRESS_REWIND_STEP_INTERVAL_MS
+): Long {
+    val safePos = currentPositionMs.coerceAtLeast(0L)
+    val safeInterval = stepIntervalMs.coerceAtLeast(0L)
+    val safeSpeed = speedMultiplier.coerceAtLeast(0f)
+    val rewindDeltaMs = (safeInterval * safeSpeed).roundToLong().coerceAtLeast(0L)
+    return (safePos - rewindDeltaMs).coerceAtLeast(0L)
+}
 
 data class AbRepeatState(
     val pointAMs: Long? = null,

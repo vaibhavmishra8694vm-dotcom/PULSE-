@@ -8,7 +8,6 @@ import com.vgm.player.data.preferences.VideoPreferencesRepository
 import com.vgm.player.domain.model.SubtitleStyleSettings
 import com.vgm.player.domain.model.Video
 import com.vgm.player.domain.model.VideoAspectRatioMode
-import com.vgm.player.domain.model.VideoBookmark
 import com.vgm.player.domain.model.VideoDecoderMode
 import com.vgm.player.domain.model.VideoFolder
 import com.vgm.player.domain.model.VideoOrientationMode
@@ -19,7 +18,6 @@ import com.vgm.player.domain.model.VideoSortPreference
 import com.vgm.player.domain.model.VideoTrackPrefs
 import com.vgm.player.domain.repository.VideoRepository
 import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -470,19 +468,15 @@ class VideosViewModel(
         }
     }
 
-    fun observeBookmarks(videoId: Long): Flow<List<VideoBookmark>> {
-        return videoRepository.observeBookmarks(videoId)
-    }
-
-    fun onAddBookmark(videoId: Long, positionMs: Long, label: String) {
+    fun onSetLongPressSpeed(speed: Float) {
         viewModelScope.launch {
-            videoRepository.addBookmark(videoId, positionMs, label)
+            videoPreferencesRepository.setLongPressSpeed(speed)
         }
     }
 
-    fun onDeleteBookmark(bookmarkId: Long) {
+    fun onSetLongPressRampUp(enabled: Boolean) {
         viewModelScope.launch {
-            videoRepository.deleteBookmark(bookmarkId)
+            videoPreferencesRepository.setLongPressRampUp(enabled)
         }
     }
 

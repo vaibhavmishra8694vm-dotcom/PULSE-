@@ -475,15 +475,6 @@
     <string name="video_delay_reset">Reset</string>
     <string name="video_delay_ms_format">%1$+d ms</string>
 
-    <string name="video_bookmarks_title">Bookmarks</string>
-    <string name="video_bookmarks_desc">Bookmarks</string>
-    <string name="video_bookmarks_add_placeholder">Optional note (e.g. Boss fight, Chorus)</string>
-    <string name="video_bookmarks_save_at">Save at %1$s</string>
-    <string name="video_bookmarks_empty">No bookmarks saved for this video yet.</string>
-    <string name="video_bookmarks_saved">Bookmark saved at %1$s</string>
-    <string name="video_bookmarks_deleted">Bookmark removed</string>
-    <string name="video_bookmarks_delete_desc">Delete bookmark</string>
-
     <string name="video_timer_title">Video Sleep Timer</string>
     <string name="video_timer_end_of_video">End of current video</string>
     <string name="video_timer_end_chip">End of video</string>
@@ -520,4 +511,8 @@
     <string name="settings_video_subtitle_defaults_subtitle">%1$d sp • %2$s • %3$s background</string>
     <string name="settings_video_background_play_title">Background Play</string>
     <string name="settings_video_background_play_subtitle">Allow switching videos to audio-only background playback</string>
+    <string name="settings_video_long_press_speed_title">Long press speed</string>
+    <string name="settings_video_long_press_speed_subtitle">Currently %1$s on left/right hold</string>
+    <string name="settings_video_long_press_ramp_title">Speed up the longer I hold</string>
+    <string name="settings_video_long_press_ramp_subtitle">2x after 1s, 4x after 3s, 8x after 6s (capped at chosen speed)</string>
 </resources>

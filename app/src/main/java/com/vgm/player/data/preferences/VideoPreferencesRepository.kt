@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.vgm.player.domain.model.DEFAULT_LONG_PRESS_SPEED
 import com.vgm.player.domain.model.MAX_DOUBLE_TAP_SEEK_SECONDS
 import com.vgm.player.domain.model.MIN_DOUBLE_TAP_SEEK_SECONDS
 import com.vgm.player.domain.model.SubtitleBackgroundOption
@@ -23,6 +24,7 @@ import com.vgm.player.domain.model.VideoRepeatMode
 import com.vgm.player.domain.model.VideoSortDirection
 import com.vgm.player.domain.model.VideoSortField
 import com.vgm.player.domain.model.VideoSortPreference
+import com.vgm.player.domain.model.sanitizeLongPressSpeed
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -47,7 +49,9 @@ data class VideoPreferences(
     val savedBrightness: Float = 0.5f,
     val doubleTapSeekSeconds: Int = 10,
     val backgroundPlayEnabled: Boolean = true,
-    val subtitleStyle: SubtitleStyleSettings = SubtitleStyleSettings()
+    val subtitleStyle: SubtitleStyleSettings = SubtitleStyleSettings(),
+    val longPressSpeed: Float = DEFAULT_LONG_PRESS_SPEED,
+    val longPressRampUp: Boolean = false
 )
 
 interface VideoPreferencesRepository {
@@ -68,6 +72,8 @@ interface VideoPreferencesRepository {
     suspend fun setDoubleTapSeekSeconds(seconds: Int) = Unit
     suspend fun setBackgroundPlayEnabled(enabled: Boolean) = Unit
     suspend fun setSubtitleStyle(style: SubtitleStyleSettings) = Unit
+    suspend fun setLongPressSpeed(speed: Float) = Unit
+    suspend fun setLongPressRampUp(enabled: Boolean) = Unit
 }
 
 class DataStoreVideoPreferencesRepository(
@@ -94,6 +100,8 @@ class DataStoreVideoPreferencesRepository(
         val SUBTITLE_TEXT_COLOR = stringPreferencesKey("video_subtitle_text_color")
         val SUBTITLE_BACKGROUND = stringPreferencesKey("video_subtitle_background")
         val SUBTITLE_BOTTOM_PADDING_DP = intPreferencesKey("video_subtitle_bottom_padding_dp")
+        val LONG_PRESS_SPEED = floatPreferencesKey("video_long_press_speed")
+        val LONG_PRESS_RAMP_UP = booleanPreferencesKey("video_long_press_ramp_up")
     }
 
     override val videoPreferences: Flow<VideoPreferences> = context.videoPreferencesDataStore.data
@@ -131,7 +139,9 @@ class DataStoreVideoPreferencesRepository(
                     textColor = SubtitleColorOption.fromKey(prefs[Keys.SUBTITLE_TEXT_COLOR]),
                     background = SubtitleBackgroundOption.fromKey(prefs[Keys.SUBTITLE_BACKGROUND]),
                     bottomPaddingDp = (prefs[Keys.SUBTITLE_BOTTOM_PADDING_DP] ?: 28).coerceIn(8, 120)
-                )
+                ),
+                longPressSpeed = sanitizeLongPressSpeed(prefs[Keys.LONG_PRESS_SPEED] ?: DEFAULT_LONG_PRESS_SPEED),
+                longPressRampUp = prefs[Keys.LONG_PRESS_RAMP_UP] ?: false
             )
         }
 
@@ -242,6 +252,18 @@ class DataStoreVideoPreferencesRepository(
             prefs[Keys.SUBTITLE_TEXT_COLOR] = style.textColor.key
             prefs[Keys.SUBTITLE_BACKGROUND] = style.background.key
             prefs[Keys.SUBTITLE_BOTTOM_PADDING_DP] = style.bottomPaddingDp.coerceIn(8, 120)
+        }
+    }
+
+    override suspend fun setLongPressSpeed(speed: Float) {
+        context.videoPreferencesDataStore.edit { prefs ->
+            prefs[Keys.LONG_PRESS_SPEED] = sanitizeLongPressSpeed(speed)
+        }
+    }
+
+    override suspend fun setLongPressRampUp(enabled: Boolean) {
+        context.videoPreferencesDataStore.edit { prefs ->
+            prefs[Keys.LONG_PRESS_RAMP_UP] = enabled
         }
     }
 }

@@ -101,6 +101,7 @@ import com.vgm.player.domain.model.SubtitleStyleSettings
 import com.vgm.player.domain.model.VideoAspectRatioMode
 import com.vgm.player.domain.model.VideoDecoderMode
 import com.vgm.player.domain.model.VideoOrientationMode
+import com.vgm.player.domain.model.formatVideoSpeed
 import com.vgm.player.ui.components.AmbientGlassBackground
 import com.vgm.player.ui.videos.player.aspectRatioLabelRes
 import com.vgm.player.ui.videos.player.orientationModeLabelRes
@@ -155,6 +156,8 @@ fun SettingsScreen(
     onSetVideoOrientationMode: (VideoOrientationMode) -> Unit = {},
     onSetVideoRememberBrightness: (Boolean) -> Unit = {},
     onSetVideoDoubleTapSeekSeconds: (Int) -> Unit = {},
+    onSetVideoLongPressSpeed: (Float) -> Unit = {},
+    onSetVideoLongPressRampUp: (Boolean) -> Unit = {},
     onSetVideoSubtitleStyle: (SubtitleStyleSettings) -> Unit = {},
     onSetVideoBackgroundPlayEnabled: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
@@ -173,6 +176,7 @@ fun SettingsScreen(
     var showVideoAspectDialog by rememberSaveable { mutableStateOf(false) }
     var showVideoOrientationDialog by rememberSaveable { mutableStateOf(false) }
     var showVideoDoubleTapDialog by rememberSaveable { mutableStateOf(false) }
+    var showVideoLongPressSpeedDialog by rememberSaveable { mutableStateOf(false) }
     var showVideoSubtitleDefaultsDialog by rememberSaveable { mutableStateOf(false) }
 
     val primaryColor = MaterialTheme.colorScheme.primary
@@ -309,6 +313,26 @@ fun SettingsScreen(
                     icon = Icons.Rounded.FastForward,
                     iconTint = primaryColor,
                     onClick = { showVideoDoubleTapDialog = true }
+                ),
+                SettingRowSpec(
+                    id = "video_long_press_speed",
+                    title = stringResource(R.string.settings_video_long_press_speed_title),
+                    subtitle = stringResource(
+                        R.string.settings_video_long_press_speed_subtitle,
+                        formatVideoSpeed(videoPreferences.longPressSpeed)
+                    ),
+                    icon = Icons.Rounded.Speed,
+                    iconTint = primaryColor,
+                    onClick = { showVideoLongPressSpeedDialog = true }
+                ),
+                SettingRowSpec(
+                    id = "video_long_press_ramp",
+                    title = stringResource(R.string.settings_video_long_press_ramp_title),
+                    subtitle = stringResource(R.string.settings_video_long_press_ramp_subtitle),
+                    icon = Icons.Rounded.FastForward,
+                    iconTint = neutralIconColor,
+                    checked = videoPreferences.longPressRampUp,
+                    onCheckedChange = onSetVideoLongPressRampUp
                 ),
                 SettingRowSpec(
                     id = "video_subtitle_defaults",
@@ -807,6 +831,14 @@ fun SettingsScreen(
             currentSeconds = videoPreferences.doubleTapSeekSeconds,
             onConfirm = onSetVideoDoubleTapSeekSeconds,
             onDismiss = { showVideoDoubleTapDialog = false }
+        )
+    }
+
+    if (showVideoLongPressSpeedDialog) {
+        VideoLongPressSpeedDialog(
+            currentSpeed = videoPreferences.longPressSpeed,
+            onSelectSpeed = onSetVideoLongPressSpeed,
+            onDismiss = { showVideoLongPressSpeedDialog = false }
         )
     }
 

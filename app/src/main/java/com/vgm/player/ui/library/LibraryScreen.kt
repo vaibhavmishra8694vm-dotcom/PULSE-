@@ -79,15 +79,12 @@ import com.vgm.player.domain.model.SortOption
 import com.vgm.player.domain.model.SubtitleStyleSettings
 import com.vgm.player.domain.model.Video
 import com.vgm.player.domain.model.VideoAspectRatioMode
-import com.vgm.player.domain.model.VideoBookmark
 import com.vgm.player.domain.model.VideoDecoderMode
 import com.vgm.player.domain.model.VideoFolder
 import com.vgm.player.domain.model.VideoOrientationMode
 import com.vgm.player.domain.model.VideoRepeatMode
 import com.vgm.player.domain.model.VideoSortPreference
 import com.vgm.player.domain.model.VideoTrackPrefs
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
 import com.vgm.player.ui.components.AmbientGlassBackground
 import com.vgm.player.ui.components.LocalGlassBlurIntensity
 import com.vgm.player.ui.components.SongInfoDialog
@@ -257,11 +254,10 @@ fun LibraryScreen(
     onSetVideoRememberBrightness: (Boolean) -> Unit = {},
     onSetVideoSavedBrightness: (Float) -> Unit = {},
     onSetVideoDoubleTapSeekSeconds: (Int) -> Unit = {},
+    onSetVideoLongPressSpeed: (Float) -> Unit = {},
+    onSetVideoLongPressRampUp: (Boolean) -> Unit = {},
     onSetVideoBackgroundPlayEnabled: (Boolean) -> Unit = {},
     onSetVideoSubtitleStyle: (SubtitleStyleSettings) -> Unit = {},
-    observeVideoBookmarks: (Long) -> Flow<List<VideoBookmark>> = { emptyFlow() },
-    onAddVideoBookmark: (Long, Long, String) -> Unit = { _, _, _ -> },
-    onDeleteVideoBookmark: (Long) -> Unit = {},
     onToggleFavoriteVideo: (Long) -> Unit = {},
     onLoadVideoTrackPrefs: suspend (Long) -> VideoTrackPrefs? = { null },
     onSaveVideoTrackPrefs: suspend (VideoTrackPrefs) -> Unit = {},
@@ -959,15 +955,12 @@ fun LibraryScreen(
                                 favoriteVideoIds = videosUiState.favoriteVideoIds,
                                 videoPreferences = videosUiState.videoPreferences,
                                 appSettings = uiState.settings,
-                                observeBookmarks = observeVideoBookmarks,
                                 onBack = { navController.popBackStack() },
                                 onPauseMusicPlayer = onPauseMusicPlayer,
                                 onSaveWatchProgress = onSaveVideoWatchProgress,
                                 onLoadWatchProgress = onLoadVideoWatchProgress,
                                 onLoadTrackPrefs = onLoadVideoTrackPrefs,
                                 onSaveTrackPrefs = onSaveVideoTrackPrefs,
-                                onAddBookmark = onAddVideoBookmark,
-                                onDeleteBookmark = onDeleteVideoBookmark,
                                 onToggleFavoriteVideo = onToggleFavoriteVideo,
                                 onSetDecoderMode = onSetVideoDecoderMode,
                                 onSetAspectRatioMode = onSetVideoAspectRatioMode,
@@ -1229,6 +1222,8 @@ fun LibraryScreen(
                         onSetVideoOrientationMode = onSetVideoOrientationMode,
                         onSetVideoRememberBrightness = onSetVideoRememberBrightness,
                         onSetVideoDoubleTapSeekSeconds = onSetVideoDoubleTapSeekSeconds,
+                        onSetVideoLongPressSpeed = onSetVideoLongPressSpeed,
+                        onSetVideoLongPressRampUp = onSetVideoLongPressRampUp,
                         onSetVideoSubtitleStyle = onSetVideoSubtitleStyle,
                         onSetVideoBackgroundPlayEnabled = onSetVideoBackgroundPlayEnabled
                     )

@@ -712,3 +712,65 @@ fun VideoSubtitleDefaultsDialog(
     )
 }
 
+@Composable
+fun VideoLongPressSpeedDialog(
+    currentSpeed: Float,
+    onSelectSpeed: (Float) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val normalizedCurrent = com.vgm.player.domain.model.sanitizeLongPressSpeed(currentSpeed)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = {
+            Text(
+                text = stringResource(R.string.settings_video_long_press_speed_title),
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                com.vgm.player.domain.model.SUPPORTED_LONG_PRESS_SPEEDS.forEach { speed ->
+                    val selected = kotlin.math.abs(normalizedCurrent - speed) < 0.01f
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable {
+                                onSelectSpeed(speed)
+                                onDismiss()
+                            }
+                            .padding(horizontal = 8.dp, vertical = 10.dp)
+                            .testTag("settings_long_press_speed_${speed.toInt()}x"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = selected,
+                            onClick = {
+                                onSelectSpeed(speed)
+                                onDismiss()
+                            },
+                            colors = RadioButtonDefaults.colors(selectedColor = MaterialTheme.colorScheme.primary)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = com.vgm.player.domain.model.formatVideoSpeed(speed),
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                            ),
+                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.close_button))
+            }
+        }
+    )
+}
+
+

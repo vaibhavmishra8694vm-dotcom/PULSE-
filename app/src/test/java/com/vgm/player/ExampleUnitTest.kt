@@ -42,6 +42,7 @@ import com.vgm.player.ui.library.buildQuickAccessSongs
 import com.vgm.player.data.preferences.VideoPreferences
 import com.vgm.player.data.preferences.VideoPreferencesRepository
 import com.vgm.player.domain.model.AbRepeatState
+import com.vgm.player.domain.model.LONG_PRESS_REWIND_STEP_INTERVAL_MS
 import com.vgm.player.domain.model.MIN_AB_REPEAT_SPAN_MS
 import com.vgm.player.domain.model.SubtitleDelayShifter
 import com.vgm.player.domain.model.Video
@@ -52,12 +53,15 @@ import com.vgm.player.domain.model.VideoRepeatMode
 import com.vgm.player.domain.model.VideoSortDirection
 import com.vgm.player.domain.model.VideoSortField
 import com.vgm.player.domain.model.VideoSortPreference
+import com.vgm.player.domain.model.calculateRewindStepPositionMs
 import com.vgm.player.domain.model.computePositionToPersistMs
 import com.vgm.player.domain.model.formatVideoSpeed
 import com.vgm.player.domain.model.formatVideoTimestamp
 import com.vgm.player.domain.model.nextAbRepeatState
 import com.vgm.player.domain.model.resolveAbRepeatJumpTargetMs
+import com.vgm.player.domain.model.resolveLongPressSpeed
 import com.vgm.player.domain.model.resolveResumePositionMs
+import com.vgm.player.domain.model.sanitizeLongPressSpeed
 import com.vgm.player.domain.model.selectNextVideoIndex
 import com.vgm.player.domain.model.selectPreviousVideoIndex
 import com.vgm.player.domain.repository.VideoRepository
@@ -1873,6 +1877,69 @@ class ExampleUnitTest {
 
         val assMinus = SubtitleDelayShifter.shiftSubtitleContent(rawAss, "ssa", -1_000L)
         assertTrue(assMinus.contains("Dialogue: 0,0:00:00.00,0:00:02.25,Default,,0,0,0,,Boss phase starts!"))
+    }
+
+    @Test
+    fun longPressRewindStepCalculation_stepsAccuratelyAndNeverDropsBelowZero() {
+        // Default 200ms step interval at 2x, 4x, and 8x
+        assertEquals(200L, LONG_PRESS_REWIND_STEP_INTERVAL_MS)
+        assertEquals(9_600L, calculateRewindStepPositionMs(10_000L, speedMultiplier = 2f))
+        assertEquals(9_200L, calculateRewindStepPositionMs(10_000L, speedMultiplier = 4f))
+        assertEquals(8_400L, calculateRewindStepPositionMs(10_000L, speedMultiplier = 8f))
+
+        // Near start of video clamps safely at 0ms (never negative)
+        assertEquals(0L, calculateRewindStepPositionMs(300L, speedMultiplier = 2f))
+        assertEquals(0L, calculateRewindStepPositionMs(500L, speedMultiplier = 4f))
+        assertEquals(0L, calculateRewindStepPositionMs(1_599L, speedMultiplier = 8f))
+        assertEquals(0L, calculateRewindStepPositionMs(0L, speedMultiplier = 8f))
+        assertEquals(0L, calculateRewindStepPositionMs(-500L, speedMultiplier = 4f))
+
+        // Repeated stepped rewind smoothly reaches 0ms and stays clamped at 0ms
+        var pos = 2_000L
+        pos = calculateRewindStepPositionMs(pos, speedMultiplier = 4f) // 1200ms
+        assertEquals(1_200L, pos)
+        pos = calculateRewindStepPositionMs(pos, speedMultiplier = 4f) // 400ms
+        assertEquals(400L, pos)
+        pos = calculateRewindStepPositionMs(pos, speedMultiplier = 4f) // 0ms
+        assertEquals(0L, pos)
+        pos = calculateRewindStepPositionMs(pos, speedMultiplier = 4f) // still 0ms
+        assertEquals(0L, pos)
+    }
+
+    @Test
+    fun longPressSpeedSelection_handlesConfiguredSpeedsSanitizationAndRampUp() {
+        // Sanitization normalizes values to supported 2x / 4x / 8x options
+        assertEquals(2f, sanitizeLongPressSpeed(0.5f), 0.001f)
+        assertEquals(2f, sanitizeLongPressSpeed(2f), 0.001f)
+        assertEquals(2f, sanitizeLongPressSpeed(3.9f), 0.001f)
+        assertEquals(4f, sanitizeLongPressSpeed(4f), 0.001f)
+        assertEquals(4f, sanitizeLongPressSpeed(7.5f), 0.001f)
+        assertEquals(8f, sanitizeLongPressSpeed(8f), 0.001f)
+        assertEquals(8f, sanitizeLongPressSpeed(16f), 0.001f)
+
+        // Ramp-up OFF always returns the user's configured speed immediately
+        assertEquals(2f, resolveLongPressSpeed(2f, rampUpEnabled = false, heldDurationMs = 0L), 0.001f)
+        assertEquals(4f, resolveLongPressSpeed(4f, rampUpEnabled = false, heldDurationMs = 0L), 0.001f)
+        assertEquals(8f, resolveLongPressSpeed(8f, rampUpEnabled = false, heldDurationMs = 0L), 0.001f)
+        assertEquals(4f, resolveLongPressSpeed(4f, rampUpEnabled = false, heldDurationMs = 9_000L), 0.001f)
+
+        // Ramp-up ON with 8x max: 2x (0-2999ms including after 1s), 4x (3s-5999ms), 8x (6s+)
+        assertEquals(2f, resolveLongPressSpeed(8f, rampUpEnabled = true, heldDurationMs = 0L), 0.001f)
+        assertEquals(2f, resolveLongPressSpeed(8f, rampUpEnabled = true, heldDurationMs = 1_000L), 0.001f)
+        assertEquals(2f, resolveLongPressSpeed(8f, rampUpEnabled = true, heldDurationMs = 2_999L), 0.001f)
+        assertEquals(4f, resolveLongPressSpeed(8f, rampUpEnabled = true, heldDurationMs = 3_000L), 0.001f)
+        assertEquals(4f, resolveLongPressSpeed(8f, rampUpEnabled = true, heldDurationMs = 5_999L), 0.001f)
+        assertEquals(8f, resolveLongPressSpeed(8f, rampUpEnabled = true, heldDurationMs = 6_000L), 0.001f)
+        assertEquals(8f, resolveLongPressSpeed(8f, rampUpEnabled = true, heldDurationMs = 12_000L), 0.001f)
+
+        // Ramp-up ON respects configured max speed cap (4x and 2x)
+        assertEquals(2f, resolveLongPressSpeed(4f, rampUpEnabled = true, heldDurationMs = 1_500L), 0.001f)
+        assertEquals(4f, resolveLongPressSpeed(4f, rampUpEnabled = true, heldDurationMs = 3_000L), 0.001f)
+        assertEquals(4f, resolveLongPressSpeed(4f, rampUpEnabled = true, heldDurationMs = 8_000L), 0.001f)
+
+        assertEquals(2f, resolveLongPressSpeed(2f, rampUpEnabled = true, heldDurationMs = 1_000L), 0.001f)
+        assertEquals(2f, resolveLongPressSpeed(2f, rampUpEnabled = true, heldDurationMs = 4_000L), 0.001f)
+        assertEquals(2f, resolveLongPressSpeed(2f, rampUpEnabled = true, heldDurationMs = 9_000L), 0.001f)
     }
 
     private fun bigEndianBytes(value: Int): ByteArray = byteArrayOf(

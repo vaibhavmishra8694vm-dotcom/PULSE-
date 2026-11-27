@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.media.AudioManager
 import android.net.Uri
+import android.os.SystemClock
 import android.util.TypedValue
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -14,6 +15,10 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -70,22 +75,25 @@ import com.vgm.player.data.preferences.VideoPreferences
 import com.vgm.player.domain.model.AbRepeatState
 import com.vgm.player.domain.model.AppSettings
 import com.vgm.player.domain.model.EqualizerPresetOption
+import com.vgm.player.domain.model.LONG_PRESS_REWIND_STEP_INTERVAL_MS
+import com.vgm.player.domain.model.LongPressSeekDirection
 import com.vgm.player.domain.model.SleepTimerMode
 import com.vgm.player.domain.model.SleepTimerState
 import com.vgm.player.domain.model.SubtitleStyleSettings
 import com.vgm.player.domain.model.Video
 import com.vgm.player.domain.model.VideoAspectRatioMode
 import com.vgm.player.domain.model.VideoAudioTrackOption
-import com.vgm.player.domain.model.VideoBookmark
 import com.vgm.player.domain.model.VideoDecoderMode
 import com.vgm.player.domain.model.VideoOrientationMode
 import com.vgm.player.domain.model.VideoRepeatMode
 import com.vgm.player.domain.model.VideoSubtitleTrackOption
 import com.vgm.player.domain.model.VideoTrackPrefs
+import com.vgm.player.domain.model.calculateRewindStepPositionMs
 import com.vgm.player.domain.model.computePositionToPersistMs
 import com.vgm.player.domain.model.formatVideoTimestamp
 import com.vgm.player.domain.model.nextAbRepeatState
 import com.vgm.player.domain.model.resolveAbRepeatJumpTargetMs
+import com.vgm.player.domain.model.resolveLongPressSpeed
 import com.vgm.player.domain.model.resolveResumePositionMs
 import com.vgm.player.domain.model.selectNextVideoIndex
 import com.vgm.player.domain.model.selectPreviousVideoIndex
@@ -99,7 +107,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -119,7 +126,6 @@ private enum class ActivePlayerSheet {
     NIGHT_MODE,
     SUBTITLES,
     AUDIO_TRACK,
-    BOOKMARKS,
     TIMER
 }
 
@@ -132,15 +138,12 @@ fun VideoPlayerScreen(
     favoriteVideoIds: Set<Long>,
     videoPreferences: VideoPreferences,
     appSettings: AppSettings,
-    observeBookmarks: (Long) -> Flow<List<VideoBookmark>>,
     onBack: () -> Unit,
     onPauseMusicPlayer: () -> Unit,
     onSaveWatchProgress: suspend (videoId: Long, positionMs: Long) -> Unit,
     onLoadWatchProgress: suspend (videoId: Long) -> Long,
     onLoadTrackPrefs: suspend (videoId: Long) -> VideoTrackPrefs?,
     onSaveTrackPrefs: suspend (VideoTrackPrefs) -> Unit,
-    onAddBookmark: (videoId: Long, positionMs: Long, label: String) -> Unit,
-    onDeleteBookmark: (bookmarkId: Long) -> Unit,
     onToggleFavoriteVideo: (Long) -> Unit,
     onSetDecoderMode: (VideoDecoderMode) -> Unit,
     onSetAspectRatioMode: (VideoAspectRatioMode) -> Unit,
@@ -184,16 +187,6 @@ fun VideoPlayerScreen(
     val currentVideo: Video? = queue.getOrNull(currentIndex)
     val isFavorite = currentVideo?.id?.let { it in favoriteVideoIds } ?: false
 
-    // Bookmarks for active video
-    val bookmarksFlow = remember(currentVideo?.id) {
-        currentVideo?.id?.let { observeBookmarks(it) }
-    }
-    val bookmarks: List<VideoBookmark> = if (bookmarksFlow != null) {
-        bookmarksFlow.collectAsStateWithLifecycle(initialValue = emptyList()).value
-    } else {
-        emptyList()
-    }
-
     // Core & V3 Playback state
     var activeDecoderMode by remember { mutableStateOf(videoPreferences.decoderMode) }
     var aspectRatioMode by remember { mutableStateOf(videoPreferences.aspectRatioMode) }
@@ -201,10 +194,15 @@ fun VideoPlayerScreen(
     var repeatMode by remember { mutableStateOf(videoPreferences.repeatMode) }
     val autoPlayNext by rememberUpdatedState(videoPreferences.autoPlayNext)
     val doubleTapSeekSeconds by rememberUpdatedState(videoPreferences.doubleTapSeekSeconds)
+    val configuredLongPressSpeed by rememberUpdatedState(videoPreferences.longPressSpeed)
+    val longPressRampUp by rememberUpdatedState(videoPreferences.longPressRampUp)
     val rememberBrightness by rememberUpdatedState(videoPreferences.rememberBrightness)
     val backgroundPlayEnabled by rememberUpdatedState(videoPreferences.backgroundPlayEnabled)
 
     var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
+    var activeLongPressDirection by remember { mutableStateOf<LongPressSeekDirection?>(null) }
+    var preLongPressSpeed by remember { mutableFloatStateOf(1.0f) }
+    var preLongPressWasPlaying by remember { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(false) }
     var isBuffering by remember { mutableStateOf(true) }
     var positionMs by remember { mutableLongStateOf(0L) }
@@ -402,10 +400,14 @@ fun VideoPlayerScreen(
         }
     }
 
-    // Handle back button: close equalizer overlay first, protect locked mode, else exit
+    // Handle back button: close equalizer overlay or side/bottom sheets first, protect locked mode, else exit
     BackHandler {
         when {
             showEqualizerOverlay -> showEqualizerOverlay = false
+            activeSheet != ActivePlayerSheet.NONE -> {
+                activeSheet = ActivePlayerSheet.NONE
+                interactionNonce++
+            }
             isLocked -> showUnlockButton = true
             else -> {
                 saveCurrentProgressNow(null, null)
@@ -443,6 +445,17 @@ fun VideoPlayerScreen(
                 controller.show(WindowInsetsCompat.Type.systemBars())
             }
             activity?.requestedOrientation = initialOrientation
+        }
+    }
+
+    // Re-hide status & navigation bars cleanly whenever controls hide or sheets/overlays close
+    LaunchedEffect(activity, controlsVisible, activeSheet, showEqualizerOverlay, isInPipMode) {
+        val window = activity?.window ?: return@LaunchedEffect
+        if (!isInPipMode && !showEqualizerOverlay && activeSheet == ActivePlayerSheet.NONE) {
+            val controller = WindowCompat.getInsetsController(window, window.decorView)
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
         }
     }
 
@@ -868,6 +881,111 @@ fun VideoPlayerScreen(
         }
     }
 
+    // Long-press fast-forward (right half) and stepped rewind (left half) engine
+    LaunchedEffect(activeLongPressDirection, exoPlayer) {
+        val direction = activeLongPressDirection ?: return@LaunchedEffect
+        val startedAtMs = SystemClock.elapsedRealtime()
+        when (direction) {
+            LongPressSeekDirection.FAST_FORWARD -> {
+                var appliedSpeed = resolveLongPressSpeed(
+                    configuredMaxSpeed = configuredLongPressSpeed,
+                    rampUpEnabled = longPressRampUp,
+                    heldDurationMs = 0L
+                )
+                onPauseMusicPlayer()
+                exoPlayer.playbackParameters = PlaybackParameters(appliedSpeed, 1.0f)
+                exoPlayer.playWhenReady = true
+                exoPlayer.play()
+                gestureFeedback = VideoGestureFeedback.LongPressFastForward(appliedSpeed)
+                while (isActive) {
+                    delay(150L)
+                    val heldMs = SystemClock.elapsedRealtime() - startedAtMs
+                    val targetSpeed = resolveLongPressSpeed(
+                        configuredMaxSpeed = configuredLongPressSpeed,
+                        rampUpEnabled = longPressRampUp,
+                        heldDurationMs = heldMs
+                    )
+                    if (targetSpeed != appliedSpeed) {
+                        appliedSpeed = targetSpeed
+                        exoPlayer.playbackParameters = PlaybackParameters(appliedSpeed, 1.0f)
+                        gestureFeedback = VideoGestureFeedback.LongPressFastForward(appliedSpeed)
+                    }
+                }
+            }
+
+            LongPressSeekDirection.REWIND -> {
+                exoPlayer.playWhenReady = false
+                exoPlayer.pause()
+                var rewindPosMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+                while (isActive) {
+                    val heldMs = SystemClock.elapsedRealtime() - startedAtMs
+                    val targetSpeed = resolveLongPressSpeed(
+                        configuredMaxSpeed = configuredLongPressSpeed,
+                        rampUpEnabled = longPressRampUp,
+                        heldDurationMs = heldMs
+                    )
+                    gestureFeedback = VideoGestureFeedback.LongPressRewind(targetSpeed)
+                    val nextPos = calculateRewindStepPositionMs(
+                        currentPositionMs = rewindPosMs,
+                        speedMultiplier = targetSpeed,
+                        stepIntervalMs = LONG_PRESS_REWIND_STEP_INTERVAL_MS
+                    )
+                    if (nextPos != rewindPosMs) {
+                        rewindPosMs = nextPos
+                        exoPlayer.seekTo(nextPos)
+                        positionMs = nextPos
+                    }
+                    delay(LONG_PRESS_REWIND_STEP_INTERVAL_MS)
+                }
+            }
+        }
+    }
+
+    val handleLongPressStart: (LongPressSeekDirection) -> Unit = { direction ->
+        if (!isLocked && activeLongPressDirection == null) {
+            preLongPressSpeed = playbackSpeed
+            preLongPressWasPlaying = exoPlayer.isPlaying || exoPlayer.playWhenReady
+            isActivelyDraggingGesture = true
+            activeLongPressDirection = direction
+            val initialSpeed = resolveLongPressSpeed(
+                configuredMaxSpeed = configuredLongPressSpeed,
+                rampUpEnabled = longPressRampUp,
+                heldDurationMs = 0L
+            )
+            gestureFeedback = when (direction) {
+                LongPressSeekDirection.FAST_FORWARD -> VideoGestureFeedback.LongPressFastForward(initialSpeed)
+                LongPressSeekDirection.REWIND -> VideoGestureFeedback.LongPressRewind(initialSpeed)
+            }
+            feedbackNonce++
+        }
+    }
+
+    val handleLongPressEnd: () -> Unit = {
+        if (activeLongPressDirection != null) {
+            activeLongPressDirection = null
+            isActivelyDraggingGesture = false
+            gestureFeedback = null
+            exoPlayer.playbackParameters = PlaybackParameters(preLongPressSpeed, 1.0f)
+            if (preLongPressWasPlaying) {
+                onPauseMusicPlayer()
+                exoPlayer.playWhenReady = true
+                exoPlayer.play()
+            } else {
+                exoPlayer.playWhenReady = false
+                exoPlayer.pause()
+            }
+        }
+    }
+
+    val handleCycleOrientation: () -> Unit = {
+        val nextMode = orientationMode.next()
+        orientationMode = nextMode
+        onSetOrientationMode(nextMode)
+        showTransientFeedback(
+            VideoGestureFeedback.StatusBadge(context.getString(orientationModeLabelRes(nextMode)))
+        )
+    }
+
     // Reusable actions
     val handleAbRepeatClick: () -> Unit = {
         val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
@@ -1060,6 +1178,8 @@ fun VideoPlayerScreen(
                         showTransientFeedback(VideoGestureFeedback.PlayPauseToggle(isPlaying = true))
                     }
                 },
+                onLongPressStart = handleLongPressStart,
+                onLongPressEnd = handleLongPressEnd,
                 onDragStartBrightness = {
                     isActivelyDraggingGesture = true
                     val currentAttr = activity?.window?.attributes?.screenBrightness
@@ -1130,15 +1250,8 @@ fun VideoPlayerScreen(
                 orientationMode = orientationMode,
                 decoderMode = activeDecoderMode,
                 repeatMode = repeatMode,
-                nightModeEnabled = videoPreferences.nightModeEnabled,
                 abRepeatState = abRepeatState,
-                isPipActive = isInPipMode,
-                equalizerEnabled = appSettings.equalizerEnabled,
-                isMirrored = isMirrored,
-                isMuted = isMuted,
-                backgroundPlayEnabled = backgroundPlayEnabled,
                 hasActiveSubtitles = !subtitleDisabled && (subtitleTracks.isNotEmpty() || !externalSubtitleUri.isNullOrBlank()),
-                bookmarks = bookmarks,
                 sleepTimerState = sleepTimerState,
                 onBack = {
                     saveCurrentProgressNow(null, null)
@@ -1199,6 +1312,7 @@ fun VideoPlayerScreen(
                     positionMs = targetMs
                 },
                 onLock = {
+                    handleLongPressEnd()
                     isLocked = true
                     controlsVisible = false
                     showUnlockButton = true
@@ -1209,27 +1323,12 @@ fun VideoPlayerScreen(
                     controlsVisible = true
                     interactionNonce++
                 },
-                onCycleOrientation = {
-                    val nextMode = orientationMode.next()
-                    orientationMode = nextMode
-                    onSetOrientationMode(nextMode)
-                    showTransientFeedback(
-                        VideoGestureFeedback.StatusBadge(context.getString(orientationModeLabelRes(nextMode)))
-                    )
-                },
+                onCycleOrientation = handleCycleOrientation,
                 onOpenSpeedSheet = { activeSheet = ActivePlayerSheet.SPEED },
                 onOpenAspectRatioSheet = { activeSheet = ActivePlayerSheet.ASPECT_RATIO },
                 onOpenRepeatModeSheet = { activeSheet = ActivePlayerSheet.REPEAT_MODE },
                 onOpenDecoderSheet = { activeSheet = ActivePlayerSheet.DECODER },
-                onOpenNightModeSheet = { activeSheet = ActivePlayerSheet.NIGHT_MODE },
-                onAbRepeatClick = handleAbRepeatClick,
-                onPopupPlayClick = handlePopupPlay,
-                onOpenEqualizer = { showEqualizerOverlay = true },
-                onToggleMirror = handleToggleMirror,
-                onToggleMute = handleToggleMute,
-                onBackgroundPlayClick = handleBackgroundPlay,
                 onOpenSubtitlesSheet = { activeSheet = ActivePlayerSheet.SUBTITLES },
-                onOpenBookmarksSheet = { activeSheet = ActivePlayerSheet.BOOKMARKS },
                 onOpenTimerSheet = { activeSheet = ActivePlayerSheet.TIMER },
                 onOpenToolsDrawer = {
                     val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
@@ -1258,33 +1357,22 @@ fun VideoPlayerScreen(
                 )
             }
 
-            // 7. Full-screen Equalizer overlay bound directly to video ExoPlayer audio session
-            if (showEqualizerOverlay) {
-                EqualizerScreen(
-                    settings = appSettings,
-                    onBack = {
-                        showEqualizerOverlay = false
-                        interactionNonce++
-                    },
-                    onSetEnabled = onSetEqualizerEnabled,
-                    onSelectPreset = onSelectEqualizerPreset,
-                    onSetBandLevel = onSetEqualizerBandLevel,
-                    onSetBassBoost = onSetBassBoostStrength
-                )
-            }
-        }
-    }
-
-    // Bottom sheets (suppressed in PiP)
-    if (!isInPipMode) {
-        when (activeSheet) {
-            ActivePlayerSheet.TOOLS_DRAWER -> {
+            // 7. Right-docked Tools Side Panel (closes on outside tap or Back)
+            AnimatedVisibility(
+                visible = activeSheet == ActivePlayerSheet.TOOLS_DRAWER,
+                enter = fadeIn(animationSpec = tween(150)),
+                exit = fadeOut(animationSpec = tween(150)),
+                modifier = Modifier.fillMaxSize()
+            ) {
                 VideoToolsDrawerSheet(
                     isFavorite = isFavorite,
-                    bookmarkCount = bookmarks.size,
                     abRepeatState = abRepeatState,
                     equalizerEnabled = appSettings.equalizerEnabled,
                     nightModeEnabled = videoPreferences.nightModeEnabled,
+                    isMirrored = isMirrored,
+                    orientationMode = orientationMode,
+                    isMuted = isMuted,
+                    playbackSpeed = playbackSpeed,
                     sleepTimerState = sleepTimerState,
                     repeatMode = repeatMode,
                     decoderMode = activeDecoderMode,
@@ -1295,7 +1383,6 @@ fun VideoPlayerScreen(
                     onOpenSubtitles = { activeSheet = ActivePlayerSheet.SUBTITLES },
                     onBackgroundPlay = handleBackgroundPlay,
                     onPopupPlay = handlePopupPlay,
-                    onOpenBookmarks = { activeSheet = ActivePlayerSheet.BOOKMARKS },
                     onToggleFavorite = {
                         currentVideo?.let { vid ->
                             val willBeFav = !isFavorite
@@ -1318,6 +1405,10 @@ fun VideoPlayerScreen(
                     },
                     onOpenTimer = { activeSheet = ActivePlayerSheet.TIMER },
                     onOpenNightMode = { activeSheet = ActivePlayerSheet.NIGHT_MODE },
+                    onToggleMirror = handleToggleMirror,
+                    onCycleOrientation = handleCycleOrientation,
+                    onToggleMute = handleToggleMute,
+                    onOpenSpeed = { activeSheet = ActivePlayerSheet.SPEED },
                     onSelectRepeatMode = { mode ->
                         repeatMode = mode
                         onSetRepeatMode(mode)
@@ -1348,6 +1439,28 @@ fun VideoPlayerScreen(
                     }
                 )
             }
+
+            // 8. Full-screen Equalizer overlay bound directly to video ExoPlayer audio session
+            if (showEqualizerOverlay) {
+                EqualizerScreen(
+                    settings = appSettings,
+                    onBack = {
+                        showEqualizerOverlay = false
+                        interactionNonce++
+                    },
+                    onSetEnabled = onSetEqualizerEnabled,
+                    onSelectPreset = onSelectEqualizerPreset,
+                    onSetBandLevel = onSetEqualizerBandLevel,
+                    onSetBassBoost = onSetBassBoostStrength
+                )
+            }
+        }
+    }
+
+    // Bottom sheets (suppressed in PiP)
+    if (!isInPipMode) {
+        when (activeSheet) {
+            ActivePlayerSheet.TOOLS_DRAWER -> Unit
 
             ActivePlayerSheet.SPEED -> {
                 VideoSpeedBottomSheet(
@@ -1487,37 +1600,6 @@ fun VideoPlayerScreen(
                         // Flush audio pipeline at exact current position so lip-sync delay applies immediately
                         exoPlayer.seekTo(exoPlayer.currentPosition.coerceAtLeast(0L))
                         persistTrackPrefsNow()
-                    },
-                    onDismiss = {
-                        activeSheet = ActivePlayerSheet.NONE
-                        interactionNonce++
-                    }
-                )
-            }
-
-            ActivePlayerSheet.BOOKMARKS -> {
-                VideoBookmarksSheet(
-                    currentPositionMs = exoPlayer.currentPosition.coerceAtLeast(0L),
-                    bookmarks = bookmarks,
-                    onAddBookmark = { pos, label ->
-                        currentVideo?.let { vid ->
-                            onAddBookmark(vid.id, pos, label)
-                            showTransientFeedback(
-                                VideoGestureFeedback.StatusBadge(
-                                    context.getString(R.string.video_bookmarks_saved, formatVideoTimestamp(pos))
-                                )
-                            )
-                        }
-                    },
-                    onSeekToBookmark = { targetMs ->
-                        exoPlayer.seekTo(targetMs)
-                        positionMs = targetMs
-                    },
-                    onDeleteBookmark = { bmId ->
-                        onDeleteBookmark(bmId)
-                        showTransientFeedback(
-                            VideoGestureFeedback.StatusBadge(context.getString(R.string.video_bookmarks_deleted))
-                        )
                     },
                     onDismiss = {
                         activeSheet = ActivePlayerSheet.NONE
