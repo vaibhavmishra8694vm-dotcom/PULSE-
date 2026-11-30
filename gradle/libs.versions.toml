@@ -37,7 +37,7 @@ datastorePreferences = "1.1.7"
 robolectric = "4.16.1"
 media3 = "1.6.0"
 paletteKtx = "1.0.0"
-coreSplashscreen = "1.0.1"
+coreSplashscreen = "1.2.0"
 libvlc = "3.6.5"
 
 
