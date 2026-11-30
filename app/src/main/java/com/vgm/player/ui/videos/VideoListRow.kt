@@ -29,7 +29,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.HistoryToggleOff
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -79,7 +83,12 @@ fun VideoListRow(
     onShare: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isFavorite: Boolean = false,
+    onToggleFavorite: (() -> Unit)? = null,
+    secondaryMetaText: String? = null,
+    useTrashDeleteLabel: Boolean = false,
+    onRemoveFromHistory: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     var menuExpanded by remember { mutableStateOf(false) }
@@ -209,18 +218,34 @@ fun VideoListRow(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = video.title,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 15.sp
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (isFavorite) {
+                    Icon(
+                        imageVector = Icons.Rounded.Favorite,
+                        contentDescription = stringResource(R.string.video_tools_favorited),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .size(14.dp)
+                            .testTag("video_favorite_badge_${video.id}")
+                    )
+                }
+            }
             Text(
-                text = video.title,
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 15.sp
-                ),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = video.subtitleMeta,
+                text = secondaryMetaText ?: video.subtitleMeta,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -265,6 +290,47 @@ fun VideoListRow(
                         },
                         modifier = Modifier.testTag("video_menu_play_${video.id}")
                     )
+                    if (onToggleFavorite != null) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    stringResource(
+                                        if (isFavorite) R.string.videos_menu_remove_favorite
+                                        else R.string.videos_menu_add_favorite
+                                    )
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                    contentDescription = null,
+                                    tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onToggleFavorite()
+                            },
+                            modifier = Modifier.testTag("video_menu_favorite_${video.id}")
+                        )
+                    }
+                    if (onRemoveFromHistory != null) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.videos_menu_remove_history)) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.HistoryToggleOff,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurface
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onRemoveFromHistory()
+                            },
+                            modifier = Modifier.testTag("video_menu_remove_history_${video.id}")
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.videos_menu_info)) },
                         leadingIcon = {
@@ -313,13 +379,16 @@ fun VideoListRow(
                     DropdownMenuItem(
                         text = {
                             Text(
-                                text = stringResource(R.string.menu_delete),
+                                text = stringResource(
+                                    if (useTrashDeleteLabel) R.string.videos_menu_move_to_trash
+                                    else R.string.menu_delete
+                                ),
                                 color = MaterialTheme.colorScheme.error
                             )
                         },
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Rounded.Delete,
+                                imageVector = if (useTrashDeleteLabel) Icons.Rounded.DeleteOutline else Icons.Rounded.Delete,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.error
                             )

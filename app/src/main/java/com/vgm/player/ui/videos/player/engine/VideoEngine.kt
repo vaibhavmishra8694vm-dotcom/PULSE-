@@ -97,7 +97,9 @@ interface VideoEngine {
         uri: Uri,
         startPositionMs: Long = 0L,
         playWhenReady: Boolean = true,
-        mediaId: String? = null
+        mediaId: String? = null,
+        allowNetworkStream: Boolean = false,
+        allowInsecureHttp: Boolean = false
     )
 
     fun play()

@@ -2,6 +2,13 @@
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
 
+# Strip verbose, debug, and info log calls in release builds
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+}
+
 # Room entities, DAOs, database classes, and compiled implementations
 -keep class * extends androidx.room.RoomDatabase
 -keep @androidx.room.Entity class *
@@ -9,9 +16,10 @@
 -keepclassmembers class com.vgm.player.data.local.** { *; }
 -dontwarn androidx.room.**
 
-# Media3 / ExoPlayer / PlaybackService & media session controller binding
+# Playback services (Media3 relies on its own bundled consumer ProGuard rules)
 -keep class com.vgm.player.player.PlaybackService { *; }
--keep class androidx.media3.** { *; }
+-keep class com.vgm.player.player.VideoBackgroundPlaybackService { *; }
+-keep class com.vgm.player.player.VlcBackgroundPlaybackService { *; }
 -dontwarn androidx.media3.**
 
 # Kotlin Coroutines
@@ -39,6 +47,3 @@
 -keep interface org.videolan.libvlc.** { *; }
 -keepclassmembers class org.videolan.libvlc.** { *; }
 -dontwarn org.videolan.libvlc.**
--keep class com.vgm.player.player.VideoBackgroundPlaybackService { *; }
--keep class com.vgm.player.player.VlcBackgroundPlaybackService { *; }
-

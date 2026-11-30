@@ -41,3 +41,16 @@ gradle assembleDebug --no-daemon
 ```
 
 The GitHub Actions workflow in `.github/workflows/build.yml` runs unit tests, builds `app-debug.apk`, uploads it as a build artifact, and publishes releases on pushes to `main`.
+
+## Pending dependency updates
+
+The following dependency upgrades were deferred to keep the build stable against the current `compileSdk 36.1` toolchain (Dependabot in `.github/dependabot.yml` tracks ongoing updates):
+
+- **Jetpack Compose BOM**: `2024.09.00` -> newer 2025/2026 BOMs (e.g., `2026.08.00` / `2026.11.01` require `compileSdk 37+` and caused build timeouts during download/compilation).
+- **AndroidX Media3**: `1.6.0` -> `1.11.1` (deferred to keep dependency upgrades isolated from security hardening).
+- **AndroidX Room**: `2.7.0` -> `2.8.5` (deferred to keep KSP/Room toolchain unchanged in this step).
+- **AndroidX Lifecycle**: `2.8.7` -> `2.10.0` / `2.11.1` (`2.11.1` requires `compileSdk 37+`).
+- **AndroidX DataStore Preferences**: `1.1.7` -> `1.3.0` (deferred alongside the other AndroidX library bumps).
+- **Coil**: staying on `2.7.0` (latest Coil 2.x; migration to Coil 3 is out of scope).
+- **libVLC**: staying on `3.6.5` (latest stable 3.x; `4.0` EAP is skipped).
+

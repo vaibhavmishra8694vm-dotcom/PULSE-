@@ -20,16 +20,20 @@ import com.vgm.player.domain.model.AppSettings
 import com.vgm.player.domain.model.LONG_PRESS_REWIND_STEP_INTERVAL_MS
 import com.vgm.player.domain.model.LongPressSeekDirection
 import com.vgm.player.domain.model.SleepTimerMode
+import com.vgm.player.domain.model.StreamUrlValidationError
+import com.vgm.player.domain.model.StreamUrlValidationResult
 import com.vgm.player.domain.model.VideoOrientationMode
 import com.vgm.player.domain.model.calculateRewindStepPositionMs
 import com.vgm.player.domain.model.computePositionToPersistMs
 import com.vgm.player.domain.model.formatVideoTimestamp
+import com.vgm.player.domain.model.isNetworkStream
 import com.vgm.player.domain.model.resolveAbRepeatJumpTargetMs
 import com.vgm.player.domain.model.resolveLongPressSpeed
 import com.vgm.player.domain.model.resolveResumePositionMs
 import com.vgm.player.domain.model.selectNextVideoIndex
 import com.vgm.player.domain.model.selectPreviousVideoIndex
 import com.vgm.player.player.VideoBackgroundSessionBridge
+import com.vgm.player.security.UrlValidator
 import com.vgm.player.ui.videos.player.engine.EngineType
 import com.vgm.player.ui.videos.player.engine.SubtitleFileHelper
 import com.vgm.player.ui.videos.player.engine.VideoEngineEvent
@@ -103,8 +107,17 @@ internal fun VideoPlayerEffects(
         engine.state.collect { engineState ->
             state.isPlaying = engineState.isPlaying
             state.isBuffering = engineState.playbackState == VideoPlaybackState.BUFFERING
+            state.isSeekable = engineState.isSeekable
+            if (engineState.playbackState == VideoPlaybackState.READY ||
+                engineState.playbackState == VideoPlaybackState.BUFFERING
+            ) {
+                state.streamErrorMessage = null
+                state.isStreamOfflineError = false
+            }
             if (engineState.durationMs > 0L) {
                 state.durationMs = engineState.durationMs
+            } else if (state.isNetworkStream) {
+                state.durationMs = 0L
             }
             if (engineState.videoSize.width > 0 && engineState.videoSize.height > 0) {
                 state.videoWidth = engineState.videoSize.width
@@ -188,6 +201,16 @@ internal fun VideoPlayerEffects(
                 }
 
                 is VideoEngineEvent.Error -> {
+                    val activeVideo = state.currentVideo
+                    val isStream = activeVideo?.isNetworkStream() == true
+                    if (isStream && !isDeviceOnline(state.context)) {
+                        state.isBuffering = false
+                        state.isStreamOfflineError = true
+                        state.streamErrorMessage = state.context.getString(R.string.videos_network_offline_body)
+                        state.controlsVisible = true
+                        return@collect
+                    }
+
                     val fallbackTarget = decideFallbackEngine(
                         preference = state.videoPreferences.enginePreference,
                         currentEngine = state.activeEngineType,
@@ -200,7 +223,7 @@ internal fun VideoPlayerEffects(
                             state.attemptedEnginesForCurrentVideo + state.activeEngineType + fallbackTarget
                         state.switchEngine(
                             targetType = fallbackTarget,
-                            preservePosition = true,
+                            preservePosition = !isStream,
                             showSwitchedToast = true,
                             isManualSwitch = false
                         )
@@ -208,7 +231,16 @@ internal fun VideoPlayerEffects(
                     }
 
                     state.isBuffering = false
-                    val brokenVideo = state.currentVideo ?: return@collect
+                    if (isStream) {
+                        state.isStreamOfflineError = !isDeviceOnline(state.context)
+                        state.streamErrorMessage = event.error.message.ifBlank {
+                            state.context.getString(R.string.videos_network_stream_error_title)
+                        }
+                        state.controlsVisible = true
+                        return@collect
+                    }
+
+                    val brokenVideo = activeVideo ?: return@collect
                     val updatedFailed = state.failedVideoIds + brokenVideo.id
                     state.failedVideoIds = updatedFailed
 
@@ -267,11 +299,46 @@ internal fun VideoPlayerEffects(
     // Keyed only on video id & mediaReloadNonce so swapping state.engine in-place does not double-prepare.
     LaunchedEffect(state.currentVideo?.id, state.mediaReloadNonce) {
         val video = state.currentVideo ?: return@LaunchedEffect
-        state.onMarkVideoSeen(video.id)
+        val isStream = video.isNetworkStream()
+        state.streamErrorMessage = null
+        state.isStreamOfflineError = false
         state.onPauseMusicPlayer()
         state.durationMs = video.durationMs
         state.videoWidth = video.width
         state.videoHeight = video.height
+
+        if (isStream) {
+            val streamValidation = UrlValidator.validate(
+                rawInput = video.contentUri,
+                allowInsecureHttp = state.videoPreferences.allowInsecureHttpStreams,
+                allowEmbeddedCredentials = true
+            )
+            if (streamValidation is StreamUrlValidationResult.Invalid) {
+                state.isBuffering = false
+                state.isStreamOfflineError = false
+                state.streamErrorMessage = when (streamValidation.error) {
+                    StreamUrlValidationError.INSECURE_HTTP_BLOCKED ->
+                        state.context.getString(R.string.videos_network_error_http_blocked)
+                    StreamUrlValidationError.TOO_LONG ->
+                        state.context.getString(R.string.videos_network_error_too_long)
+                    else ->
+                        state.context.getString(R.string.videos_network_error_malformed)
+                }
+                state.controlsVisible = true
+                return@LaunchedEffect
+            }
+            if (!isDeviceOnline(state.context)) {
+                state.isBuffering = false
+                state.isStreamOfflineError = true
+                state.streamErrorMessage = state.context.getString(R.string.videos_network_offline_body)
+                state.controlsVisible = true
+                return@LaunchedEffect
+            }
+        }
+
+        if (!isStream) {
+            state.onMarkVideoSeen(video.id)
+        }
 
         val reloadPos = state.pendingReloadPosMs
         val isReload = reloadPos != null
@@ -279,10 +346,35 @@ internal fun VideoPlayerEffects(
         val shouldPlay: Boolean
 
         if (isReload) {
-            startPositionMs = reloadPos!!.coerceAtLeast(0L)
+            startPositionMs = if (isStream) 0L else reloadPos!!.coerceAtLeast(0L)
             shouldPlay = state.pendingReloadPlayWhenReady
             state.pendingReloadPosMs = null
+        } else if (isStream) {
+            state.abRepeatState = AbRepeatState()
+            state.subtitleDisabled = false
+            state.selectedSubtitleKey = null
+            state.subtitleDelayMs = 0L
+            state.selectedAudioKey = null
+            state.audioDelayMs = 0L
+            state.externalSubtitleUri = null
+            state.lastWorkingEngine = null
+
+            val manualOverride = state.manualEngineOverrideForVideoId?.takeIf { it.first == video.id }?.second
+            val desiredEngine = manualOverride ?: VideoEngineFactory.resolveForVideo(
+                preference = state.videoPreferences.enginePreference,
+                displayName = video.displayName,
+                filePath = video.filePath,
+                contentUri = video.contentUri,
+                rememberedEngine = null
+            )
+            state.attemptedEnginesForCurrentVideo = setOf(desiredEngine)
+            if (desiredEngine != state.activeEngineType) {
+                state.replaceEngineInstance(desiredEngine)
+            }
+            startPositionMs = 0L
+            shouldPlay = true
         } else {
+            state.onRecordVideoPlayed(video.id)
             state.abRepeatState = AbRepeatState()
             val savedPrefs = runCatching { state.onLoadTrackPrefs(video.id) }.getOrNull()
             state.subtitleDisabled = savedPrefs?.subtitleDisabled ?: false
@@ -321,24 +413,28 @@ internal fun VideoPlayerEffects(
             }
             state.externalSubtitleUri = resolvedExtSub
 
-            val savedFromDb = runCatching { state.onLoadWatchProgress(video.id) }
-                .getOrDefault(video.watchedPositionMs)
-            val resolved = resolveResumePositionMs(
-                savedPositionMs = savedFromDb,
-                durationMs = video.durationMs
-            )
-            startPositionMs = resolved
-            shouldPlay = true
-            if (resolved > 0L) {
-                state.showTransientFeedback(
-                    VideoGestureFeedback.StatusBadge(
-                        state.context.getString(
-                            R.string.video_player_resumed_from,
-                            formatVideoTimestamp(resolved)
+            if (state.videoPreferences.rememberPlaybackPosition) {
+                val savedFromDb = runCatching { state.onLoadWatchProgress(video.id) }
+                    .getOrDefault(video.watchedPositionMs)
+                val resolved = resolveResumePositionMs(
+                    savedPositionMs = savedFromDb,
+                    durationMs = video.durationMs
+                )
+                startPositionMs = resolved
+                if (resolved > 0L) {
+                    state.showTransientFeedback(
+                        VideoGestureFeedback.StatusBadge(
+                            state.context.getString(
+                                R.string.video_player_resumed_from,
+                                formatVideoTimestamp(resolved)
+                            )
                         )
                     )
-                )
+                }
+            } else {
+                startPositionMs = 0L
             }
+            shouldPlay = true
         }
 
         val activeEngine = state.engine
@@ -366,7 +462,9 @@ internal fun VideoPlayerEffects(
             uri = Uri.parse(video.contentUri),
             startPositionMs = startPositionMs,
             playWhenReady = shouldPlay,
-            mediaId = video.id.toString()
+            mediaId = video.id.toString(),
+            allowNetworkStream = isStream,
+            allowInsecureHttp = state.videoPreferences.allowInsecureHttpStreams
         )
     }
 
@@ -408,10 +506,17 @@ internal fun VideoPlayerEffects(
         }
     }
 
-    // Persist watch progress to Room video_progress every 5 seconds while playing
-    LaunchedEffect(engine, state.isPlaying, state.currentVideo?.id) {
+    // Persist watch progress to Room video_progress every 5 seconds while playing (local videos only, when enabled)
+    LaunchedEffect(
+        engine,
+        state.isPlaying,
+        state.currentVideo?.id,
+        state.videoPreferences.rememberPlaybackPosition
+    ) {
         val currentVid = state.currentVideo ?: return@LaunchedEffect
-        if (!state.isPlaying) return@LaunchedEffect
+        if (!state.isPlaying || !state.videoPreferences.rememberPlaybackPosition || currentVid.isNetworkStream()) {
+            return@LaunchedEffect
+        }
         while (isActive) {
             delay(PROGRESS_SAVE_INTERVAL_MS)
             val pos = engine.currentPositionMs
@@ -421,10 +526,11 @@ internal fun VideoPlayerEffects(
         }
     }
 
-    // React if active video is deleted
+    // React if active local video is deleted or moved to trash (network streams are exempt)
     LaunchedEffect(availableVideoIds) {
         if (availableVideoIds.isEmpty()) return@LaunchedEffect
         val active = state.currentVideo ?: return@LaunchedEffect
+        if (active.isNetworkStream()) return@LaunchedEffect
         if (active.id !in availableVideoIds) {
             val remaining = state.queue.filter { it.id in availableVideoIds }
             if (remaining.isEmpty()) {

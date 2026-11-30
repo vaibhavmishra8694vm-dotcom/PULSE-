@@ -1,5 +1,6 @@
 package com.vgm.player.ui.videos
 
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -16,6 +17,10 @@ fun shareVideos(
         if (videos.size == 1) {
             val video = videos.first()
             val uri = Uri.parse(video.contentUri)
+            if (uri.scheme != ContentResolver.SCHEME_CONTENT) {
+                onFailure()
+                return
+            }
             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                 type = video.mimeType ?: "video/*"
                 putExtra(Intent.EXTRA_STREAM, uri)
@@ -28,7 +33,15 @@ fun shareVideos(
             )
             context.startActivity(chooser)
         } else {
-            val uris = ArrayList(videos.map { Uri.parse(it.contentUri) })
+            val uris = ArrayList(
+                videos.mapNotNull { video ->
+                    Uri.parse(video.contentUri).takeIf { it.scheme == ContentResolver.SCHEME_CONTENT }
+                }
+            )
+            if (uris.isEmpty()) {
+                onFailure()
+                return
+            }
             val sendIntent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
                 type = "video/*"
                 putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
@@ -36,7 +49,7 @@ fun shareVideos(
             }
             val chooser = Intent.createChooser(
                 sendIntent,
-                context.getString(R.string.videos_share_multi_title, videos.size)
+                context.getString(R.string.videos_share_multi_title, uris.size)
             )
             context.startActivity(chooser)
         }

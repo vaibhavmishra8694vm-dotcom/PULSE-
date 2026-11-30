@@ -53,7 +53,11 @@ data class VideoPreferences(
     val subtitleStyle: SubtitleStyleSettings = SubtitleStyleSettings(),
     val longPressSpeed: Float = DEFAULT_LONG_PRESS_SPEED,
     val longPressRampUp: Boolean = false,
-    val enginePreference: VideoEnginePreference = VideoEnginePreference.AUTO
+    val enginePreference: VideoEnginePreference = VideoEnginePreference.AUTO,
+    val rememberPlaybackPosition: Boolean = true,
+    val deleteDirectlySkipTrash: Boolean = false,
+    val showNewBadgeOnFolders: Boolean = true,
+    val allowInsecureHttpStreams: Boolean = false
 )
 
 interface VideoPreferencesRepository {
@@ -77,6 +81,10 @@ interface VideoPreferencesRepository {
     suspend fun setLongPressSpeed(speed: Float) = Unit
     suspend fun setLongPressRampUp(enabled: Boolean) = Unit
     suspend fun setEnginePreference(preference: VideoEnginePreference) = Unit
+    suspend fun setRememberPlaybackPosition(enabled: Boolean) = Unit
+    suspend fun setDeleteDirectlySkipTrash(enabled: Boolean) = Unit
+    suspend fun setShowNewBadgeOnFolders(enabled: Boolean) = Unit
+    suspend fun setAllowInsecureHttpStreams(enabled: Boolean) = Unit
 }
 
 class DataStoreVideoPreferencesRepository(
@@ -106,6 +114,10 @@ class DataStoreVideoPreferencesRepository(
         val LONG_PRESS_SPEED = floatPreferencesKey("video_long_press_speed")
         val LONG_PRESS_RAMP_UP = booleanPreferencesKey("video_long_press_ramp_up")
         val ENGINE_PREFERENCE = stringPreferencesKey("video_engine_preference")
+        val REMEMBER_PLAYBACK_POSITION = booleanPreferencesKey("video_remember_playback_position")
+        val DELETE_DIRECTLY_SKIP_TRASH = booleanPreferencesKey("video_delete_directly_skip_trash")
+        val SHOW_NEW_BADGE_ON_FOLDERS = booleanPreferencesKey("video_show_new_badge_on_folders")
+        val ALLOW_INSECURE_HTTP_STREAMS = booleanPreferencesKey("video_allow_insecure_http_streams")
     }
 
     override val videoPreferences: Flow<VideoPreferences> = context.videoPreferencesDataStore.data
@@ -146,7 +158,11 @@ class DataStoreVideoPreferencesRepository(
                 ),
                 longPressSpeed = sanitizeLongPressSpeed(prefs[Keys.LONG_PRESS_SPEED] ?: DEFAULT_LONG_PRESS_SPEED),
                 longPressRampUp = prefs[Keys.LONG_PRESS_RAMP_UP] ?: false,
-                enginePreference = VideoEnginePreference.fromKey(prefs[Keys.ENGINE_PREFERENCE])
+                enginePreference = VideoEnginePreference.fromKey(prefs[Keys.ENGINE_PREFERENCE]),
+                rememberPlaybackPosition = prefs[Keys.REMEMBER_PLAYBACK_POSITION] ?: true,
+                deleteDirectlySkipTrash = prefs[Keys.DELETE_DIRECTLY_SKIP_TRASH] ?: false,
+                showNewBadgeOnFolders = prefs[Keys.SHOW_NEW_BADGE_ON_FOLDERS] ?: true,
+                allowInsecureHttpStreams = prefs[Keys.ALLOW_INSECURE_HTTP_STREAMS] ?: false
             )
         }
 
@@ -275,6 +291,30 @@ class DataStoreVideoPreferencesRepository(
     override suspend fun setEnginePreference(preference: VideoEnginePreference) {
         context.videoPreferencesDataStore.edit { prefs ->
             prefs[Keys.ENGINE_PREFERENCE] = preference.key
+        }
+    }
+
+    override suspend fun setRememberPlaybackPosition(enabled: Boolean) {
+        context.videoPreferencesDataStore.edit { prefs ->
+            prefs[Keys.REMEMBER_PLAYBACK_POSITION] = enabled
+        }
+    }
+
+    override suspend fun setDeleteDirectlySkipTrash(enabled: Boolean) {
+        context.videoPreferencesDataStore.edit { prefs ->
+            prefs[Keys.DELETE_DIRECTLY_SKIP_TRASH] = enabled
+        }
+    }
+
+    override suspend fun setShowNewBadgeOnFolders(enabled: Boolean) {
+        context.videoPreferencesDataStore.edit { prefs ->
+            prefs[Keys.SHOW_NEW_BADGE_ON_FOLDERS] = enabled
+        }
+    }
+
+    override suspend fun setAllowInsecureHttpStreams(enabled: Boolean) {
+        context.videoPreferencesDataStore.edit { prefs ->
+            prefs[Keys.ALLOW_INSECURE_HTTP_STREAMS] = enabled
         }
     }
 }

@@ -87,6 +87,7 @@ fun VideoPlayerControlsOverlay(
     durationMs: Long,
     hasPrevious: Boolean,
     hasNext: Boolean,
+    isLiveStream: Boolean = false,
     isLocked: Boolean,
     controlsVisible: Boolean,
     showUnlockButton: Boolean,
@@ -343,130 +344,171 @@ fun VideoPlayerControlsOverlay(
                         positionMs.coerceIn(0L, safeDuration)
                     }
 
-                    // Floating time bubble while dragging the seek bar
-                    AnimatedVisibility(
-                        visible = isDraggingSeekBar,
-                        enter = fadeIn(animationSpec = tween(100)),
-                        exit = fadeOut(animationSpec = tween(120)),
-                        modifier = Modifier.align(Alignment.CenterHorizontally)
-                    ) {
-                        Box(
+                    if (isLiveStream) {
+                        // Live / non-seekable network stream bar: LIVE indicator chip + full bar
+                        Row(
                             modifier = Modifier
-                                .padding(bottom = 6.dp)
-                                .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.85f))
-                                .padding(horizontal = 14.dp, vertical = 6.dp)
-                                .testTag("video_player_seek_bubble")
+                                .fillMaxWidth()
+                                .height(40.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text(
-                                text = "${formatVideoTimestamp(seekDragPositionMs)} / ${formatVideoTimestamp(durationMs)}",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
+                            Row(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFD32F2F).copy(alpha = 0.90f))
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                                    .testTag("video_player_live_chip"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White)
+                                )
+                                Text(
+                                    text = stringResource(R.string.videos_player_live_badge),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White
+                                )
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(3.dp)
+                                    .clip(CircleShape)
+                                    .background(primaryColor.copy(alpha = 0.72f))
                             )
                         }
-                    }
-
-                    // Seek bar + A/B markers & Bookmark markers + time labels
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            text = formatVideoTimestamp(displayedPositionMs),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White,
-                            modifier = Modifier.testTag("video_player_current_time")
-                        )
-
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(40.dp),
-                            contentAlignment = Alignment.Center
+                    } else {
+                        // Floating time bubble while dragging the seek bar
+                        AnimatedVisibility(
+                            visible = isDraggingSeekBar,
+                            enter = fadeIn(animationSpec = tween(100)),
+                            exit = fadeOut(animationSpec = tween(120)),
+                            modifier = Modifier.align(Alignment.CenterHorizontally)
                         ) {
-                            Slider(
-                                value = displayedPositionMs.toFloat().coerceIn(0f, safeDuration.toFloat()),
-                                onValueChange = { newVal ->
-                                    if (!isDraggingSeekBar) {
-                                        isDraggingSeekBar = true
-                                        onSeekBarDragActive(true)
-                                    }
-                                    seekDragPositionMs = newVal.toLong().coerceIn(0L, safeDuration)
-                                    onUserInteraction()
-                                },
-                                onValueChangeFinished = {
-                                    val commitPos = seekDragPositionMs
-                                    isDraggingSeekBar = false
-                                    onSeekBarDragActive(false)
-                                    onSeekToCommit(commitPos)
-                                    onUserInteraction()
-                                },
-                                valueRange = 0f..safeDuration.toFloat(),
-                                colors = SliderDefaults.colors(
-                                    thumbColor = primaryColor,
-                                    activeTrackColor = primaryColor,
-                                    inactiveTrackColor = Color.White.copy(alpha = 0.30f)
-                                ),
+                            Box(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("video_player_seek_slider")
+                                    .padding(bottom = 6.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.85f))
+                                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                                    .testTag("video_player_seek_bubble")
+                            ) {
+                                Text(
+                                    text = "${formatVideoTimestamp(seekDragPositionMs)} / ${formatVideoTimestamp(durationMs)}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                            }
+                        }
+
+                        // Seek bar + A/B markers + time labels
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = formatVideoTimestamp(displayedPositionMs),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                modifier = Modifier.testTag("video_player_current_time")
                             )
 
-                            // Overlay A/B repeat markers along the seek bar track
-                            if (durationMs > 0L && abRepeatState.hasPointA) {
-                                Canvas(
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(40.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Slider(
+                                    value = displayedPositionMs.toFloat().coerceIn(0f, safeDuration.toFloat()),
+                                    onValueChange = { newVal ->
+                                        if (!isDraggingSeekBar) {
+                                            isDraggingSeekBar = true
+                                            onSeekBarDragActive(true)
+                                        }
+                                        seekDragPositionMs = newVal.toLong().coerceIn(0L, safeDuration)
+                                        onUserInteraction()
+                                    },
+                                    onValueChangeFinished = {
+                                        val commitPos = seekDragPositionMs
+                                        isDraggingSeekBar = false
+                                        onSeekBarDragActive(false)
+                                        onSeekToCommit(commitPos)
+                                        onUserInteraction()
+                                    },
+                                    valueRange = 0f..safeDuration.toFloat(),
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = primaryColor,
+                                        activeTrackColor = primaryColor,
+                                        inactiveTrackColor = Color.White.copy(alpha = 0.30f)
+                                    ),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(34.dp)
-                                        .padding(horizontal = 10.dp)
-                                        .testTag("video_player_seek_markers")
-                                ) {
-                                    val w = size.width
-                                    val centerY = size.height / 2f
+                                        .testTag("video_player_seek_slider")
+                                )
 
-                                    // AB Repeat segment and vertical markers
-                                    val pointA = abRepeatState.pointAMs
-                                    val pointB = abRepeatState.pointBMs
-                                    if (pointA != null) {
-                                        val ax = w * (pointA.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-                                        if (pointB != null && pointB > pointA) {
-                                            val bx = w * (pointB.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+                                // Overlay A/B repeat markers along the seek bar track
+                                if (durationMs > 0L && abRepeatState.hasPointA) {
+                                    Canvas(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(34.dp)
+                                            .padding(horizontal = 10.dp)
+                                            .testTag("video_player_seek_markers")
+                                    ) {
+                                        val w = size.width
+                                        val centerY = size.height / 2f
+
+                                        val pointA = abRepeatState.pointAMs
+                                        val pointB = abRepeatState.pointBMs
+                                        if (pointA != null) {
+                                            val ax = w * (pointA.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+                                            if (pointB != null && pointB > pointA) {
+                                                val bx = w * (pointB.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+                                                drawLine(
+                                                    color = Color(0xFF00E676),
+                                                    start = Offset(ax, centerY),
+                                                    end = Offset(bx, centerY),
+                                                    strokeWidth = 5.dp.toPx(),
+                                                    cap = StrokeCap.Round
+                                                )
+                                                drawLine(
+                                                    color = Color(0xFF00E676),
+                                                    start = Offset(bx, centerY - 10.dp.toPx()),
+                                                    end = Offset(bx, centerY + 10.dp.toPx()),
+                                                    strokeWidth = 2.5.dp.toPx(),
+                                                    cap = StrokeCap.Round
+                                                )
+                                            }
                                             drawLine(
                                                 color = Color(0xFF00E676),
-                                                start = Offset(ax, centerY),
-                                                end = Offset(bx, centerY),
-                                                strokeWidth = 5.dp.toPx(),
-                                                cap = StrokeCap.Round
-                                            )
-                                            drawLine(
-                                                color = Color(0xFF00E676),
-                                                start = Offset(bx, centerY - 10.dp.toPx()),
-                                                end = Offset(bx, centerY + 10.dp.toPx()),
+                                                start = Offset(ax, centerY - 10.dp.toPx()),
+                                                end = Offset(ax, centerY + 10.dp.toPx()),
                                                 strokeWidth = 2.5.dp.toPx(),
                                                 cap = StrokeCap.Round
                                             )
                                         }
-                                        drawLine(
-                                            color = Color(0xFF00E676),
-                                            start = Offset(ax, centerY - 10.dp.toPx()),
-                                            end = Offset(ax, centerY + 10.dp.toPx()),
-                                            strokeWidth = 2.5.dp.toPx(),
-                                            cap = StrokeCap.Round
-                                        )
                                     }
                                 }
                             }
-                        }
 
-                        Text(
-                            text = formatVideoTimestamp(durationMs),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color.White.copy(alpha = 0.85f),
-                            modifier = Modifier.testTag("video_player_total_time")
-                        )
+                            Text(
+                                text = formatVideoTimestamp(durationMs),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White.copy(alpha = 0.85f),
+                                modifier = Modifier.testTag("video_player_total_time")
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(4.dp))
@@ -495,23 +537,25 @@ fun VideoPlayerControlsOverlay(
                             )
                         }
 
-                        Spacer(modifier = Modifier.width(8.dp))
+                        if (!isLiveStream) {
+                            Spacer(modifier = Modifier.width(8.dp))
 
-                        IconButton(
-                            onClick = {
-                                onUserInteraction()
-                                onRewind10s()
-                            },
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("video_player_rewind_10s_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Replay10,
-                                contentDescription = stringResource(R.string.video_player_rewind_10s_desc),
-                                tint = Color.White,
-                                modifier = Modifier.size(30.dp)
-                            )
+                            IconButton(
+                                onClick = {
+                                    onUserInteraction()
+                                    onRewind10s()
+                                },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("video_player_rewind_10s_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Replay10,
+                                    contentDescription = stringResource(R.string.video_player_rewind_10s_desc),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(30.dp)
+                                )
+                            }
                         }
 
                         Spacer(modifier = Modifier.width(14.dp))
@@ -545,24 +589,26 @@ fun VideoPlayerControlsOverlay(
 
                         Spacer(modifier = Modifier.width(14.dp))
 
-                        IconButton(
-                            onClick = {
-                                onUserInteraction()
-                                onForward10s()
-                            },
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("video_player_forward_10s_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Forward10,
-                                contentDescription = stringResource(R.string.video_player_forward_10s_desc),
-                                tint = Color.White,
-                                modifier = Modifier.size(30.dp)
-                            )
-                        }
+                        if (!isLiveStream) {
+                            IconButton(
+                                onClick = {
+                                    onUserInteraction()
+                                    onForward10s()
+                                },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("video_player_forward_10s_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Forward10,
+                                    contentDescription = stringResource(R.string.video_player_forward_10s_desc),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(30.dp)
+                                )
+                            }
 
-                        Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
 
                         IconButton(
                             onClick = {

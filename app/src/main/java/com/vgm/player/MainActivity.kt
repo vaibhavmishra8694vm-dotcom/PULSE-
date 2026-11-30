@@ -221,6 +221,15 @@ fun VgmPlayerRoot(
         onVideosDeleted = { deletedIds, successMsg ->
             videosViewModel?.onVideosDeletedFromDevice(deletedIds, successMsg)
         },
+        onVideosTrashed = { trashedIds, successMsg ->
+            videosViewModel?.onVideosMovedToTrash(trashedIds, successMsg)
+        },
+        onTrashedVideosRestored = { restoredIds, successMsg ->
+            videosViewModel?.onTrashedVideosRestored(restoredIds, successMsg)
+        },
+        onTrashedVideosDeletedPermanently = { deletedIds, successMsg ->
+            videosViewModel?.onTrashedVideosDeletedPermanently(deletedIds, successMsg)
+        },
         onVideoRenamed = { videoId, newTitle, newDisplayName, successMsg ->
             videosViewModel?.onVideoRenamedOnDevice(videoId, newTitle, newDisplayName, successMsg)
         },
@@ -563,6 +572,7 @@ fun VgmPlayerRoot(
                         },
                         onDeleteSongConfirmed = handleDeleteSongConfirmed,
                         videosUiState = videosUiState,
+                        isVideoTrashSupported = videoFileActionController.isTrashSupported,
                         onVideosTabOpened = {
                             videosViewModel?.onVideosTabOpened(
                                 VideoPermissionHelper.hasVideoPermission(context)
@@ -582,7 +592,13 @@ fun VgmPlayerRoot(
                         onRefreshVideos = { videosViewModel?.rescanVideos() },
                         onRefreshVideosWithFeedback = {
                             videosViewModel?.rescanVideos(
-                                feedbackMessage = context.getString(R.string.videos_refreshed_snackbar)
+                                countFeedbackProvider = { count ->
+                                    if (count == 1) {
+                                        context.getString(R.string.videos_refreshed_count_single_snackbar)
+                                    } else {
+                                        context.getString(R.string.videos_refreshed_count_snackbar, count)
+                                    }
+                                }
                             )
                         },
                         onHideVideoFolder = { folder ->
@@ -591,17 +607,87 @@ fun VgmPlayerRoot(
                                 feedbackMessage = context.getString(R.string.videos_folder_hidden_snackbar, folder.name)
                             )
                         },
+                        onUnhideVideoFolder = { hiddenFolder ->
+                            videosViewModel?.onUnhideFolder(
+                                folderKey = hiddenFolder.folderKey,
+                                feedbackMessage = context.getString(
+                                    R.string.settings_video_unhidden_snackbar,
+                                    hiddenFolder.displayName
+                                )
+                            )
+                        },
                         onMarkVideoFolderSeen = { folder -> videosViewModel?.onMarkFolderSeen(folder) },
                         onMarkVideoSeen = { id -> videosViewModel?.onMarkVideoSeen(id) },
+                        onRecordVideoPlayed = { id -> videosViewModel?.onRecordVideoPlayed(id) },
+                        onRemoveVideoFromHistory = { video ->
+                            videosViewModel?.onRemoveFromHistory(
+                                videoId = video.id,
+                                feedbackMessage = context.getString(R.string.videos_recent_removed_history_snackbar)
+                            )
+                        },
+                        onClearVideoWatchHistory = {
+                            videosViewModel?.onClearWatchHistory(
+                                feedbackMessage = context.getString(R.string.videos_recent_history_cleared_snackbar)
+                            )
+                        },
                         onEnterVideoSelectionMode = { id -> videosViewModel?.onEnterSelectionMode(id) },
                         onToggleVideoSelection = { id -> videosViewModel?.onToggleVideoSelection(id) },
                         onSelectAllVideos = { scopeVideos -> videosViewModel?.onSelectAllVideos(scopeVideos) },
                         onExitVideoSelectionMode = { videosViewModel?.onExitSelectionMode() },
+                        onAddSelectedVideosToFavorites = { selectedVideos ->
+                            val msg = if (selectedVideos.size <= 1) {
+                                context.getString(R.string.videos_selected_favorite_added_single_snackbar)
+                            } else {
+                                context.getString(
+                                    R.string.videos_selected_favorites_added_snackbar,
+                                    selectedVideos.size
+                                )
+                            }
+                            videosViewModel?.onAddVideosToFavorites(
+                                videoIds = selectedVideos.map { it.id },
+                                feedbackMessage = msg
+                            )
+                        },
+                        onEnterTrashSelectionMode = { id -> videosViewModel?.onEnterTrashSelectionMode(id) },
+                        onToggleTrashSelection = { id -> videosViewModel?.onToggleTrashedVideoSelection(id) },
+                        onSelectAllTrashedVideos = { videosViewModel?.onSelectAllTrashedVideos() },
+                        onExitTrashSelectionMode = { videosViewModel?.onExitTrashSelectionMode() },
+                        onRestoreTrashedVideos = { items ->
+                            videoFileActionController.restoreTrashedVideos(items)
+                        },
+                        onDeleteTrashedVideosForever = { items ->
+                            videoFileActionController.deleteTrashedVideosPermanently(items)
+                        },
+                        onSaveNetworkStream = { url, title ->
+                            videosViewModel?.onSaveNetworkStream(url = url, title = title)
+                        },
+                        onRenameNetworkStream = { url, newTitle ->
+                            videosViewModel?.onRenameNetworkStream(
+                                url = url,
+                                newTitle = newTitle,
+                                feedbackMessage = context.getString(R.string.videos_network_renamed_snackbar)
+                            )
+                        },
+                        onDeleteNetworkStream = { url ->
+                            videosViewModel?.onDeleteNetworkStream(
+                                url = url,
+                                feedbackMessage = context.getString(R.string.videos_network_deleted_snackbar)
+                            )
+                        },
+                        onClearNetworkStreams = {
+                            videosViewModel?.onClearNetworkStreams(
+                                feedbackMessage = context.getString(R.string.videos_network_cleared_snackbar)
+                            )
+                        },
+                        onShowVideoMessage = { msg -> videosViewModel?.onVideoActionMessage(msg) },
                         onRenameVideoConfirmed = { video, newName ->
                             videoFileActionController.renameVideo(video, newName)
                         },
                         onDeleteVideosConfirmed = { targets ->
                             videoFileActionController.deleteVideos(targets)
+                        },
+                        onTrashVideosRequested = { targets ->
+                            videoFileActionController.trashVideos(targets)
                         },
                         onClearVideoSnackbar = { videosViewModel?.onClearSnackbarMessage() },
                         onPauseMusicPlayer = viewModel::pauseMusicPlayback,
@@ -619,6 +705,14 @@ fun VgmPlayerRoot(
                         onSetVideoNightModeEnabled = { enabled -> videosViewModel?.onSetNightModeEnabled(enabled) },
                         onSetVideoNightModeStrength = { strength -> videosViewModel?.onSetNightModeStrength(strength) },
                         onSetVideoRememberBrightness = { enabled -> videosViewModel?.onSetRememberBrightness(enabled) },
+                        onSetVideoRememberPlaybackPosition = { enabled ->
+                            videosViewModel?.onSetRememberPlaybackPosition(enabled)
+                        },
+                        onClearAllVideoResumePositions = {
+                            videosViewModel?.onClearAllResumePositions(
+                                successMessage = context.getString(R.string.settings_video_clear_resume_done_snackbar)
+                            )
+                        },
                         onSetVideoSavedBrightness = { brightness -> videosViewModel?.onSetSavedBrightness(brightness) },
                         onSetVideoDoubleTapSeekSeconds = { sec -> videosViewModel?.onSetDoubleTapSeekSeconds(sec) },
                         onSetVideoLongPressSpeed = { speed -> videosViewModel?.onSetLongPressSpeed(speed) },
@@ -626,6 +720,15 @@ fun VgmPlayerRoot(
                         onSetVideoBackgroundPlayEnabled = { enabled -> videosViewModel?.onSetBackgroundPlayEnabled(enabled) },
                         onSetVideoEnginePreference = { pref -> videosViewModel?.onSetEnginePreference(pref) },
                         onSetVideoSubtitleStyle = { style -> videosViewModel?.onSetSubtitleStyle(style) },
+                        onSetVideoDeleteDirectlySkipTrash = { enabled ->
+                            videosViewModel?.onSetDeleteDirectlySkipTrash(enabled)
+                        },
+                        onSetVideoShowNewBadgeOnFolders = { enabled ->
+                            videosViewModel?.onSetShowNewBadgeOnFolders(enabled)
+                        },
+                        onSetVideoAllowInsecureHttpStreams = { enabled ->
+                            videosViewModel?.onSetAllowInsecureHttpStreams(enabled)
+                        },
                         onToggleFavoriteVideo = { vid -> videosViewModel?.onToggleFavoriteVideo(vid) },
                         onLoadVideoTrackPrefs = { vid -> videosViewModel?.loadTrackPrefs(vid) },
                         onSaveVideoTrackPrefs = { prefs -> videosViewModel?.saveTrackPrefs(prefs) },

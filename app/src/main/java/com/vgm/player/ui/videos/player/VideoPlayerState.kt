@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.view.WindowManager
 import android.widget.Toast
@@ -34,6 +36,7 @@ import com.vgm.player.domain.model.VideoSubtitleTrackOption
 import com.vgm.player.domain.model.VideoTrackPrefs
 import com.vgm.player.domain.model.computePositionToPersistMs
 import com.vgm.player.domain.model.formatVideoTimestamp
+import com.vgm.player.domain.model.isNetworkStream
 import com.vgm.player.domain.model.nextAbRepeatState
 import com.vgm.player.domain.model.resolveLongPressSpeed
 import com.vgm.player.domain.model.selectNextVideoIndex
@@ -107,6 +110,7 @@ internal class VideoPlayerState(
     var onSetRepeatMode: (VideoRepeatMode) -> Unit = {}
     var onSetSavedBrightness: (Float) -> Unit = {}
     var onMarkVideoSeen: (Long) -> Unit = {}
+    var onRecordVideoPlayed: (Long) -> Unit = {}
 
     // Queue state
     var queue by mutableStateOf(initialQueue)
@@ -117,6 +121,8 @@ internal class VideoPlayerState(
         get() = queue.getOrNull(currentIndex)
     val isFavorite: Boolean
         get() = currentVideo?.id?.let { it in favoriteVideoIds } ?: false
+    val isNetworkStream: Boolean
+        get() = currentVideo?.isNetworkStream() == true
 
     // Core & V3 Playback state
     var activeDecoderMode by mutableStateOf(initialPreferences.decoderMode)
@@ -143,11 +149,17 @@ internal class VideoPlayerState(
     var preLongPressWasPlaying by mutableStateOf(false)
     var isPlaying by mutableStateOf(false)
     var isBuffering by mutableStateOf(true)
+    var isSeekable by mutableStateOf(true)
     var positionMs by mutableLongStateOf(0L)
     var durationMs by mutableLongStateOf(currentVideo?.durationMs ?: 0L)
     var videoWidth by mutableIntStateOf(currentVideo?.width ?: 0)
     var videoHeight by mutableIntStateOf(currentVideo?.height ?: 0)
     var videoAudioSessionId by mutableStateOf<Int?>(initialEngine.audioSessionId)
+    var streamErrorMessage by mutableStateOf<String?>(null)
+    var isStreamOfflineError by mutableStateOf(false)
+
+    val isLiveOrUnseekable: Boolean
+        get() = isNetworkStream && (!isSeekable || durationMs <= 0L)
 
     // V3 Extras state
     var abRepeatState by mutableStateOf(AbRepeatState())
@@ -222,7 +234,9 @@ internal class VideoPlayerState(
     }
 
     fun persistTrackPrefsNow() {
-        val vid = currentVideo?.id ?: return
+        val current = currentVideo ?: return
+        if (current.isNetworkStream() || current.id < 0L) return
+        val vid = current.id
         val prefs = VideoTrackPrefs(
             videoId = vid,
             subtitleDisabled = subtitleDisabled,
@@ -316,7 +330,10 @@ internal class VideoPlayerState(
     }
 
     fun saveCurrentProgressNow(explicitVideoId: Long? = null, explicitPos: Long? = null) {
+        if (!videoPreferences.rememberPlaybackPosition) return
         val vid = explicitVideoId ?: currentVideo?.id ?: return
+        if (vid < 0L) return
+        if (explicitVideoId == null && currentVideo?.isNetworkStream() == true) return
         val rawPos = explicitPos ?: engine.currentPositionMs
         val engineDur = engine.durationMs
         val rawDur = if (engineDur > 0L) engineDur else currentVideo?.durationMs ?: 0L
@@ -327,6 +344,22 @@ internal class VideoPlayerState(
                 runCatching { saveCallback(vid, toPersist) }
             }
         }
+    }
+
+    fun retryCurrentStream() {
+        streamErrorMessage = null
+        isStreamOfflineError = false
+        if (!isDeviceOnline(context)) {
+            isStreamOfflineError = true
+            isBuffering = false
+            controlsVisible = true
+            return
+        }
+        attemptedEnginesForCurrentVideo = setOf(activeEngineType)
+        isBuffering = true
+        pendingReloadPosMs = 0L
+        pendingReloadPlayWhenReady = true
+        mediaReloadNonce++
     }
 
     fun navigateToIndex(targetIndex: Int) {
@@ -373,6 +406,7 @@ internal class VideoPlayerState(
     }
 
     fun handleRewind10s() {
+        if (isLiveOrUnseekable) return
         val target = (engine.currentPositionMs - BUTTON_SKIP_DELTA_MS).coerceAtLeast(0L)
         engine.seekTo(target)
         positionMs = target
@@ -380,6 +414,7 @@ internal class VideoPlayerState(
     }
 
     fun handleForward10s() {
+        if (isLiveOrUnseekable) return
         val dur = engine.durationMs.takeIf { it > 0L } ?: durationMs
         val target = if (dur > 0L) {
             (engine.currentPositionMs + BUTTON_SKIP_DELTA_MS).coerceAtMost(dur)
@@ -392,6 +427,7 @@ internal class VideoPlayerState(
     }
 
     fun handleDoubleTapRewind() {
+        if (isLiveOrUnseekable) return
         val deltaMs = doubleTapSeekSeconds * 1_000L
         val target = (engine.currentPositionMs - deltaMs).coerceAtLeast(0L)
         engine.seekTo(target)
@@ -400,6 +436,7 @@ internal class VideoPlayerState(
     }
 
     fun handleDoubleTapForward() {
+        if (isLiveOrUnseekable) return
         val deltaMs = doubleTapSeekSeconds * 1_000L
         val dur = engine.durationMs.takeIf { it > 0L } ?: durationMs
         val target = if (dur > 0L) {
@@ -424,11 +461,13 @@ internal class VideoPlayerState(
     }
 
     fun handleSeekCommit(targetMs: Long) {
+        if (isLiveOrUnseekable) return
         engine.seekTo(targetMs)
         positionMs = targetMs
     }
 
     fun handleLongPressStart(direction: LongPressSeekDirection) {
+        if (isLiveOrUnseekable) return
         if (!isLocked && activeLongPressDirection == null) {
             preLongPressSpeed = playbackSpeed
             preLongPressWasPlaying = engine.isPlaying || engine.playWhenReady
@@ -472,6 +511,7 @@ internal class VideoPlayerState(
     }
 
     fun handleAbRepeatClick() {
+        if (isLiveOrUnseekable) return
         val pos = engine.currentPositionMs
         val dur = engine.durationMs.takeIf { it > 0L } ?: durationMs
         val next = nextAbRepeatState(abRepeatState, pos, dur)
@@ -637,7 +677,8 @@ internal class VideoPlayerState(
                     isMuted = isMuted,
                     repeatMode = repeatMode,
                     playWhenReady = wasPlaying,
-                    engineType = activeEngineType
+                    engineType = activeEngineType,
+                    allowInsecureHttpStreams = videoPreferences.allowInsecureHttpStreams
                 )
             )
             showTransientFeedback(
@@ -706,7 +747,8 @@ internal fun rememberVideoPlayerState(
     onSetOrientationMode: (VideoOrientationMode) -> Unit,
     onSetRepeatMode: (VideoRepeatMode) -> Unit,
     onSetSavedBrightness: (Float) -> Unit,
-    onMarkVideoSeen: (Long) -> Unit
+    onMarkVideoSeen: (Long) -> Unit,
+    onRecordVideoPlayed: (Long) -> Unit = {}
 ): VideoPlayerState {
     val coroutineScope = rememberCoroutineScope()
     val persistScope = remember { CoroutineScope(SupervisorJob() + Dispatchers.IO) }
@@ -761,8 +803,19 @@ internal fun rememberVideoPlayerState(
     state.onSetRepeatMode = onSetRepeatMode
     state.onSetSavedBrightness = onSetSavedBrightness
     state.onMarkVideoSeen = onMarkVideoSeen
+    state.onRecordVideoPlayed = onRecordVideoPlayed
 
     return state
+}
+
+internal fun isDeviceOnline(context: Context): Boolean {
+    return runCatching {
+        val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return true
+        val activeNetwork = cm.activeNetwork ?: return false
+        val capabilities = cm.getNetworkCapabilities(activeNetwork) ?: return false
+        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }.getOrDefault(true)
 }
 
 internal fun findNextNonFailedIndex(

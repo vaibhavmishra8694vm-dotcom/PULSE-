@@ -37,7 +37,8 @@ object VideoEngineFactory {
         preference = preference,
         fileExtension = extractVideoExtension(displayName, filePath, contentUri),
         rememberedEngine = rememberedEngine,
-        isVlcAvailable = isVlcAvailable
+        isVlcAvailable = isVlcAvailable,
+        streamUrl = contentUri
     )
 
     fun create(

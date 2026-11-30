@@ -49,9 +49,11 @@ fun VideoPlayerScreen(
     onSetEqualizerBandLevel: (Int, Int) -> Unit,
     onSetBassBoostStrength: (Int) -> Unit,
     onMarkVideoSeen: (Long) -> Unit,
+    onRecordVideoPlayed: (Long) -> Unit = {},
     onShowVideoInfo: (Video) -> Unit,
     onShareVideo: (Video) -> Unit,
     onRequestDeleteVideo: (Video) -> Unit,
+    useTrashDeleteLabel: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -77,7 +79,8 @@ fun VideoPlayerScreen(
         onSetOrientationMode = onSetOrientationMode,
         onSetRepeatMode = onSetRepeatMode,
         onSetSavedBrightness = onSetSavedBrightness,
-        onMarkVideoSeen = onMarkVideoSeen
+        onMarkVideoSeen = onMarkVideoSeen,
+        onRecordVideoPlayed = onRecordVideoPlayed
     )
 
     // SAF File Picker for external subtitles (.srt, .vtt, .ass, .ssa)
@@ -124,6 +127,7 @@ fun VideoPlayerScreen(
         onShowVideoInfo = onShowVideoInfo,
         onShareVideo = onShareVideo,
         onRequestDeleteVideo = onRequestDeleteVideo,
+        useTrashDeleteLabel = useTrashDeleteLabel,
         modifier = modifier
     )
 }

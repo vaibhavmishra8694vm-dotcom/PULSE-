@@ -67,6 +67,7 @@ import coil.request.ImageRequest
 import com.vgm.player.R
 import com.vgm.player.domain.model.Playlist
 import com.vgm.player.domain.model.Song
+import com.vgm.player.security.FilenameSanitizer
 
 @Composable
 fun PlaylistCollageCover(
@@ -220,8 +221,8 @@ fun PlaylistNameDialog(
 ) {
     var nameInput by remember(initialName) { mutableStateOf(initialName) }
     var hasEdited by remember { mutableStateOf(false) }
-    val trimmedName = nameInput.trim()
-    val isValid = trimmedName.isNotEmpty()
+    val sanitizedName = FilenameSanitizer.sanitize(nameInput)
+    val isValid = sanitizedName != null
     val focusRequester = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
@@ -261,8 +262,8 @@ fun PlaylistNameDialog(
                     ),
                     keyboardActions = KeyboardActions(
                         onDone = {
-                            if (isValid) {
-                                onConfirm(trimmedName)
+                            if (sanitizedName != null) {
+                                onConfirm(sanitizedName)
                             }
                         }
                     ),
@@ -276,8 +277,8 @@ fun PlaylistNameDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    if (isValid) {
-                        onConfirm(trimmedName)
+                    if (sanitizedName != null) {
+                        onConfirm(sanitizedName)
                     }
                 },
                 enabled = isValid,

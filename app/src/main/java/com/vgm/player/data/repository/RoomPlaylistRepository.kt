@@ -8,6 +8,7 @@ import com.vgm.player.domain.model.Playlist
 import com.vgm.player.domain.model.RemovedPlaylistSong
 import com.vgm.player.domain.model.Song
 import com.vgm.player.domain.repository.PlaylistRepository
+import com.vgm.player.security.FilenameSanitizer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -41,16 +42,14 @@ class RoomPlaylistRepository(
     }
 
     override suspend fun createPlaylist(name: String): Long? = withContext(Dispatchers.IO) {
-        val trimmed = name.trim()
-        if (trimmed.isEmpty()) return@withContext null
-        playlistDao.insertPlaylist(PlaylistEntity(name = trimmed))
+        val sanitized = FilenameSanitizer.sanitize(name) ?: return@withContext null
+        playlistDao.insertPlaylist(PlaylistEntity(name = sanitized))
     }
 
     override suspend fun renamePlaylist(playlistId: Long, newName: String): Boolean =
         withContext(Dispatchers.IO) {
-            val trimmed = newName.trim()
-            if (trimmed.isEmpty()) return@withContext false
-            playlistDao.renamePlaylist(playlistId, trimmed)
+            val sanitized = FilenameSanitizer.sanitize(newName) ?: return@withContext false
+            playlistDao.renamePlaylist(playlistId, sanitized)
             true
         }
 
@@ -78,9 +77,8 @@ class RoomPlaylistRepository(
 
     override suspend fun createPlaylistAndAddSong(name: String, songId: Long): Long? =
         withContext(Dispatchers.IO) {
-            val trimmed = name.trim()
-            if (trimmed.isEmpty()) return@withContext null
-            val playlistId = playlistDao.insertPlaylist(PlaylistEntity(name = trimmed))
+            val sanitized = FilenameSanitizer.sanitize(name) ?: return@withContext null
+            val playlistId = playlistDao.insertPlaylist(PlaylistEntity(name = sanitized))
             playlistDao.addSongToPlaylist(playlistId, songId)
             playlistId
         }

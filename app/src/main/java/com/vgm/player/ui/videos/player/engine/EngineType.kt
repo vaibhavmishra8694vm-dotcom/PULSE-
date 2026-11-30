@@ -1,5 +1,6 @@
 package com.vgm.player.ui.videos.player.engine
 
+import com.vgm.player.domain.model.isVlcPreferredStreamUrl
 import java.util.Locale
 
 /**
@@ -45,6 +46,7 @@ enum class EngineFallbackReason(val allowsFallback: Boolean) {
     UNSUPPORTED_VIDEO_TRACK(true),
     UNSUPPORTED_AUDIO_TRACK(true),
     UNSEEKABLE_OR_UNKNOWN_DURATION(true),
+    NETWORK_STREAM_ERROR(true),
     FILE_NOT_FOUND(false),
     OTHER_ERROR(false)
 }
@@ -107,12 +109,14 @@ fun resolveInitialEngineForVideo(
     preference: VideoEnginePreference,
     fileExtension: String?,
     rememberedEngine: EngineType? = null,
-    isVlcAvailable: Boolean = true
+    isVlcAvailable: Boolean = true,
+    streamUrl: String? = null
 ): EngineType = when (preference) {
     VideoEnginePreference.EXO -> EngineType.EXO
     VideoEnginePreference.VLC -> if (isVlcAvailable) EngineType.VLC else EngineType.EXO
     VideoEnginePreference.AUTO -> {
         when {
+            isVlcPreferredStreamUrl(streamUrl) && isVlcAvailable -> EngineType.VLC
             rememberedEngine == EngineType.VLC && isVlcAvailable -> EngineType.VLC
             rememberedEngine == EngineType.EXO -> EngineType.EXO
             fileExtension != null &&
@@ -150,7 +154,8 @@ fun decideFallbackEngine(
 fun classifyExoPlaybackError(
     errorCode: Int,
     causeClassName: String? = null,
-    message: String? = null
+    message: String? = null,
+    isNetworkStream: Boolean = false
 ): EngineFallbackReason {
     // PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND = 2005
     if (errorCode == 2005 || causeClassName?.contains("FileNotFoundException", ignoreCase = true) == true) {
@@ -174,9 +179,9 @@ fun classifyExoPlaybackError(
         combined.contains("Unsupported", ignoreCase = true) ||
         combined.contains("ParserException", ignoreCase = true)
 
-    return if (looksLikeFormatOrCodecError) {
-        EngineFallbackReason.UNSUPPORTED_CONTAINER_OR_CODEC
-    } else {
-        EngineFallbackReason.OTHER_ERROR
+    return when {
+        looksLikeFormatOrCodecError -> EngineFallbackReason.UNSUPPORTED_CONTAINER_OR_CODEC
+        isNetworkStream -> EngineFallbackReason.NETWORK_STREAM_ERROR
+        else -> EngineFallbackReason.OTHER_ERROR
     }
 }

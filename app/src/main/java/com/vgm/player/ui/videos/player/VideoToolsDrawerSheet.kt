@@ -118,6 +118,9 @@ fun VideoToolsDrawerSheet(
     brightnessFraction: Float,
     volumeFraction: Float,
     backgroundPlayEnabled: Boolean,
+    useTrashDeleteLabel: Boolean = false,
+    isNetworkStream: Boolean = false,
+    isLiveStream: Boolean = false,
     onOpenAudioTrack: () -> Unit,
     onOpenSubtitles: () -> Unit,
     onBackgroundPlay: () -> Unit,
@@ -167,69 +170,89 @@ fun VideoToolsDrawerSheet(
         )
     }
 
-    val topTools = listOf(
-        CircularToolItem(
-            icon = Icons.Rounded.Audiotrack,
-            label = stringResource(R.string.video_audio_track_title),
-            testTag = "video_tools_audio_track",
-            onClick = onOpenAudioTrack
-        ),
-        CircularToolItem(
-            icon = Icons.Rounded.ClosedCaption,
-            label = stringResource(R.string.video_subtitles_title),
-            testTag = "video_tools_subtitles",
-            onClick = onOpenSubtitles
-        ),
-        CircularToolItem(
-            icon = Icons.Rounded.Headphones,
-            label = stringResource(R.string.video_quick_background),
-            enabled = backgroundPlayEnabled,
-            testTag = "video_tools_background",
-            onClick = onBackgroundPlay
-        ),
-        CircularToolItem(
-            icon = Icons.Rounded.PictureInPictureAlt,
-            label = stringResource(R.string.video_quick_popup),
-            testTag = "video_tools_popup",
-            onClick = onPopupPlay
-        ),
-        CircularToolItem(
-            icon = Icons.Rounded.DeleteOutline,
-            label = stringResource(R.string.menu_delete),
-            testTag = "video_tools_delete",
-            onClick = {
-                onDismiss()
-                onDelete()
-            }
-        ),
-        CircularToolItem(
-            icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-            label = stringResource(
-                if (isFavorite) R.string.video_tools_favorited else R.string.video_tools_favorites
-            ),
-            active = isFavorite,
-            testTag = "video_tools_favorite",
-            onClick = onToggleFavorite
-        ),
-        CircularToolItem(
-            icon = Icons.Rounded.Share,
-            label = stringResource(R.string.menu_share),
-            testTag = "video_tools_share",
-            onClick = {
-                onDismiss()
-                onShare()
-            }
-        ),
-        CircularToolItem(
-            icon = Icons.Rounded.Info,
-            label = stringResource(R.string.videos_menu_info),
-            testTag = "video_tools_info",
-            onClick = {
-                onDismiss()
-                onInfo()
-            }
+    val topTools = buildList {
+        add(
+            CircularToolItem(
+                icon = Icons.Rounded.Audiotrack,
+                label = stringResource(R.string.video_audio_track_title),
+                testTag = "video_tools_audio_track",
+                onClick = onOpenAudioTrack
+            )
         )
-    )
+        add(
+            CircularToolItem(
+                icon = Icons.Rounded.ClosedCaption,
+                label = stringResource(R.string.video_subtitles_title),
+                testTag = "video_tools_subtitles",
+                onClick = onOpenSubtitles
+            )
+        )
+        add(
+            CircularToolItem(
+                icon = Icons.Rounded.Headphones,
+                label = stringResource(R.string.video_quick_background),
+                enabled = backgroundPlayEnabled,
+                testTag = "video_tools_background",
+                onClick = onBackgroundPlay
+            )
+        )
+        add(
+            CircularToolItem(
+                icon = Icons.Rounded.PictureInPictureAlt,
+                label = stringResource(R.string.video_quick_popup),
+                testTag = "video_tools_popup",
+                onClick = onPopupPlay
+            )
+        )
+        if (!isNetworkStream) {
+            add(
+                CircularToolItem(
+                    icon = Icons.Rounded.DeleteOutline,
+                    label = stringResource(
+                        if (useTrashDeleteLabel) R.string.videos_menu_move_to_trash else R.string.menu_delete
+                    ),
+                    testTag = "video_tools_delete",
+                    onClick = {
+                        onDismiss()
+                        onDelete()
+                    }
+                )
+            )
+            add(
+                CircularToolItem(
+                    icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    label = stringResource(
+                        if (isFavorite) R.string.video_tools_favorited else R.string.video_tools_favorites
+                    ),
+                    active = isFavorite,
+                    testTag = "video_tools_favorite",
+                    onClick = onToggleFavorite
+                )
+            )
+            add(
+                CircularToolItem(
+                    icon = Icons.Rounded.Share,
+                    label = stringResource(R.string.menu_share),
+                    testTag = "video_tools_share",
+                    onClick = {
+                        onDismiss()
+                        onShare()
+                    }
+                )
+            )
+            add(
+                CircularToolItem(
+                    icon = Icons.Rounded.Info,
+                    label = stringResource(R.string.videos_menu_info),
+                    testTag = "video_tools_info",
+                    onClick = {
+                        onDismiss()
+                        onInfo()
+                    }
+                )
+            )
+        }
+    }
 
     val orientationIcon = when (orientationMode) {
         VideoOrientationMode.LANDSCAPE -> Icons.Rounded.StayCurrentLandscape
@@ -261,15 +284,17 @@ fun VideoToolsDrawerSheet(
     }
 
     val playOptionTools = buildList {
-        add(
-            CircularToolItem(
-                icon = Icons.Rounded.Repeat,
-                label = abLabel,
-                active = abRepeatState.hasPointA,
-                testTag = "video_tools_ab_repeat",
-                onClick = onAbRepeatClick
+        if (!isLiveStream) {
+            add(
+                CircularToolItem(
+                    icon = Icons.Rounded.Repeat,
+                    label = abLabel,
+                    active = abRepeatState.hasPointA,
+                    testTag = "video_tools_ab_repeat",
+                    onClick = onAbRepeatClick
+                )
             )
-        )
+        }
         if (supportsEqualizer) {
             add(
                 CircularToolItem(

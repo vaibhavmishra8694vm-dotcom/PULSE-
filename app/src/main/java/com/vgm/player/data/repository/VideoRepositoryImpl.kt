@@ -1,16 +1,23 @@
 package com.vgm.player.data.repository
 
+import com.vgm.player.data.local.NetworkStreamEntity
 import com.vgm.player.data.local.VideoBookmarkEntity
 import com.vgm.player.data.local.VideoDao
 import com.vgm.player.data.local.VideoFavoriteEntity
+import com.vgm.player.data.local.VideoHistoryEntity
 import com.vgm.player.data.local.VideoProgressEntity
 import com.vgm.player.data.local.toDomain
 import com.vgm.player.data.local.toEntity
 import com.vgm.player.data.scanner.MediaStoreVideoScanner
+import com.vgm.player.domain.model.NetworkStreamItem
+import com.vgm.player.domain.model.TrashedVideoItem
 import com.vgm.player.domain.model.Video
 import com.vgm.player.domain.model.VideoBookmark
+import com.vgm.player.domain.model.VideoHistoryEntry
 import com.vgm.player.domain.model.VideoTrackPrefs
+import com.vgm.player.domain.model.findOrphanVideoMetadataIds
 import com.vgm.player.domain.repository.VideoRepository
+import com.vgm.player.security.FilenameSanitizer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -41,6 +48,34 @@ class VideoRepositoryImpl(
     override suspend fun rescanDeviceVideos(): Int = withContext(Dispatchers.IO) {
         val scanned = mediaStoreVideoScanner.scanDeviceVideos()
         videoDao.replaceAllVideos(scanned.map { it.toEntity() })
+
+        // Clean up favorites and history for videos permanently deleted outside the app,
+        // while preserving metadata for videos still in system Trash.
+        val visibleIds = scanned.map { it.id }.toSet()
+        val trashedIds = runCatching {
+            mediaStoreVideoScanner.scanTrashedVideos().map { it.id }.toSet()
+        }.getOrDefault(emptySet())
+
+        val storedFavoriteIds = videoDao.getAllFavoriteVideoIds()
+        val orphanFavoriteIds = findOrphanVideoMetadataIds(
+            storedIds = storedFavoriteIds,
+            visibleVideoIds = visibleIds,
+            trashedVideoIds = trashedIds
+        )
+        if (orphanFavoriteIds.isNotEmpty()) {
+            videoDao.deleteFavoritesByVideoIds(orphanFavoriteIds)
+        }
+
+        val storedHistoryIds = videoDao.getAllHistoryVideoIds()
+        val orphanHistoryIds = findOrphanVideoMetadataIds(
+            storedIds = storedHistoryIds,
+            visibleVideoIds = visibleIds,
+            trashedVideoIds = trashedIds
+        )
+        if (orphanHistoryIds.isNotEmpty()) {
+            videoDao.deleteHistoryByVideoIds(orphanHistoryIds)
+        }
+
         scanned.size
     }
 
@@ -51,17 +86,32 @@ class VideoRepositoryImpl(
         }
     }
 
+    override suspend fun removeTrashedVideosFromCache(videoIds: List<Long>) {
+        if (videoIds.isEmpty()) return
+        withContext(Dispatchers.IO) {
+            // Remove only from visible video cache; preserve favorites, history, progress, bookmarks & track prefs
+            videoDao.deleteVideosByIds(videoIds)
+        }
+    }
+
+    override suspend fun loadTrashedVideos(): List<TrashedVideoItem> = withContext(Dispatchers.IO) {
+        mediaStoreVideoScanner.scanTrashedVideos()
+    }
+
     override suspend fun updateVideoName(videoId: Long, newTitle: String, newDisplayName: String) {
+        val cleanTitle = FilenameSanitizer.sanitize(newTitle) ?: return
+        val cleanDisplayName = FilenameSanitizer.sanitize(newDisplayName) ?: return
         withContext(Dispatchers.IO) {
             videoDao.updateVideoName(
                 videoId = videoId,
-                title = newTitle,
-                displayName = newDisplayName
+                title = cleanTitle,
+                displayName = cleanDisplayName
             )
         }
     }
 
     override suspend fun saveWatchProgress(videoId: Long, positionMs: Long) {
+        if (videoId < 0L) return
         withContext(Dispatchers.IO) {
             videoDao.upsertProgress(
                 VideoProgressEntity(
@@ -73,7 +123,14 @@ class VideoRepositoryImpl(
     }
 
     override suspend fun getWatchProgress(videoId: Long): Long = withContext(Dispatchers.IO) {
+        if (videoId < 0L) return@withContext 0L
         videoDao.getProgressForVideo(videoId) ?: 0L
+    }
+
+    override suspend fun clearAllWatchProgress() {
+        withContext(Dispatchers.IO) {
+            videoDao.clearAllWatchProgress()
+        }
     }
 
     override fun observeBookmarks(videoId: Long): Flow<List<VideoBookmark>> {
@@ -84,11 +141,12 @@ class VideoRepositoryImpl(
 
     override suspend fun addBookmark(videoId: Long, positionMs: Long, label: String): Long =
         withContext(Dispatchers.IO) {
+            val cleanLabel = FilenameSanitizer.sanitize(label).orEmpty()
             videoDao.insertBookmark(
                 VideoBookmarkEntity(
                     videoId = videoId,
                     positionMs = positionMs.coerceAtLeast(0L),
-                    label = label.trim(),
+                    label = cleanLabel,
                     createdAtMs = System.currentTimeMillis()
                 )
             )
@@ -104,7 +162,12 @@ class VideoRepositoryImpl(
         return videoDao.observeFavoriteVideoIds().map { it.toSet() }
     }
 
+    override fun observeFavoriteVideoIdsOrdered(): Flow<List<Long>> {
+        return videoDao.observeFavoriteVideoIds()
+    }
+
     override suspend fun toggleFavoriteVideo(videoId: Long): Boolean = withContext(Dispatchers.IO) {
+        if (videoId < 0L) return@withContext false
         val currentlyFavorite = videoDao.isFavoriteVideo(videoId)
         if (currentlyFavorite) {
             videoDao.removeFavoriteVideo(videoId)
@@ -120,11 +183,98 @@ class VideoRepositoryImpl(
         }
     }
 
+    override suspend fun addFavoriteVideos(videoIds: Collection<Long>) {
+        val validIds = videoIds.filter { it >= 0L }.distinct()
+        if (validIds.isEmpty()) return
+        withContext(Dispatchers.IO) {
+            val now = System.currentTimeMillis()
+            val entities = validIds.mapIndexed { idx, id ->
+                VideoFavoriteEntity(
+                    videoId = id,
+                    favoritedAtMs = now + idx
+                )
+            }
+            videoDao.insertFavoriteVideos(entities)
+        }
+    }
+
+    override fun observeVideoHistory(): Flow<List<VideoHistoryEntry>> {
+        return videoDao.observeVideoHistory().map { list ->
+            list.map { it.toDomain() }
+        }
+    }
+
+    override suspend fun recordVideoPlayed(videoId: Long, playedAtMs: Long) {
+        if (videoId < 0L) return
+        withContext(Dispatchers.IO) {
+            videoDao.upsertVideoHistory(
+                VideoHistoryEntity(
+                    videoId = videoId,
+                    lastPlayedAt = playedAtMs
+                )
+            )
+        }
+    }
+
+    override suspend fun removeVideoFromHistory(videoId: Long) {
+        withContext(Dispatchers.IO) {
+            videoDao.removeVideoHistory(videoId)
+        }
+    }
+
+    override suspend fun clearVideoHistory() {
+        withContext(Dispatchers.IO) {
+            videoDao.clearVideoHistory()
+        }
+    }
+
+    override fun observeNetworkStreams(): Flow<List<NetworkStreamItem>> {
+        return videoDao.observeNetworkStreams().map { list ->
+            list.map { it.toDomain() }
+        }
+    }
+
+    override suspend fun saveNetworkStream(url: String, title: String, playedAtMs: Long) {
+        val cleanUrl = url.trim()
+        if (cleanUrl.isEmpty()) return
+        val cleanTitle = FilenameSanitizer.sanitizeOrFallback(title, cleanUrl)
+        withContext(Dispatchers.IO) {
+            videoDao.upsertNetworkStream(
+                NetworkStreamEntity(
+                    url = cleanUrl,
+                    title = cleanTitle,
+                    lastPlayedAt = playedAtMs
+                )
+            )
+        }
+    }
+
+    override suspend fun updateNetworkStreamTitle(url: String, title: String) {
+        val cleanTitle = FilenameSanitizer.sanitize(title) ?: return
+        withContext(Dispatchers.IO) {
+            videoDao.updateNetworkStreamTitle(url = url, title = cleanTitle)
+        }
+    }
+
+    override suspend fun deleteNetworkStream(url: String) {
+        withContext(Dispatchers.IO) {
+            videoDao.deleteNetworkStream(url)
+        }
+    }
+
+    override suspend fun clearNetworkStreams() {
+        withContext(Dispatchers.IO) {
+            videoDao.clearNetworkStreams()
+        }
+    }
+
     override suspend fun getTrackPrefs(videoId: Long): VideoTrackPrefs? = withContext(Dispatchers.IO) {
+        if (videoId < 0L) return@withContext null
         videoDao.getTrackPrefs(videoId)?.toDomain()
     }
 
     override suspend fun saveTrackPrefs(prefs: VideoTrackPrefs) {
+        if (prefs.videoId < 0L) return
         withContext(Dispatchers.IO) {
             videoDao.upsertTrackPrefs(prefs.toEntity())
         }

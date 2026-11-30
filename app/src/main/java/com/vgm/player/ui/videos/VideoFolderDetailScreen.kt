@@ -22,6 +22,8 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.VideoLibrary
@@ -54,6 +56,8 @@ fun VideoFolderDetailScreen(
     isRefreshing: Boolean,
     isSelectionMode: Boolean,
     selectedVideoIds: Set<Long>,
+    favoriteVideoIds: Set<Long> = emptySet(),
+    useTrashDeleteLabel: Boolean = false,
     bottomOverlayPadding: Dp,
     onBack: () -> Unit,
     onMarkFolderSeen: (VideoFolder) -> Unit,
@@ -64,6 +68,8 @@ fun VideoFolderDetailScreen(
     onToggleVideoSelection: (Long) -> Unit,
     onSelectAll: (List<Video>) -> Unit,
     onExitSelectionMode: () -> Unit,
+    onToggleFavorite: (Video) -> Unit = {},
+    onAddSelectedToFavorites: (List<Video>) -> Unit = {},
     onShowVideoInfo: (Video) -> Unit,
     onShareVideos: (List<Video>) -> Unit,
     onRequestRenameVideo: (Video) -> Unit,
@@ -143,6 +149,24 @@ fun VideoFolderDetailScreen(
                     }
 
                     IconButton(
+                        onClick = { if (selectedVideos.isNotEmpty()) onAddSelectedToFavorites(selectedVideos) },
+                        enabled = selectedVideos.isNotEmpty(),
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("folder_favorite_selected_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.FavoriteBorder,
+                            contentDescription = stringResource(R.string.videos_add_favorites_selected_desc),
+                            tint = if (selectedVideos.isNotEmpty()) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                            }
+                        )
+                    }
+
+                    IconButton(
                         onClick = { if (selectedVideos.isNotEmpty()) onShareVideos(selectedVideos) },
                         enabled = selectedVideos.isNotEmpty(),
                         modifier = Modifier
@@ -168,8 +192,11 @@ fun VideoFolderDetailScreen(
                             .testTag("folder_delete_selected_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Delete,
-                            contentDescription = stringResource(R.string.videos_delete_selected_desc),
+                            imageVector = if (useTrashDeleteLabel) Icons.Rounded.DeleteOutline else Icons.Rounded.Delete,
+                            contentDescription = stringResource(
+                                if (useTrashDeleteLabel) R.string.videos_menu_move_to_trash
+                                else R.string.videos_delete_selected_desc
+                            ),
                             tint = if (selectedVideos.isNotEmpty()) {
                                 MaterialTheme.colorScheme.error
                             } else {
@@ -298,6 +325,9 @@ fun VideoFolderDetailScreen(
                                 video = video,
                                 isSelectionMode = isSelectionMode,
                                 isSelected = isSelected,
+                                isFavorite = video.id in favoriteVideoIds,
+                                useTrashDeleteLabel = useTrashDeleteLabel,
+                                onToggleFavorite = { onToggleFavorite(video) },
                                 onClick = {
                                     if (isSelectionMode) {
                                         onToggleVideoSelection(video.id)

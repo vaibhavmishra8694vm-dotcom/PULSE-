@@ -30,6 +30,8 @@ import com.vgm.player.domain.model.VideoAspectRatioMode
 import com.vgm.player.domain.model.VideoAudioTrackOption
 import com.vgm.player.domain.model.VideoDecoderMode
 import com.vgm.player.domain.model.VideoSubtitleTrackOption
+import com.vgm.player.domain.model.isNetworkStreamUri
+import com.vgm.player.security.UrlValidator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -79,6 +81,8 @@ class ExoVideoEngine(
 
     private var currentMediaUri: Uri? = null
     private var currentMediaId: String? = null
+    private var currentAllowNetworkStream: Boolean = false
+    private var currentAllowInsecureHttp: Boolean = false
     private var externalSubtitleUri: Uri? = null
     private var externalSubtitleVideoId: Long = 0L
     private var subtitleDelayMsValue: Long = 0L
@@ -212,8 +216,9 @@ class ExoVideoEngine(
             _events.tryEmit(VideoEngineEvent.StateChanged(mapped, exoPlayer.isPlaying))
 
             if (playbackState == Player.STATE_READY && !hasEmittedFallbackForCurrentMedia) {
+                val isStream = isNetworkStreamUri(currentMediaUri?.toString())
                 val unknownDuration = rawDur == C.TIME_UNSET || rawDur <= 0L
-                if (!seekable || unknownDuration) {
+                if (!isStream && (!seekable || unknownDuration)) {
                     hasEmittedFallbackForCurrentMedia = true
                     _events.tryEmit(
                         VideoEngineEvent.FallbackRecommended(EngineFallbackReason.UNSEEKABLE_OR_UNKNOWN_DURATION)
@@ -235,10 +240,12 @@ class ExoVideoEngine(
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            val isStream = isNetworkStreamUri(currentMediaUri?.toString())
             val fallbackReason = classifyExoPlaybackError(
                 errorCode = error.errorCode,
                 causeClassName = error.cause?.javaClass?.name,
-                message = error.localizedMessage ?: error.errorCodeName
+                message = error.localizedMessage ?: error.errorCodeName,
+                isNetworkStream = isStream
             )
             val engineError = VideoEngineError(
                 message = error.localizedMessage ?: error.errorCodeName,
@@ -266,11 +273,36 @@ class ExoVideoEngine(
         uri: Uri,
         startPositionMs: Long,
         playWhenReady: Boolean,
-        mediaId: String?
+        mediaId: String?,
+        allowNetworkStream: Boolean,
+        allowInsecureHttp: Boolean
     ) {
         if (released) return
+        if (!UrlValidator.canEngineOpenUri(
+                uriString = uri.toString(),
+                allowNetworkStream = allowNetworkStream,
+                allowInsecureHttp = allowInsecureHttp
+            )
+        ) {
+            val blockedError = VideoEngineError(
+                message = "Blocked unsupported or insecure media URL",
+                fallbackReason = EngineFallbackReason.OTHER_ERROR
+            )
+            _state.update {
+                it.copy(
+                    playbackState = VideoPlaybackState.ERROR,
+                    isPlaying = false,
+                    lastError = blockedError
+                )
+            }
+            _events.tryEmit(VideoEngineEvent.StateChanged(VideoPlaybackState.ERROR, false))
+            _events.tryEmit(VideoEngineEvent.Error(blockedError))
+            return
+        }
         currentMediaUri = uri
         currentMediaId = mediaId ?: uri.toString()
+        currentAllowNetworkStream = allowNetworkStream
+        currentAllowInsecureHttp = allowInsecureHttp
         hasEmittedFallbackForCurrentMedia = false
         val safeStart = startPositionMs.coerceAtLeast(0L)
         prepareInternal(uri, currentMediaId!!, safeStart, playWhenReady)
@@ -391,6 +423,9 @@ class ExoVideoEngine(
         reloadCurrentMedia: Boolean
     ) {
         if (released) return
+        if (uri != null && !UrlValidator.isLocalMediaUri(uri.toString())) {
+            return
+        }
         externalSubtitleUri = uri
         externalSubtitleVideoId = videoId
         if (uri != null) {

@@ -79,6 +79,23 @@ android {
     includeInApk = false
     includeInBundle = true
   }
+  lint {
+    abortOnError = true
+    checkReleaseBuilds = true
+    error += setOf(
+      "ExportedService",
+      "ExportedActivity",
+      "ExportedReceiver",
+      "ExportedContentProvider",
+      "AllowBackup",
+      "UsesCleartextTraffic",
+      "HardcodedDebugMode",
+      "SetWorldReadable",
+      "SetWorldWritable",
+      "TrustAllX509TrustManager",
+      "BadHostnameVerifier"
+    )
+  }
 }
 
 ksp {
@@ -109,6 +126,9 @@ dependencies {
   implementation(libs.androidx.lifecycle.viewmodel.compose)
   implementation(libs.androidx.media3.common)
   implementation(libs.androidx.media3.exoplayer)
+  implementation(libs.androidx.media3.exoplayer.hls)
+  implementation(libs.androidx.media3.exoplayer.dash)
+  implementation(libs.androidx.media3.exoplayer.rtsp)
   implementation(libs.androidx.media3.session)
   implementation(libs.androidx.media3.ui)
   implementation(libs.androidx.navigation.compose)

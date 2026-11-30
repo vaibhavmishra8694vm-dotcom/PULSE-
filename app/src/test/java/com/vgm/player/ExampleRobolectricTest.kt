@@ -11,9 +11,11 @@ import androidx.test.core.app.ApplicationProvider
 import com.vgm.player.data.local.PlaybackSnapshotEntity
 import com.vgm.player.data.local.SongEntity
 import com.vgm.player.data.local.VgmDatabase
+import com.vgm.player.data.local.NetworkStreamEntity
 import com.vgm.player.data.local.VideoBookmarkEntity
 import com.vgm.player.data.local.VideoEntity
 import com.vgm.player.data.local.VideoFavoriteEntity
+import com.vgm.player.data.local.VideoHistoryEntity
 import com.vgm.player.data.local.VideoProgressEntity
 import com.vgm.player.data.local.VideoTrackPrefsEntity
 import com.vgm.player.data.local.toQueueEntity
@@ -497,7 +499,8 @@ class ExampleRobolectricTest {
                 VgmDatabase.MIGRATION_5_6,
                 VgmDatabase.MIGRATION_6_7,
                 VgmDatabase.MIGRATION_7_8,
-                VgmDatabase.MIGRATION_8_9
+                VgmDatabase.MIGRATION_8_9,
+                VgmDatabase.MIGRATION_9_10
             )
             .allowMainThreadQueries()
             .build()
@@ -856,7 +859,8 @@ class ExampleRobolectricTest {
                 VgmDatabase.MIGRATION_5_6,
                 VgmDatabase.MIGRATION_6_7,
                 VgmDatabase.MIGRATION_7_8,
-                VgmDatabase.MIGRATION_8_9
+                VgmDatabase.MIGRATION_8_9,
+                VgmDatabase.MIGRATION_9_10
             )
             .allowMainThreadQueries()
             .build()
@@ -1068,7 +1072,11 @@ class ExampleRobolectricTest {
         v7Helper.writableDatabase.close()
 
         val migratedDb = Room.databaseBuilder(context, VgmDatabase::class.java, dbName)
-            .addMigrations(VgmDatabase.MIGRATION_7_8, VgmDatabase.MIGRATION_8_9)
+            .addMigrations(
+                VgmDatabase.MIGRATION_7_8,
+                VgmDatabase.MIGRATION_8_9,
+                VgmDatabase.MIGRATION_9_10
+            )
             .allowMainThreadQueries()
             .build()
 
@@ -1421,7 +1429,7 @@ class ExampleRobolectricTest {
         v8Helper.writableDatabase.close()
 
         val migratedDb = Room.databaseBuilder(context, VgmDatabase::class.java, dbName)
-            .addMigrations(VgmDatabase.MIGRATION_8_9)
+            .addMigrations(VgmDatabase.MIGRATION_8_9, VgmDatabase.MIGRATION_9_10)
             .allowMainThreadQueries()
             .build()
 
@@ -1444,5 +1452,218 @@ class ExampleRobolectricTest {
             migratedDb.close()
             context.deleteDatabase(dbName)
         }
+    }
+
+    @Test
+    fun `room migration 9 to 10 preserves existing video data and adds video_history and network_streams`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "migration_9_10_test_${System.nanoTime()}.db"
+        val dbFile = context.getDatabasePath(dbName)
+        dbFile.parentFile?.mkdirs()
+
+        val v9Helper = object : SQLiteOpenHelper(context, dbName, null, 9) {
+            override fun onCreate(db: SQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `songs` (
+                        `id` INTEGER NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `artist` TEXT NOT NULL,
+                        `album` TEXT NOT NULL,
+                        `durationMs` INTEGER NOT NULL,
+                        `albumArtUri` TEXT,
+                        `contentUri` TEXT NOT NULL,
+                        `dateAddedSeconds` INTEGER NOT NULL,
+                        `sizeBytes` INTEGER NOT NULL,
+                        `mimeType` TEXT,
+                        `bitrateBps` INTEGER,
+                        `filePath` TEXT,
+                        `lastScannedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE TABLE IF NOT EXISTS `liked_songs` (`songId` INTEGER NOT NULL, `likedAt` INTEGER NOT NULL, PRIMARY KEY(`songId`))")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `saved_queue_items` (
+                        `position` INTEGER NOT NULL,
+                        `songId` INTEGER NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `artist` TEXT NOT NULL,
+                        `album` TEXT NOT NULL,
+                        `durationMs` INTEGER NOT NULL,
+                        `albumArtUri` TEXT,
+                        `contentUri` TEXT NOT NULL,
+                        `dateAddedSeconds` INTEGER NOT NULL,
+                        `sizeBytes` INTEGER NOT NULL,
+                        `mimeType` TEXT,
+                        `bitrateBps` INTEGER,
+                        `filePath` TEXT,
+                        PRIMARY KEY(`position`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE TABLE IF NOT EXISTS `playback_snapshot` (`id` INTEGER NOT NULL, `currentIndex` INTEGER NOT NULL, `positionMs` INTEGER NOT NULL, `playbackSource` TEXT NOT NULL, PRIMARY KEY(`id`))")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `playback_history` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `songId` INTEGER NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `artist` TEXT NOT NULL,
+                        `album` TEXT NOT NULL,
+                        `albumArtUri` TEXT,
+                        `contentUri` TEXT NOT NULL,
+                        `durationMs` INTEGER NOT NULL,
+                        `playedAtMs` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `song_play_stats` (
+                        `songId` INTEGER NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `artist` TEXT NOT NULL,
+                        `album` TEXT NOT NULL,
+                        `albumArtUri` TEXT,
+                        `playCount` INTEGER NOT NULL,
+                        `totalListenedMs` INTEGER NOT NULL,
+                        `lastPlayedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`songId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE TABLE IF NOT EXISTS `playlists` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `createdAt` INTEGER NOT NULL)")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `playlist_songs` (
+                        `playlistId` INTEGER NOT NULL,
+                        `songId` INTEGER NOT NULL,
+                        `position` INTEGER NOT NULL,
+                        PRIMARY KEY(`playlistId`, `songId`),
+                        FOREIGN KEY(`playlistId`) REFERENCES `playlists`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_playlist_songs_playlistId` ON `playlist_songs` (`playlistId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_playlist_songs_songId` ON `playlist_songs` (`songId`)")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `videos` (
+                        `id` INTEGER NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `displayName` TEXT NOT NULL,
+                        `durationMs` INTEGER NOT NULL,
+                        `sizeBytes` INTEGER NOT NULL,
+                        `width` INTEGER NOT NULL,
+                        `height` INTEGER NOT NULL,
+                        `folderName` TEXT NOT NULL,
+                        `folderPath` TEXT NOT NULL,
+                        `dateAddedSeconds` INTEGER NOT NULL,
+                        `contentUri` TEXT NOT NULL,
+                        `mimeType` TEXT,
+                        `filePath` TEXT,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE TABLE IF NOT EXISTS `video_progress` (`videoId` INTEGER NOT NULL, `positionMs` INTEGER NOT NULL, PRIMARY KEY(`videoId`))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `video_bookmarks` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `videoId` INTEGER NOT NULL, `positionMs` INTEGER NOT NULL, `label` TEXT NOT NULL, `createdAtMs` INTEGER NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_video_bookmarks_videoId` ON `video_bookmarks` (`videoId`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `video_favorites` (`videoId` INTEGER NOT NULL, `favoritedAtMs` INTEGER NOT NULL, PRIMARY KEY(`videoId`))")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `video_track_prefs` (
+                        `videoId` INTEGER NOT NULL,
+                        `subtitleDisabled` INTEGER NOT NULL,
+                        `subtitleTrackKey` TEXT,
+                        `externalSubtitleUri` TEXT,
+                        `subtitleDelayMs` INTEGER NOT NULL,
+                        `audioTrackKey` TEXT,
+                        `audioDelayMs` INTEGER NOT NULL,
+                        `lastWorkingEngine` TEXT,
+                        PRIMARY KEY(`videoId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `videos` VALUES (
+                        1010, 'Concert Clip', 'concert_clip.mp4', 180000, 50000000, 1920, 1080,
+                        'Movies', 'Movies', 1700002000, 'content://media/external/video/media/1010',
+                        'video/mp4', '/storage/emulated/0/Movies/concert_clip.mp4'
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("INSERT INTO `video_favorites` VALUES (1010, 5000)")
+            }
+
+            override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+        }
+        v9Helper.writableDatabase.close()
+
+        val migratedDb = Room.databaseBuilder(context, VgmDatabase::class.java, dbName)
+            .addMigrations(VgmDatabase.MIGRATION_9_10)
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val videoDao = migratedDb.videoDao()
+            assertEquals(listOf(1010L), videoDao.observeAllVideos().first().map { it.id })
+            assertTrue(videoDao.isFavoriteVideo(1010L))
+
+            // New video_history table works
+            videoDao.upsertVideoHistory(VideoHistoryEntity(videoId = 1010L, lastPlayedAt = 99_000L))
+            val history = videoDao.observeVideoHistory().first()
+            assertEquals(1, history.size)
+            assertEquals(1010L, history.first().videoId)
+
+            // New network_streams table works
+            videoDao.upsertNetworkStream(
+                NetworkStreamEntity(
+                    url = "https://cdn.example.com/live/vgm.m3u8",
+                    title = "VGM Live",
+                    lastPlayedAt = 123_456L
+                )
+            )
+            val streams = videoDao.observeNetworkStreams().first()
+            assertEquals(1, streams.size)
+            assertEquals("VGM Live", streams.first().title)
+
+            videoDao.updateNetworkStreamTitle("https://cdn.example.com/live/vgm.m3u8", "Retro Live")
+            assertEquals("Retro Live", videoDao.observeNetworkStreams().first().first().title)
+
+            videoDao.deleteNetworkStream("https://cdn.example.com/live/vgm.m3u8")
+            assertTrue(videoDao.observeNetworkStreams().first().isEmpty())
+        } finally {
+            migratedDb.close()
+            context.deleteDatabase(dbName)
+        }
+    }
+
+    @Test
+    fun `step F1 video preferences persist rememberPlaybackPosition deleteDirectlySkipTrash and showNewBadgeOnFolders`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefsRepo = DataStoreVideoPreferencesRepository(context)
+
+        prefsRepo.setRememberPlaybackPosition(false)
+        prefsRepo.setDeleteDirectlySkipTrash(true)
+        prefsRepo.setShowNewBadgeOnFolders(false)
+
+        val saved = prefsRepo.videoPreferences.first()
+        assertFalse(saved.rememberPlaybackPosition)
+        assertTrue(saved.deleteDirectlySkipTrash)
+        assertFalse(saved.showNewBadgeOnFolders)
+
+        prefsRepo.setRememberPlaybackPosition(true)
+        prefsRepo.setDeleteDirectlySkipTrash(false)
+        prefsRepo.setShowNewBadgeOnFolders(true)
+
+        val restored = prefsRepo.videoPreferences.first()
+        assertTrue(restored.rememberPlaybackPosition)
+        assertFalse(restored.deleteDirectlySkipTrash)
+        assertTrue(restored.showNewBadgeOnFolders)
     }
 }

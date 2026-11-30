@@ -27,6 +27,9 @@ import com.vgm.player.MainActivity
 import com.vgm.player.R
 import com.vgm.player.domain.model.Video
 import com.vgm.player.domain.model.VideoRepeatMode
+import com.vgm.player.domain.model.isNetworkStream
+import com.vgm.player.security.MediaSessionTrustPolicy
+import com.vgm.player.security.UrlValidator
 import com.vgm.player.ui.videos.player.engine.EngineType
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -40,7 +43,8 @@ data class BackgroundVideoHandoff(
     val isMuted: Boolean,
     val repeatMode: VideoRepeatMode,
     val playWhenReady: Boolean,
-    val engineType: EngineType = EngineType.EXO
+    val engineType: EngineType = EngineType.EXO,
+    val allowInsecureHttpStreams: Boolean = false
 )
 
 data class BackgroundVideoResumeSnapshot(
@@ -176,6 +180,9 @@ class VideoBackgroundPlaybackService : MediaSessionService() {
                 session: MediaSession,
                 controller: MediaSession.ControllerInfo
             ): MediaSession.ConnectionResult {
+                if (!isControllerTrusted(controller)) {
+                    return MediaSession.ConnectionResult.reject()
+                }
                 val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
                     .buildUpon()
                     .add(closeCommand)
@@ -226,8 +233,19 @@ class VideoBackgroundPlaybackService : MediaSessionService() {
 
     private fun applyHandoff(handoff: BackgroundVideoHandoff) {
         val player = exoPlayer ?: return
-        currentQueue = handoff.queue
-        val mediaItems = handoff.queue.map { video ->
+        val allowedQueue = handoff.queue.filter { video ->
+            UrlValidator.canEngineOpenUri(
+                uriString = video.contentUri,
+                allowNetworkStream = video.isNetworkStream(),
+                allowInsecureHttp = handoff.allowInsecureHttpStreams
+            )
+        }
+        if (allowedQueue.isEmpty()) {
+            stopBackgroundPlayback()
+            return
+        }
+        currentQueue = allowedQueue
+        val mediaItems = allowedQueue.map { video ->
             MediaItem.Builder()
                 .setMediaId(video.id.toString())
                 .setUri(Uri.parse(video.contentUri))
@@ -282,7 +300,15 @@ class VideoBackgroundPlaybackService : MediaSessionService() {
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
-        return mediaSession
+        return if (isControllerTrusted(controllerInfo)) mediaSession else null
+    }
+
+    private fun isControllerTrusted(controllerInfo: MediaSession.ControllerInfo): Boolean {
+        return MediaSessionTrustPolicy.isTrustedController(
+            callerPackage = controllerInfo.packageName,
+            ownPackage = packageName,
+            isSystemTrusted = controllerInfo.isTrusted
+        )
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {

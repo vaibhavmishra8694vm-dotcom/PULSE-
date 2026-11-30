@@ -44,6 +44,7 @@ import com.vgm.player.domain.model.Video
 import com.vgm.player.domain.model.VideoSortDirection
 import com.vgm.player.domain.model.VideoSortField
 import com.vgm.player.domain.model.VideoSortPreference
+import com.vgm.player.security.FilenameSanitizer
 import java.text.DateFormat
 import java.util.Date
 
@@ -320,11 +321,11 @@ fun VideoRenameDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    val trimmed = nameInput.trim()
-                    if (trimmed.isEmpty()) {
+                    val sanitized = FilenameSanitizer.sanitize(nameInput)
+                    if (sanitized == null) {
                         showError = true
                     } else {
-                        onConfirm(trimmed)
+                        onConfirm(sanitized)
                     }
                 },
                 modifier = Modifier.testTag("video_rename_confirm_button")
@@ -346,14 +347,30 @@ fun VideoRenameDialog(
 @Composable
 fun VideoDeleteConfirmDialog(
     videosToDelete: List<Video>,
+    isTrashMove: Boolean = false,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
     if (videosToDelete.isEmpty()) return
-    val bodyText = if (videosToDelete.size == 1) {
-        stringResource(R.string.videos_delete_single_body, videosToDelete.first().title)
+    val titleText = if (isTrashMove) {
+        stringResource(R.string.videos_trash_dialog_title)
     } else {
-        stringResource(R.string.videos_delete_multi_body, videosToDelete.size)
+        stringResource(R.string.videos_delete_dialog_title)
+    }
+    val bodyText = when {
+        isTrashMove && videosToDelete.size == 1 ->
+            stringResource(R.string.videos_trash_single_body, videosToDelete.first().title)
+        isTrashMove ->
+            stringResource(R.string.videos_trash_multi_body, videosToDelete.size)
+        videosToDelete.size == 1 ->
+            stringResource(R.string.videos_delete_single_body, videosToDelete.first().title)
+        else ->
+            stringResource(R.string.videos_delete_multi_body, videosToDelete.size)
+    }
+    val confirmText = if (isTrashMove) {
+        stringResource(R.string.videos_trash_confirm_button)
+    } else {
+        stringResource(R.string.delete_button)
     }
 
     AlertDialog(
@@ -362,7 +379,7 @@ fun VideoDeleteConfirmDialog(
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text(
-                text = stringResource(R.string.videos_delete_dialog_title),
+                text = titleText,
                 style = MaterialTheme.typography.titleLarge
             )
         },
@@ -381,7 +398,7 @@ fun VideoDeleteConfirmDialog(
                 ),
                 modifier = Modifier.testTag("delete_video_confirm_button")
             ) {
-                Text(stringResource(R.string.delete_button))
+                Text(confirmText)
             }
         },
         dismissButton = {

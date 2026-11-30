@@ -6,16 +6,34 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.WifiOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
@@ -23,6 +41,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.vgm.player.R
@@ -51,6 +73,7 @@ internal fun VideoPlayerLayout(
     onShowVideoInfo: (Video) -> Unit,
     onShareVideo: (Video) -> Unit,
     onRequestDeleteVideo: (Video) -> Unit,
+    useTrashDeleteLabel: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val videoPrefs = state.videoPreferences
@@ -87,6 +110,7 @@ internal fun VideoPlayerLayout(
             // 3. Full-screen gesture layer
             VideoGestureSurface(
                 isLocked = state.isLocked,
+                isSeekEnabled = !state.isLiveOrUnseekable,
                 currentPositionMs = state.positionMs,
                 durationMs = state.durationMs,
                 onSingleTap = {
@@ -148,6 +172,7 @@ internal fun VideoPlayerLayout(
                 durationMs = state.durationMs,
                 hasPrevious = state.canGoPrevious,
                 hasNext = state.canGoNext,
+                isLiveStream = state.isLiveOrUnseekable,
                 isLocked = state.isLocked,
                 controlsVisible = state.controlsVisible && state.activeSheet != ActivePlayerSheet.TOOLS_DRAWER,
                 showUnlockButton = state.showUnlockButton,
@@ -201,6 +226,16 @@ internal fun VideoPlayerLayout(
             // 5. Center Gesture / Status HUD Overlay
             VideoGestureOverlayHud(feedback = state.gestureFeedback)
 
+            // 5b. Network Stream Error / Offline Overlay with Retry
+            if (state.streamErrorMessage != null || state.isStreamOfflineError) {
+                NetworkStreamErrorOverlay(
+                    isOffline = state.isStreamOfflineError,
+                    detailMessage = state.streamErrorMessage,
+                    onRetry = state::retryCurrentStream,
+                    onBack = state.onBack
+                )
+            }
+
             // 6. Local SnackbarHost
             SnackbarHost(
                 hostState = state.snackbarHostState,
@@ -240,6 +275,9 @@ internal fun VideoPlayerLayout(
                     brightnessFraction = state.currentBrightness,
                     volumeFraction = state.currentVolumeFraction,
                     backgroundPlayEnabled = state.backgroundPlayEnabled,
+                    useTrashDeleteLabel = useTrashDeleteLabel,
+                    isNetworkStream = state.isNetworkStream,
+                    isLiveStream = state.isLiveOrUnseekable,
                     onOpenAudioTrack = { state.activeSheet = ActivePlayerSheet.AUDIO_TRACK },
                     onOpenSubtitles = { state.activeSheet = ActivePlayerSheet.SUBTITLES },
                     onBackgroundPlay = state::handleBackgroundPlay,
@@ -455,6 +493,99 @@ private fun VideoSurfaceContainer(
                     },
                     modifier = Modifier.fillMaxSize()
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NetworkStreamErrorOverlay(
+    isOffline: Boolean,
+    detailMessage: String?,
+    onRetry: () -> Unit,
+    onBack: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.80f))
+            .padding(horizontal = 28.dp)
+            .testTag("video_player_stream_error_overlay"),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier.widthIn(max = 400.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(
+                imageVector = if (isOffline) Icons.Rounded.WifiOff else Icons.Rounded.ErrorOutline,
+                contentDescription = null,
+                tint = if (isOffline) Color(0xFFFFB74D) else MaterialTheme.colorScheme.error,
+                modifier = Modifier.size(48.dp)
+            )
+            Text(
+                text = stringResource(
+                    if (isOffline) R.string.videos_network_offline_title
+                    else R.string.videos_network_stream_error_title
+                ),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                textAlign = TextAlign.Center
+            )
+            val body = detailMessage?.takeIf { it.isNotBlank() }
+                ?: if (isOffline) stringResource(R.string.videos_network_offline_body) else null
+            if (body != null) {
+                Text(
+                    text = body,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White.copy(alpha = 0.78f),
+                    textAlign = TextAlign.Center,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(
+                    onClick = onBack,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("video_player_error_back_button")
+                ) {
+                    Text(
+                        text = stringResource(R.string.back_button_desc),
+                        color = Color.White,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+                Button(
+                    onClick = onRetry,
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("video_player_retry_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.videos_network_retry),
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
     }

@@ -12,8 +12,10 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import androidx.core.content.ContextCompat
+import com.vgm.player.domain.model.TrashedVideoItem
 import com.vgm.player.domain.model.Video
-import java.io.File
+import com.vgm.player.domain.model.shouldUseSystemTrash
+import com.vgm.player.security.FilenameSanitizer
 
 sealed interface VideoDeleteOutcome {
     data class Deleted(val deletedVideoIds: List<Long>) : VideoDeleteOutcome
@@ -22,10 +24,21 @@ sealed interface VideoDeleteOutcome {
         val targetVideos: List<Video>,
         val retryDeleteAfterConsent: Boolean,
         val remainingVideos: List<Video> = emptyList(),
-        val alreadyDeletedIds: List<Long> = emptyList()
+        val alreadyDeletedIds: List<Long> = emptyList(),
+        val isTrashMove: Boolean = false
     ) : VideoDeleteOutcome
     data class RequiresWritePermission(val targetVideos: List<Video>) : VideoDeleteOutcome
     data object Failed : VideoDeleteOutcome
+}
+
+sealed interface TrashedVideosActionOutcome {
+    data class RequiresUserConsent(
+        val intentSender: IntentSender,
+        val targetItems: List<TrashedVideoItem>,
+        val isRestore: Boolean
+    ) : TrashedVideosActionOutcome
+    data object Unsupported : TrashedVideosActionOutcome
+    data object Failed : TrashedVideosActionOutcome
 }
 
 sealed interface VideoRenameOutcome {
@@ -53,12 +66,17 @@ class DeviceVideoFileManager(
     private val sdkIntProvider: () -> Int = { Build.VERSION.SDK_INT }
 ) {
 
-    fun resolveVideoUri(video: Video): Uri {
-        val parsed = runCatching { Uri.parse(video.contentUri) }.getOrNull()
-        return if (parsed != null && parsed.scheme == ContentResolver.SCHEME_CONTENT) {
+    fun resolveVideoUri(video: Video): Uri? {
+        if (video.id <= 0L) return null
+        val raw = video.contentUri.trim()
+        if (raw.isEmpty()) {
+            return ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, video.id)
+        }
+        val parsed = runCatching { Uri.parse(raw) }.getOrNull() ?: return null
+        return if (parsed.scheme == ContentResolver.SCHEME_CONTENT && parsed.authority == MediaStore.AUTHORITY) {
             parsed
         } else {
-            ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, video.id)
+            null
         }
     }
 
@@ -70,18 +88,97 @@ class DeviceVideoFileManager(
     }
 
     fun buildRenamedValues(originalDisplayName: String, rawNewName: String): Pair<String, String>? {
-        val sanitized = rawNewName.trim().replace('/', '_').replace('\\', '_')
-        if (sanitized.isBlank()) return null
+        val sanitized = FilenameSanitizer.sanitize(rawNewName) ?: return null
 
-        val originalExt = originalDisplayName.substringAfterLast('.', missingDelimiterValue = "")
+        val originalExt = FilenameSanitizer.sanitize(
+            originalDisplayName.substringAfterLast('.', missingDelimiterValue = ""),
+            maxLength = 16
+        ).orEmpty()
         val hasExtension = sanitized.contains('.') && sanitized.substringAfterLast('.').isNotBlank()
         val finalDisplayName = if (hasExtension || originalExt.isBlank()) {
             sanitized
         } else {
             "$sanitized.$originalExt"
-        }
+        }.take(FilenameSanitizer.MAX_NAME_LENGTH)
         val finalTitle = finalDisplayName.substringBeforeLast('.').ifBlank { finalDisplayName }
         return finalTitle to finalDisplayName
+    }
+
+    fun isTrashSupported(): Boolean = sdkIntProvider() >= Build.VERSION_CODES.R
+
+    fun shouldTrashVideos(deleteDirectlySkipTrash: Boolean): Boolean =
+        shouldUseSystemTrash(sdkIntProvider(), deleteDirectlySkipTrash)
+
+    fun resolveTrashedUri(item: TrashedVideoItem): Uri? {
+        if (item.id <= 0L) return null
+        val raw = item.contentUri.trim()
+        if (raw.isEmpty()) {
+            return ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, item.id)
+        }
+        val parsed = runCatching { Uri.parse(raw) }.getOrNull() ?: return null
+        return if (parsed.scheme == ContentResolver.SCHEME_CONTENT && parsed.authority == MediaStore.AUTHORITY) {
+            parsed
+        } else {
+            null
+        }
+    }
+
+    fun attemptTrashVideos(videos: List<Video>): VideoDeleteOutcome {
+        if (videos.isEmpty()) return VideoDeleteOutcome.Failed
+        if (sdkIntProvider() < Build.VERSION_CODES.R || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            return attemptDeleteVideos(videos)
+        }
+        return runCatching {
+            val uris = videos.mapNotNull { resolveVideoUri(it) }
+            if (uris.size != videos.size) return VideoDeleteOutcome.Failed
+            val pendingIntent = MediaStore.createTrashRequest(context.contentResolver, uris, true)
+            VideoDeleteOutcome.RequiresUserConsent(
+                intentSender = pendingIntent.intentSender,
+                targetVideos = videos,
+                retryDeleteAfterConsent = false,
+                isTrashMove = true
+            )
+        }.getOrElse {
+            VideoDeleteOutcome.Failed
+        }
+    }
+
+    fun attemptRestoreTrashedVideos(items: List<TrashedVideoItem>): TrashedVideosActionOutcome {
+        if (items.isEmpty()) return TrashedVideosActionOutcome.Failed
+        if (sdkIntProvider() < Build.VERSION_CODES.R || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            return TrashedVideosActionOutcome.Unsupported
+        }
+        return runCatching {
+            val uris = items.mapNotNull { resolveTrashedUri(it) }
+            if (uris.size != items.size) return TrashedVideosActionOutcome.Failed
+            val pendingIntent = MediaStore.createTrashRequest(context.contentResolver, uris, false)
+            TrashedVideosActionOutcome.RequiresUserConsent(
+                intentSender = pendingIntent.intentSender,
+                targetItems = items,
+                isRestore = true
+            )
+        }.getOrElse {
+            TrashedVideosActionOutcome.Failed
+        }
+    }
+
+    fun attemptDeleteTrashedVideosPermanently(items: List<TrashedVideoItem>): TrashedVideosActionOutcome {
+        if (items.isEmpty()) return TrashedVideosActionOutcome.Failed
+        if (sdkIntProvider() < Build.VERSION_CODES.R || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            return TrashedVideosActionOutcome.Unsupported
+        }
+        return runCatching {
+            val uris = items.mapNotNull { resolveTrashedUri(it) }
+            if (uris.size != items.size) return TrashedVideosActionOutcome.Failed
+            val pendingIntent = MediaStore.createDeleteRequest(context.contentResolver, uris)
+            TrashedVideosActionOutcome.RequiresUserConsent(
+                intentSender = pendingIntent.intentSender,
+                targetItems = items,
+                isRestore = false
+            )
+        }.getOrElse {
+            TrashedVideosActionOutcome.Failed
+        }
     }
 
     fun attemptDeleteVideos(videos: List<Video>): VideoDeleteOutcome {
@@ -100,9 +197,13 @@ class DeviceVideoFileManager(
         alreadyDeletedIds: List<Long>
     ): VideoDeleteOutcome {
         val uri = resolveVideoUri(targetVideo)
-        val deleted = runCatching {
-            context.contentResolver.delete(uri, null, null) > 0
-        }.getOrDefault(false)
+        val deleted = if (uri != null) {
+            runCatching {
+                context.contentResolver.delete(uri, null, null) > 0
+            }.getOrDefault(false)
+        } else {
+            false
+        }
 
         val updatedDeleted = if (deleted) alreadyDeletedIds + targetVideo.id else alreadyDeletedIds
         if (remainingVideos.isEmpty()) {
@@ -118,7 +219,7 @@ class DeviceVideoFileManager(
     fun attemptRenameVideo(video: Video, rawNewName: String): VideoRenameOutcome {
         val pair = buildRenamedValues(video.displayName, rawNewName) ?: return VideoRenameOutcome.Failed
         val (newTitle, newDisplayName) = pair
-        val uri = resolveVideoUri(video)
+        val uri = resolveVideoUri(video) ?: return VideoRenameOutcome.Failed
         val sdkInt = sdkIntProvider()
 
         return when {
@@ -137,7 +238,7 @@ class DeviceVideoFileManager(
     }
 
     fun retryRenameAfterConsent(video: Video, newTitle: String, newDisplayName: String): Boolean {
-        val uri = resolveVideoUri(video)
+        val uri = resolveVideoUri(video) ?: return false
         return runCatching {
             performRenameUpdate(uri, newTitle, newDisplayName)
         }.getOrDefault(false)
@@ -154,7 +255,8 @@ class DeviceVideoFileManager(
     private fun requestMediaStoreDeleteR(videos: List<Video>): VideoDeleteOutcome {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return VideoDeleteOutcome.Failed
         return runCatching {
-            val uris = videos.map { resolveVideoUri(it) }
+            val uris = videos.mapNotNull { resolveVideoUri(it) }
+            if (uris.size != videos.size) return VideoDeleteOutcome.Failed
             val pendingIntent = MediaStore.createDeleteRequest(context.contentResolver, uris)
             VideoDeleteOutcome.RequiresUserConsent(
                 intentSender = pendingIntent.intentSender,
@@ -172,7 +274,7 @@ class DeviceVideoFileManager(
     ): VideoDeleteOutcome {
         val deletedIds = alreadyDeletedIds.toMutableList()
         videos.forEachIndexed { index, video ->
-            val uri = resolveVideoUri(video)
+            val uri = resolveVideoUri(video) ?: return@forEachIndexed
             try {
                 val rows = context.contentResolver.delete(uri, null, null)
                 if (rows > 0) {
@@ -207,16 +309,10 @@ class DeviceVideoFileManager(
         }
         val deletedIds = mutableListOf<Long>()
         videos.forEach { video ->
-            val uri = resolveVideoUri(video)
+            val uri = resolveVideoUri(video) ?: return@forEach
             runCatching {
                 val rows = context.contentResolver.delete(uri, null, null)
                 if (rows > 0) {
-                    if (!video.filePath.isNullOrBlank()) {
-                        runCatching {
-                            val file = File(video.filePath)
-                            if (file.exists()) file.delete()
-                        }
-                    }
                     deletedIds.add(video.id)
                 }
             }

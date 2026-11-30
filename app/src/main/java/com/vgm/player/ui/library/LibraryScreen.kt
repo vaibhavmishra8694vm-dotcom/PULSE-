@@ -1,5 +1,6 @@
 package com.vgm.player.ui.library
 
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -67,7 +68,9 @@ import com.vgm.player.R
 import com.vgm.player.domain.model.AppThemeMode
 import com.vgm.player.domain.model.BlurIntensity
 import com.vgm.player.domain.model.EqualizerPresetOption
+import com.vgm.player.domain.model.HiddenFolderItem
 import com.vgm.player.domain.model.MostPlayedSongStat
+import com.vgm.player.domain.model.NETWORK_STREAM_VIDEO_ID
 import com.vgm.player.domain.model.PlayerState
 import com.vgm.player.domain.model.Playlist
 import com.vgm.player.domain.model.RecentPlayRecord
@@ -77,6 +80,7 @@ import com.vgm.player.domain.model.Song
 import com.vgm.player.domain.model.SongLyrics
 import com.vgm.player.domain.model.SortOption
 import com.vgm.player.domain.model.SubtitleStyleSettings
+import com.vgm.player.domain.model.TrashedVideoItem
 import com.vgm.player.domain.model.Video
 import com.vgm.player.domain.model.VideoAspectRatioMode
 import com.vgm.player.domain.model.VideoDecoderMode
@@ -85,6 +89,7 @@ import com.vgm.player.domain.model.VideoOrientationMode
 import com.vgm.player.domain.model.VideoRepeatMode
 import com.vgm.player.domain.model.VideoSortPreference
 import com.vgm.player.domain.model.VideoTrackPrefs
+import com.vgm.player.domain.model.createNetworkStreamVideo
 import com.vgm.player.ui.components.AmbientGlassBackground
 import com.vgm.player.ui.components.LocalGlassBlurIntensity
 import com.vgm.player.ui.components.SongInfoDialog
@@ -222,6 +227,7 @@ fun LibraryScreen(
     onPlayPlaylistSong: (Playlist, Song) -> Unit = { _, _ -> },
     onDeleteSongConfirmed: (Song) -> Unit = {},
     videosUiState: VideosUiState = VideosUiState(),
+    isVideoTrashSupported: Boolean = false,
     onVideosTabOpened: () -> Unit = {},
     onRequestVideoPermission: () -> Unit = {},
     onOpenAppSettings: () -> Unit = {},
@@ -233,14 +239,31 @@ fun LibraryScreen(
     onRefreshVideos: () -> Unit = {},
     onRefreshVideosWithFeedback: () -> Unit = {},
     onHideVideoFolder: (VideoFolder) -> Unit = {},
+    onUnhideVideoFolder: (HiddenFolderItem) -> Unit = {},
     onMarkVideoFolderSeen: (VideoFolder) -> Unit = {},
     onMarkVideoSeen: (Long) -> Unit = {},
+    onRecordVideoPlayed: (Long) -> Unit = {},
+    onRemoveVideoFromHistory: (Video) -> Unit = {},
+    onClearVideoWatchHistory: () -> Unit = {},
     onEnterVideoSelectionMode: (Long?) -> Unit = {},
     onToggleVideoSelection: (Long) -> Unit = {},
     onSelectAllVideos: (List<Video>) -> Unit = {},
     onExitVideoSelectionMode: () -> Unit = {},
+    onAddSelectedVideosToFavorites: (List<Video>) -> Unit = {},
+    onEnterTrashSelectionMode: (Long?) -> Unit = {},
+    onToggleTrashSelection: (Long) -> Unit = {},
+    onSelectAllTrashedVideos: () -> Unit = {},
+    onExitTrashSelectionMode: () -> Unit = {},
+    onRestoreTrashedVideos: (List<TrashedVideoItem>) -> Unit = {},
+    onDeleteTrashedVideosForever: (List<TrashedVideoItem>) -> Unit = {},
+    onSaveNetworkStream: (url: String, title: String) -> Unit = { _, _ -> },
+    onRenameNetworkStream: (url: String, newTitle: String) -> Unit = { _, _ -> },
+    onDeleteNetworkStream: (url: String) -> Unit = {},
+    onClearNetworkStreams: () -> Unit = {},
+    onShowVideoMessage: (String) -> Unit = {},
     onRenameVideoConfirmed: (Video, String) -> Unit = { _, _ -> },
     onDeleteVideosConfirmed: (List<Video>) -> Unit = {},
+    onTrashVideosRequested: (List<Video>) -> Unit = {},
     onClearVideoSnackbar: () -> Unit = {},
     onPauseMusicPlayer: () -> Unit = {},
     onSaveVideoWatchProgress: suspend (Long, Long) -> Unit = { _, _ -> },
@@ -253,6 +276,8 @@ fun LibraryScreen(
     onSetVideoNightModeEnabled: (Boolean) -> Unit = {},
     onSetVideoNightModeStrength: (Float) -> Unit = {},
     onSetVideoRememberBrightness: (Boolean) -> Unit = {},
+    onSetVideoRememberPlaybackPosition: (Boolean) -> Unit = {},
+    onClearAllVideoResumePositions: () -> Unit = {},
     onSetVideoSavedBrightness: (Float) -> Unit = {},
     onSetVideoDoubleTapSeekSeconds: (Int) -> Unit = {},
     onSetVideoLongPressSpeed: (Float) -> Unit = {},
@@ -260,6 +285,9 @@ fun LibraryScreen(
     onSetVideoBackgroundPlayEnabled: (Boolean) -> Unit = {},
     onSetVideoEnginePreference: (VideoEnginePreference) -> Unit = {},
     onSetVideoSubtitleStyle: (SubtitleStyleSettings) -> Unit = {},
+    onSetVideoDeleteDirectlySkipTrash: (Boolean) -> Unit = {},
+    onSetVideoShowNewBadgeOnFolders: (Boolean) -> Unit = {},
+    onSetVideoAllowInsecureHttpStreams: (Boolean) -> Unit = {},
     onToggleFavoriteVideo: (Long) -> Unit = {},
     onLoadVideoTrackPrefs: suspend (Long) -> VideoTrackPrefs? = { null },
     onSaveVideoTrackPrefs: suspend (VideoTrackPrefs) -> Unit = {},
@@ -292,10 +320,28 @@ fun LibraryScreen(
     val requestDeleteConfirmation: (Song) -> Unit = { song ->
         songPendingDelete = song
     }
+    val useTrashDelete = isVideoTrashSupported && !videosUiState.videoPreferences.deleteDirectlySkipTrash
+    val handleRequestDeleteVideos: (List<Video>) -> Unit = { targets ->
+        if (targets.isNotEmpty()) {
+            if (useTrashDelete) {
+                onTrashVideosRequested(targets)
+            } else {
+                videosPendingDelete = targets
+            }
+        }
+    }
     val openVideoPlayer: (Video, List<Video>) -> Unit = { video, queue ->
         onMarkVideoSeen(video.id)
         activeVideoQueue = queue.ifEmpty { listOf(video) }
         navController.navigate("video_player/${video.id}") {
+            launchSingleTop = true
+        }
+    }
+    val openNetworkStreamPlayer: (String, String) -> Unit = { url, title ->
+        onSaveNetworkStream(url, title)
+        val streamVideo = createNetworkStreamVideo(url = url, title = title)
+        activeVideoQueue = listOf(streamVideo)
+        navController.navigate("video_player/$NETWORK_STREAM_VIDEO_ID") {
             launchSingleTop = true
         }
     }
@@ -448,7 +494,8 @@ fun LibraryScreen(
             !isQueueVisible &&
             !isDrawerOverlayVisible &&
             !isVideoPlayerVisible &&
-            !(selectedBottomTab == VgmBottomTab.VIDEOS && (videosUiState.isSelectionMode || videosUiState.isSearchActive))
+            !(selectedBottomTab == VgmBottomTab.VIDEOS &&
+                (videosUiState.isSelectionMode || videosUiState.isTrashSelectionMode || videosUiState.isSearchActive))
     ) {
         selectedBottomTab = VgmBottomTab.HOME
     }
@@ -791,6 +838,8 @@ fun LibraryScreen(
                                 VgmBottomTab.VIDEOS -> {
                                     VideosTabScreen(
                                         uiState = videosUiState,
+                                        isTrashSupported = isVideoTrashSupported,
+                                        useTrashDeleteLabel = useTrashDelete,
                                         bottomOverlayPadding = bottomOverlayPadding,
                                         onRequestVideoPermission = onRequestVideoPermission,
                                         onOpenAppSettings = onOpenAppSettings,
@@ -813,10 +862,25 @@ fun LibraryScreen(
                                         onToggleVideoSelection = onToggleVideoSelection,
                                         onSelectAll = onSelectAllVideos,
                                         onExitSelectionMode = onExitVideoSelectionMode,
+                                        onToggleFavorite = { video -> onToggleFavoriteVideo(video.id) },
+                                        onAddSelectedToFavorites = onAddSelectedVideosToFavorites,
+                                        onRemoveFromHistory = onRemoveVideoFromHistory,
+                                        onClearWatchHistory = onClearVideoWatchHistory,
+                                        onEnterTrashSelectionMode = onEnterTrashSelectionMode,
+                                        onToggleTrashSelection = onToggleTrashSelection,
+                                        onSelectAllTrashed = onSelectAllTrashedVideos,
+                                        onExitTrashSelectionMode = onExitTrashSelectionMode,
+                                        onRestoreTrashedItems = onRestoreTrashedVideos,
+                                        onDeleteTrashedItemsForever = onDeleteTrashedVideosForever,
+                                        onPlayNetworkStream = openNetworkStreamPlayer,
+                                        onRenameNetworkStream = onRenameNetworkStream,
+                                        onDeleteNetworkStream = onDeleteNetworkStream,
+                                        onClearNetworkStreams = onClearNetworkStreams,
+                                        onShowMessage = onShowVideoMessage,
                                         onShowVideoInfo = { videoForInfoDialog = it },
                                         onShareVideos = handleShareVideos,
                                         onRequestRenameVideo = { videoForRenameDialog = it },
-                                        onRequestDeleteVideos = { targets -> videosPendingDelete = targets }
+                                        onRequestDeleteVideos = handleRequestDeleteVideos
                                     )
                                 }
                             }
@@ -913,6 +977,8 @@ fun LibraryScreen(
                                 isRefreshing = videosUiState.isRefreshing,
                                 isSelectionMode = videosUiState.isSelectionMode,
                                 selectedVideoIds = videosUiState.selectedVideoIds,
+                                favoriteVideoIds = videosUiState.favoriteVideoIds,
+                                useTrashDeleteLabel = useTrashDelete,
                                 bottomOverlayPadding = bottomOverlayPadding,
                                 onBack = {
                                     onExitVideoSelectionMode()
@@ -926,10 +992,12 @@ fun LibraryScreen(
                                 onToggleVideoSelection = onToggleVideoSelection,
                                 onSelectAll = onSelectAllVideos,
                                 onExitSelectionMode = onExitVideoSelectionMode,
+                                onToggleFavorite = { video -> onToggleFavoriteVideo(video.id) },
+                                onAddSelectedToFavorites = onAddSelectedVideosToFavorites,
                                 onShowVideoInfo = { videoForInfoDialog = it },
                                 onShareVideos = handleShareVideos,
                                 onRequestRenameVideo = { videoForRenameDialog = it },
-                                onRequestDeleteVideos = { targets -> videosPendingDelete = targets }
+                                onRequestDeleteVideos = handleRequestDeleteVideos
                             )
                         }
 
@@ -977,9 +1045,11 @@ fun LibraryScreen(
                                 onSetEqualizerBandLevel = onSetEqualizerBandLevel,
                                 onSetBassBoostStrength = onSetBassBoostStrength,
                                 onMarkVideoSeen = onMarkVideoSeen,
+                                onRecordVideoPlayed = onRecordVideoPlayed,
                                 onShowVideoInfo = { videoForInfoDialog = it },
                                 onShareVideo = { target -> handleShareVideos(listOf(target)) },
-                                onRequestDeleteVideo = { target -> videosPendingDelete = listOf(target) }
+                                onRequestDeleteVideo = { target -> handleRequestDeleteVideos(listOf(target)) },
+                                useTrashDeleteLabel = useTrashDelete
                             )
                         }
                     }
@@ -1216,6 +1286,8 @@ fun LibraryScreen(
                         onSetPrivateSession = onSetPrivateSession,
                         onClearListeningHistoryAndStats = onClearListeningHistoryAndStats,
                         videoPreferences = videosUiState.videoPreferences,
+                        hiddenVideoFolders = videosUiState.hiddenFolders,
+                        isVideoTrashSupported = isVideoTrashSupported,
                         onSetVideoAutoPlayNext = onSetVideoAutoPlayNext,
                         onToggleVideoDecoderMode = {
                             onSetVideoDecoderMode(videosUiState.videoPreferences.decoderMode.toggled())
@@ -1223,12 +1295,18 @@ fun LibraryScreen(
                         onSetVideoAspectRatioMode = onSetVideoAspectRatioMode,
                         onSetVideoOrientationMode = onSetVideoOrientationMode,
                         onSetVideoRememberBrightness = onSetVideoRememberBrightness,
+                        onSetVideoRememberPlaybackPosition = onSetVideoRememberPlaybackPosition,
+                        onClearAllVideoResumePositions = onClearAllVideoResumePositions,
                         onSetVideoDoubleTapSeekSeconds = onSetVideoDoubleTapSeekSeconds,
                         onSetVideoLongPressSpeed = onSetVideoLongPressSpeed,
                         onSetVideoLongPressRampUp = onSetVideoLongPressRampUp,
                         onSetVideoSubtitleStyle = onSetVideoSubtitleStyle,
                         onSetVideoBackgroundPlayEnabled = onSetVideoBackgroundPlayEnabled,
-                        onSetVideoEnginePreference = onSetVideoEnginePreference
+                        onSetVideoEnginePreference = onSetVideoEnginePreference,
+                        onSetVideoDeleteDirectlySkipTrash = onSetVideoDeleteDirectlySkipTrash,
+                        onSetVideoShowNewBadgeOnFolders = onSetVideoShowNewBadgeOnFolders,
+                        onSetVideoAllowInsecureHttpStreams = onSetVideoAllowInsecureHttpStreams,
+                        onUnhideVideoFolder = onUnhideVideoFolder
                     )
                 }
 
@@ -1372,6 +1450,10 @@ private fun shareAudioFile(
 ) {
     runCatching {
         val shareUri = Uri.parse(song.contentUri)
+        if (shareUri.scheme != ContentResolver.SCHEME_CONTENT) {
+            onFailure()
+            return
+        }
         val sendIntent = Intent(Intent.ACTION_SEND).apply {
             type = song.mimeType ?: "audio/*"
             putExtra(Intent.EXTRA_STREAM, shareUri)

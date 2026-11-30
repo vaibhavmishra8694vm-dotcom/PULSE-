@@ -20,6 +20,9 @@ import com.vgm.player.domain.model.VideoAspectRatioMode
 import com.vgm.player.domain.model.VideoAudioTrackOption
 import com.vgm.player.domain.model.VideoDecoderMode
 import com.vgm.player.domain.model.VideoSubtitleTrackOption
+import com.vgm.player.domain.model.isNetworkStreamUri
+import com.vgm.player.security.BoundedFileReader
+import com.vgm.player.security.UrlValidator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -80,6 +83,8 @@ class VlcVideoEngine(
 
     private var currentMediaUri: Uri? = null
     private var currentMediaId: String? = null
+    private var currentAllowNetworkStream: Boolean = false
+    private var currentAllowInsecureHttp: Boolean = false
     private var externalSubtitleUri: Uri? = null
     private var externalSubtitleVideoId: Long = 0L
     private var subtitleDelayMsValue: Long = 0L
@@ -209,11 +214,36 @@ class VlcVideoEngine(
         uri: Uri,
         startPositionMs: Long,
         playWhenReady: Boolean,
-        mediaId: String?
+        mediaId: String?,
+        allowNetworkStream: Boolean,
+        allowInsecureHttp: Boolean
     ) {
         if (released) return
+        if (!UrlValidator.canEngineOpenUri(
+                uriString = uri.toString(),
+                allowNetworkStream = allowNetworkStream,
+                allowInsecureHttp = allowInsecureHttp
+            )
+        ) {
+            val blockedError = VideoEngineError(
+                message = "Blocked unsupported or insecure media URL",
+                fallbackReason = EngineFallbackReason.OTHER_ERROR
+            )
+            _state.update {
+                it.copy(
+                    playbackState = VideoPlaybackState.ERROR,
+                    isPlaying = false,
+                    lastError = blockedError
+                )
+            }
+            _events.tryEmit(VideoEngineEvent.StateChanged(VideoPlaybackState.ERROR, false))
+            _events.tryEmit(VideoEngineEvent.Error(blockedError))
+            return
+        }
         currentMediaUri = uri
         currentMediaId = mediaId ?: uri.toString()
+        currentAllowNetworkStream = allowNetworkStream
+        currentAllowInsecureHttp = allowInsecureHttp
         prepareInternal(uri, startPositionMs.coerceAtLeast(0L), playWhenReady)
     }
 
@@ -244,13 +274,14 @@ class VlcVideoEngine(
                 )
             }
 
+            val isNetworkStream = isNetworkStreamUri(uri.toString())
+
             // Open file descriptor & prepare cached subtitle file off the main thread
             val openResult = withContext(Dispatchers.IO) {
                 runCatching {
-                    val pfd = if ("file".equals(uri.scheme, ignoreCase = true)) {
-                        null
-                    } else {
-                        appContext.contentResolver.openFileDescriptor(uri, "r")
+                    val pfd = when {
+                        isNetworkStream || "file".equals(uri.scheme, ignoreCase = true) -> null
+                        else -> appContext.contentResolver.openFileDescriptor(uri, "r")
                             ?: throw java.io.FileNotFoundException("Cannot open video URI: $uri")
                     }
                     val cachedSubUri = extSub?.let { copySubtitleToCacheUri(it, extSubVid) }
@@ -293,11 +324,13 @@ class VlcVideoEngine(
             activePfd = newPfd
 
             val media = try {
-                if (newPfd != null) {
-                    Media(libVLC, newPfd.fileDescriptor)
-                } else {
-                    val path = uri.path ?: uri.toString()
-                    Media(libVLC, path)
+                when {
+                    newPfd != null -> Media(libVLC, newPfd.fileDescriptor)
+                    isNetworkStream -> Media(libVLC, uri)
+                    else -> {
+                        val path = uri.path ?: uri.toString()
+                        Media(libVLC, path)
+                    }
                 }
             } catch (t: Throwable) {
                 closeActivePfd()
@@ -448,6 +481,9 @@ class VlcVideoEngine(
         reloadCurrentMedia: Boolean
     ) {
         if (released) return
+        if (uri != null && !UrlValidator.isLocalMediaUri(uri.toString())) {
+            return
+        }
         externalSubtitleUri = uri
         externalSubtitleVideoId = videoId
         if (uri != null) {
@@ -940,18 +976,34 @@ class VlcVideoEngine(
     }
 
     private fun copySubtitleToCacheUri(uri: Uri, videoId: Long): Uri? {
+        if (!UrlValidator.isLocalMediaUri(uri.toString())) {
+            return null
+        }
         if ("file".equals(uri.scheme, ignoreCase = true)) {
+            val filePath = uri.path ?: return null
+            val localFile = File(filePath)
+            if (!localFile.exists() || !localFile.isFile || localFile.length() > BoundedFileReader.MAX_SUBTITLE_BYTES) {
+                return null
+            }
             return uri
         }
         return runCatching {
             val ext = resolveSubtitleExtension(uri)
             val cacheDir = File(appContext.cacheDir, "vlc_subtitles").apply { mkdirs() }
             val outFile = File(cacheDir, "sub_${videoId}_${System.currentTimeMillis()}.$ext")
-            appContext.contentResolver.openInputStream(uri)?.use { input ->
+            val copied = appContext.contentResolver.openInputStream(uri)?.use { input ->
                 outFile.outputStream().use { output ->
-                    input.copyTo(output)
+                    BoundedFileReader.copyStreamWithinLimit(
+                        input = input,
+                        output = output,
+                        maxBytes = BoundedFileReader.MAX_SUBTITLE_BYTES
+                    )
                 }
-            } ?: return null
+            } ?: false
+            if (!copied) {
+                runCatching { outFile.delete() }
+                return null
+            }
             Uri.fromFile(outFile)
         }.getOrNull()
     }
@@ -985,6 +1037,9 @@ class VlcVideoEngine(
         val textColorRgb = style.textColor.argb and 0x00FFFFFF
         val options = arrayListOf(
             "--no-metadata-network-access",
+            "--no-sub-autodetect-file",
+            "--no-playlist-autostart",
+            "--no-auto-preparse",
             "--audio-time-stretch",
             "--freetype-fontsize=${style.textSizeSp.roundToInt().coerceIn(12, 36)}",
             "--freetype-color=$textColorRgb",

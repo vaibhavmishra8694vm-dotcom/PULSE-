@@ -17,6 +17,7 @@ import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import com.vgm.player.MainActivity
+import com.vgm.player.security.MediaSessionTrustPolicy
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 
@@ -187,6 +188,9 @@ class PlaybackService : MediaSessionService() {
                 session: MediaSession,
                 controller: MediaSession.ControllerInfo
             ): MediaSession.ConnectionResult {
+                if (!isControllerTrusted(controller)) {
+                    return MediaSession.ConnectionResult.reject()
+                }
                 val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
                     .buildUpon()
                     .add(SessionCommand(ExplicitShuffleOrder.ACTION_SET_SHUFFLE_ORDER, Bundle.EMPTY))
@@ -275,7 +279,15 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
-        return mediaSession
+        return if (isControllerTrusted(controllerInfo)) mediaSession else null
+    }
+
+    private fun isControllerTrusted(controllerInfo: MediaSession.ControllerInfo): Boolean {
+        return MediaSessionTrustPolicy.isTrustedController(
+            callerPackage = controllerInfo.packageName,
+            ownPackage = packageName,
+            isSystemTrusted = controllerInfo.isTrusted
+        )
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {

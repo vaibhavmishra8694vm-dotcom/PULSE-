@@ -3,8 +3,11 @@ package com.vgm.player.data.scanner
 import android.content.ContentResolver
 import android.content.ContentUris
 import android.os.Build
+import android.os.Bundle
 import android.provider.MediaStore
+import com.vgm.player.domain.model.TrashedVideoItem
 import com.vgm.player.domain.model.Video
+import com.vgm.player.domain.model.calculateTrashDaysLeft
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -83,6 +86,109 @@ class MediaStoreVideoScanner(
         val primaryVideos = scanMediaStoreVideoCollection()
         val extraFileVideos = scanMediaStoreFilesCollection()
         mergeScannedVideos(primaryVideos, extraFileVideos)
+    }
+
+    /**
+     * Queries MediaStore for videos currently in system Trash (Android 11 / API 30+ only).
+     */
+    suspend fun scanTrashedVideos(
+        nowEpochSeconds: Long = System.currentTimeMillis() / 1000L
+    ): List<TrashedVideoItem> = withContext(Dispatchers.IO) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            return@withContext emptyList()
+        }
+        val items = mutableListOf<TrashedVideoItem>()
+        val collectionUri = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+        val projection = arrayOf(
+            MediaStore.Video.Media._ID,
+            MediaStore.Video.Media.TITLE,
+            MediaStore.Video.Media.DISPLAY_NAME,
+            MediaStore.Video.Media.SIZE,
+            MediaStore.Video.Media.DURATION,
+            MediaStore.MediaColumns.DATE_EXPIRES,
+            MediaStore.Video.Media.DATE_MODIFIED
+        )
+        val queryArgs = Bundle().apply {
+            putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_ONLY)
+            putStringArray(
+                ContentResolver.QUERY_ARG_SORT_COLUMNS,
+                arrayOf(MediaStore.Video.Media.DATE_MODIFIED)
+            )
+            putInt(
+                ContentResolver.QUERY_ARG_SORT_DIRECTION,
+                ContentResolver.QUERY_SORT_DIRECTION_DESCENDING
+            )
+        }
+
+        runCatching {
+            contentResolver.query(
+                collectionUri,
+                projection,
+                queryArgs,
+                null
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
+                val titleCol = cursor.getColumnIndex(MediaStore.Video.Media.TITLE)
+                val displayNameCol = cursor.getColumnIndex(MediaStore.Video.Media.DISPLAY_NAME)
+                val sizeCol = cursor.getColumnIndex(MediaStore.Video.Media.SIZE)
+                val durationCol = cursor.getColumnIndex(MediaStore.Video.Media.DURATION)
+                val expiresCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_EXPIRES)
+                val modifiedCol = cursor.getColumnIndex(MediaStore.Video.Media.DATE_MODIFIED)
+
+                while (cursor.moveToNext()) {
+                    val id = cursor.getLong(idCol)
+                    val displayName = if (displayNameCol >= 0) {
+                        cursor.getString(displayNameCol).orEmpty().trim()
+                    } else {
+                        ""
+                    }
+                    val rawTitle = if (titleCol >= 0) {
+                        cursor.getString(titleCol).orEmpty().trim()
+                    } else {
+                        ""
+                    }
+                    val fallbackTitle = displayName.substringBeforeLast('.').ifBlank { displayName }
+                    val title = rawTitle.ifBlank { fallbackTitle }.ifBlank { "Untitled Video" }
+                    val safeDisplayName = displayName.ifBlank { title }
+                    val sizeBytes = if (sizeCol >= 0) cursor.getLong(sizeCol).coerceAtLeast(0L) else 0L
+                    val durationMs = if (durationCol >= 0) cursor.getLong(durationCol).coerceAtLeast(0L) else 0L
+                    val dateExpires = if (expiresCol >= 0 && !cursor.isNull(expiresCol)) {
+                        cursor.getLong(expiresCol).takeIf { it > 0L }
+                    } else {
+                        null
+                    }
+                    val dateModified = if (modifiedCol >= 0 && !cursor.isNull(modifiedCol)) {
+                        cursor.getLong(modifiedCol).takeIf { it > 0L }
+                    } else {
+                        null
+                    }
+                    val daysLeft = calculateTrashDaysLeft(
+                        dateExpiresSeconds = dateExpires,
+                        dateModifiedSeconds = dateModified,
+                        nowEpochSeconds = nowEpochSeconds
+                    )
+                    val contentUri = ContentUris.withAppendedId(
+                        MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                        id
+                    ).toString()
+
+                    items.add(
+                        TrashedVideoItem(
+                            id = id,
+                            title = title,
+                            displayName = safeDisplayName,
+                            sizeBytes = sizeBytes,
+                            durationMs = durationMs,
+                            contentUri = contentUri,
+                            dateExpiresSeconds = dateExpires,
+                            dateModifiedSeconds = dateModified,
+                            daysLeft = daysLeft
+                        )
+                    )
+                }
+            }
+        }
+        items
     }
 
     @Suppress("DEPRECATION")
@@ -234,13 +340,29 @@ class MediaStoreVideoScanner(
         val sortOrder = "${MediaStore.Files.FileColumns.DATE_ADDED} DESC"
 
         runCatching {
-            contentResolver.query(
-                filesUri,
-                projectionList.toTypedArray(),
-                selection,
-                selectionArgs,
-                sortOrder
-            )?.use { cursor ->
+            val cursor = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val queryArgs = Bundle().apply {
+                    putString(ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
+                    putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, selectionArgs)
+                    putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, sortOrder)
+                    putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_EXCLUDE)
+                }
+                contentResolver.query(
+                    filesUri,
+                    projectionList.toTypedArray(),
+                    queryArgs,
+                    null
+                )
+            } else {
+                contentResolver.query(
+                    filesUri,
+                    projectionList.toTypedArray(),
+                    selection,
+                    selectionArgs,
+                    sortOrder
+                )
+            }
+            cursor?.use { cursor ->
                 val idCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID)
                 val titleCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.TITLE)
                 val displayNameCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.DISPLAY_NAME)

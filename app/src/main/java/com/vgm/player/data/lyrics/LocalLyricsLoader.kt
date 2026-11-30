@@ -6,6 +6,7 @@ import android.net.Uri
 import android.provider.MediaStore
 import com.vgm.player.domain.model.Song
 import com.vgm.player.domain.model.SongLyrics
+import com.vgm.player.security.BoundedFileReader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -44,9 +45,15 @@ class LocalLyricsLoader(
 
         for (candidate in candidates) {
             if (candidate.exists() && candidate.isFile && candidate.canRead()) {
-                val raw = runCatching { candidate.readText(StandardCharsets.UTF_8) }.getOrNull()
+                val raw = BoundedFileReader.readFileTextWithinLimit(
+                    file = candidate,
+                    maxBytes = BoundedFileReader.MAX_LYRICS_BYTES,
+                    charset = StandardCharsets.UTF_8
+                )
                 if (!raw.isNullOrBlank()) {
-                    val parsed = LrcParser.parse(raw, sourceLabel = ".lrc file")
+                    val parsed = runCatching {
+                        LrcParser.parse(raw, sourceLabel = ".lrc file")
+                    }.getOrDefault(SongLyrics.None)
                     if (parsed !is SongLyrics.None) return parsed
                 }
             }
@@ -60,7 +67,10 @@ class LocalLyricsLoader(
         ).distinct()
 
         if (displayNames.isNotEmpty()) {
-            val projection = arrayOf(MediaStore.Files.FileColumns._ID)
+            val projection = arrayOf(
+                MediaStore.Files.FileColumns._ID,
+                MediaStore.Files.FileColumns.SIZE
+            )
             val placeholders = displayNames.joinToString(",") { "?" }
             val selection = "${MediaStore.Files.FileColumns.DISPLAY_NAME} IN ($placeholders)"
             runCatching {
@@ -72,17 +82,26 @@ class LocalLyricsLoader(
                     null
                 )?.use { cursor ->
                     val idCol = cursor.getColumnIndex(MediaStore.Files.FileColumns._ID)
+                    val sizeCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.SIZE)
                     while (idCol >= 0 && cursor.moveToNext()) {
+                        val declaredSize = if (sizeCol >= 0) cursor.getLong(sizeCol) else 0L
+                        if (declaredSize > BoundedFileReader.MAX_LYRICS_BYTES) continue
                         val fileId = cursor.getLong(idCol)
                         val fileUri = ContentUris.withAppendedId(
                             MediaStore.Files.getContentUri("external"),
                             fileId
                         )
                         val raw = appContext.contentResolver.openInputStream(fileUri)?.use { stream ->
-                            stream.bufferedReader(StandardCharsets.UTF_8).readText()
+                            BoundedFileReader.readTextWithinLimit(
+                                input = stream,
+                                maxBytes = BoundedFileReader.MAX_LYRICS_BYTES,
+                                charset = StandardCharsets.UTF_8
+                            )
                         }
                         if (!raw.isNullOrBlank()) {
-                            val parsed = LrcParser.parse(raw, sourceLabel = ".lrc file")
+                            val parsed = runCatching {
+                                LrcParser.parse(raw, sourceLabel = ".lrc file")
+                            }.getOrDefault(SongLyrics.None)
                             if (parsed !is SongLyrics.None) return parsed
                         }
                     }
@@ -119,7 +138,9 @@ class LocalLyricsLoader(
         }
 
         if (rawLyrics.isNullOrBlank()) return null
-        val parsed = LrcParser.parse(rawLyrics, sourceLabel = "Embedded tag")
+        val parsed = runCatching {
+            LrcParser.parse(rawLyrics, sourceLabel = "Embedded tag")
+        }.getOrDefault(SongLyrics.None)
         return parsed.takeIf { it !is SongLyrics.None }
     }
 

@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Equalizer
@@ -48,14 +49,18 @@ import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.ScreenLockPortrait
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Search
@@ -95,6 +100,7 @@ import com.vgm.player.data.preferences.VideoPreferences
 import com.vgm.player.domain.model.AppSettings
 import com.vgm.player.domain.model.AppThemeMode
 import com.vgm.player.domain.model.DeviceFolder
+import com.vgm.player.domain.model.HiddenFolderItem
 import com.vgm.player.domain.model.SubtitleBackgroundOption
 import com.vgm.player.domain.model.SubtitleColorOption
 import com.vgm.player.domain.model.SubtitleStyleSettings
@@ -122,9 +128,15 @@ private data class SettingRowSpec(
     val onClick: () -> Unit = {}
 )
 
-private data class SettingGroupSpec(
+private data class SettingSubGroupSpec(
     val title: String,
     val rows: List<SettingRowSpec>
+)
+
+private data class SettingGroupSpec(
+    val title: String,
+    val rows: List<SettingRowSpec> = emptyList(),
+    val subGroups: List<SettingSubGroupSpec> = emptyList()
 )
 
 @Composable
@@ -151,17 +163,25 @@ fun SettingsScreen(
     onSetPrivateSession: (Boolean) -> Unit,
     onClearListeningHistoryAndStats: () -> Unit,
     videoPreferences: VideoPreferences = VideoPreferences(),
+    hiddenVideoFolders: List<HiddenFolderItem> = emptyList(),
+    isVideoTrashSupported: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R,
     onSetVideoAutoPlayNext: (Boolean) -> Unit = {},
     onToggleVideoDecoderMode: () -> Unit = {},
     onSetVideoAspectRatioMode: (VideoAspectRatioMode) -> Unit = {},
     onSetVideoOrientationMode: (VideoOrientationMode) -> Unit = {},
     onSetVideoRememberBrightness: (Boolean) -> Unit = {},
+    onSetVideoRememberPlaybackPosition: (Boolean) -> Unit = {},
+    onClearAllVideoResumePositions: () -> Unit = {},
     onSetVideoDoubleTapSeekSeconds: (Int) -> Unit = {},
     onSetVideoLongPressSpeed: (Float) -> Unit = {},
     onSetVideoLongPressRampUp: (Boolean) -> Unit = {},
     onSetVideoSubtitleStyle: (SubtitleStyleSettings) -> Unit = {},
     onSetVideoBackgroundPlayEnabled: (Boolean) -> Unit = {},
     onSetVideoEnginePreference: (VideoEnginePreference) -> Unit = {},
+    onSetVideoDeleteDirectlySkipTrash: (Boolean) -> Unit = {},
+    onSetVideoShowNewBadgeOnFolders: (Boolean) -> Unit = {},
+    onSetVideoAllowInsecureHttpStreams: (Boolean) -> Unit = {},
+    onUnhideVideoFolder: (HiddenFolderItem) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
@@ -181,6 +201,8 @@ fun SettingsScreen(
     var showVideoLongPressSpeedDialog by rememberSaveable { mutableStateOf(false) }
     var showVideoSubtitleDefaultsDialog by rememberSaveable { mutableStateOf(false) }
     var showVideoEngineDialog by rememberSaveable { mutableStateOf(false) }
+    var showClearVideoResumeDialog by rememberSaveable { mutableStateOf(false) }
+    var showHiddenVideoFoldersDialog by rememberSaveable { mutableStateOf(false) }
 
     val primaryColor = MaterialTheme.colorScheme.primary
     val neutralIconColor = MaterialTheme.colorScheme.onSurface
@@ -248,146 +270,238 @@ fun SettingsScreen(
         ),
         SettingGroupSpec(
             title = stringResource(R.string.settings_group_video),
-            rows = listOf(
-                SettingRowSpec(
-                    id = "video_playback_engine",
-                    title = stringResource(R.string.settings_video_engine_title),
-                    subtitle = stringResource(
-                        R.string.settings_video_engine_subtitle,
-                        stringResource(
-                            when (videoPreferences.enginePreference) {
-                                VideoEnginePreference.AUTO -> R.string.settings_video_engine_auto
-                                VideoEnginePreference.EXO -> R.string.settings_video_engine_exo
-                                VideoEnginePreference.VLC -> R.string.settings_video_engine_vlc
-                            }
-                        )
-                    ),
-                    icon = Icons.Rounded.Memory,
-                    iconTint = primaryColor,
-                    onClick = { showVideoEngineDialog = true }
-                ),
-                SettingRowSpec(
-                    id = "video_decoder",
-                    title = stringResource(R.string.settings_video_decoder_title),
-                    subtitle = stringResource(
-                        R.string.settings_video_decoder_subtitle,
-                        stringResource(
-                            if (videoPreferences.decoderMode == VideoDecoderMode.HW) {
-                                R.string.video_player_decoder_hw_full
-                            } else {
-                                R.string.video_player_decoder_sw_full
-                            }
-                        )
-                    ),
-                    icon = Icons.Rounded.Memory,
-                    iconTint = primaryColor,
-                    onClick = onToggleVideoDecoderMode
-                ),
-                SettingRowSpec(
-                    id = "video_aspect_ratio",
-                    title = stringResource(R.string.settings_video_aspect_title),
-                    subtitle = stringResource(
-                        R.string.settings_video_aspect_subtitle,
-                        stringResource(aspectRatioLabelRes(videoPreferences.aspectRatioMode))
-                    ),
-                    icon = Icons.Rounded.AspectRatio,
-                    iconTint = neutralIconColor,
-                    onClick = { showVideoAspectDialog = true }
-                ),
-                SettingRowSpec(
-                    id = "video_orientation_lock",
-                    title = stringResource(R.string.settings_video_orientation_title),
-                    subtitle = stringResource(
-                        R.string.settings_video_orientation_subtitle,
-                        stringResource(orientationModeLabelRes(videoPreferences.orientationMode))
-                    ),
-                    icon = Icons.Rounded.ScreenRotation,
-                    iconTint = neutralIconColor,
-                    onClick = { showVideoOrientationDialog = true }
-                ),
-                SettingRowSpec(
-                    id = "video_auto_play_next",
-                    title = stringResource(R.string.settings_video_auto_play_next_title),
-                    subtitle = stringResource(R.string.settings_video_auto_play_next_subtitle),
-                    icon = Icons.Rounded.SkipNext,
-                    iconTint = primaryColor,
-                    checked = videoPreferences.autoPlayNext,
-                    onCheckedChange = onSetVideoAutoPlayNext
-                ),
-                SettingRowSpec(
-                    id = "video_remember_brightness",
-                    title = stringResource(R.string.settings_video_remember_brightness_title),
-                    subtitle = stringResource(R.string.settings_video_remember_brightness_subtitle),
-                    icon = Icons.Rounded.Brightness6,
-                    iconTint = neutralIconColor,
-                    checked = videoPreferences.rememberBrightness,
-                    onCheckedChange = onSetVideoRememberBrightness
-                ),
-                SettingRowSpec(
-                    id = "video_double_tap_seek",
-                    title = stringResource(R.string.settings_video_double_tap_title),
-                    subtitle = stringResource(
-                        R.string.settings_video_double_tap_subtitle,
-                        videoPreferences.doubleTapSeekSeconds
-                    ),
-                    icon = Icons.Rounded.FastForward,
-                    iconTint = primaryColor,
-                    onClick = { showVideoDoubleTapDialog = true }
-                ),
-                SettingRowSpec(
-                    id = "video_long_press_speed",
-                    title = stringResource(R.string.settings_video_long_press_speed_title),
-                    subtitle = stringResource(
-                        R.string.settings_video_long_press_speed_subtitle,
-                        formatVideoSpeed(videoPreferences.longPressSpeed)
-                    ),
-                    icon = Icons.Rounded.Speed,
-                    iconTint = primaryColor,
-                    onClick = { showVideoLongPressSpeedDialog = true }
-                ),
-                SettingRowSpec(
-                    id = "video_long_press_ramp",
-                    title = stringResource(R.string.settings_video_long_press_ramp_title),
-                    subtitle = stringResource(R.string.settings_video_long_press_ramp_subtitle),
-                    icon = Icons.Rounded.FastForward,
-                    iconTint = neutralIconColor,
-                    checked = videoPreferences.longPressRampUp,
-                    onCheckedChange = onSetVideoLongPressRampUp
-                ),
-                SettingRowSpec(
-                    id = "video_subtitle_defaults",
-                    title = stringResource(R.string.settings_video_subtitle_defaults_title),
-                    subtitle = stringResource(
-                        R.string.settings_video_subtitle_defaults_subtitle,
-                        videoPreferences.subtitleStyle.textSizeSp.roundToInt(),
-                        stringResource(
-                            when (videoPreferences.subtitleStyle.textColor) {
-                                SubtitleColorOption.WHITE -> R.string.video_subtitles_color_white
-                                SubtitleColorOption.YELLOW -> R.string.video_subtitles_color_yellow
-                                SubtitleColorOption.GREEN -> R.string.video_subtitles_color_green
-                                SubtitleColorOption.CYAN -> R.string.video_subtitles_color_cyan
-                            }
+            subGroups = listOf(
+                SettingSubGroupSpec(
+                    title = stringResource(R.string.settings_video_group_playback),
+                    rows = listOf(
+                        SettingRowSpec(
+                            id = "video_playback_engine",
+                            title = stringResource(R.string.settings_video_engine_title),
+                            subtitle = stringResource(
+                                R.string.settings_video_engine_subtitle,
+                                stringResource(
+                                    when (videoPreferences.enginePreference) {
+                                        VideoEnginePreference.AUTO -> R.string.settings_video_engine_auto
+                                        VideoEnginePreference.EXO -> R.string.settings_video_engine_exo
+                                        VideoEnginePreference.VLC -> R.string.settings_video_engine_vlc
+                                    }
+                                )
+                            ),
+                            icon = Icons.Rounded.Memory,
+                            iconTint = primaryColor,
+                            onClick = { showVideoEngineDialog = true }
                         ),
-                        stringResource(
-                            when (videoPreferences.subtitleStyle.background) {
-                                SubtitleBackgroundOption.SEMI_TRANSPARENT -> R.string.video_subtitles_bg_semi
-                                SubtitleBackgroundOption.SOLID_BLACK -> R.string.video_subtitles_bg_solid
-                                SubtitleBackgroundOption.NONE -> R.string.video_subtitles_bg_none
-                            }
+                        SettingRowSpec(
+                            id = "video_decoder",
+                            title = stringResource(R.string.settings_video_decoder_title),
+                            subtitle = stringResource(
+                                R.string.settings_video_decoder_subtitle,
+                                stringResource(
+                                    if (videoPreferences.decoderMode == VideoDecoderMode.HW) {
+                                        R.string.video_player_decoder_hw_full
+                                    } else {
+                                        R.string.video_player_decoder_sw_full
+                                    }
+                                )
+                            ),
+                            icon = Icons.Rounded.Memory,
+                            iconTint = primaryColor,
+                            onClick = onToggleVideoDecoderMode
+                        ),
+                        SettingRowSpec(
+                            id = "video_auto_play_next",
+                            title = stringResource(R.string.settings_video_auto_play_next_title),
+                            subtitle = stringResource(R.string.settings_video_auto_play_next_subtitle),
+                            icon = Icons.Rounded.SkipNext,
+                            iconTint = primaryColor,
+                            checked = videoPreferences.autoPlayNext,
+                            onCheckedChange = onSetVideoAutoPlayNext
+                        ),
+                        SettingRowSpec(
+                            id = "video_remember_position",
+                            title = stringResource(R.string.settings_video_remember_position_title),
+                            subtitle = stringResource(R.string.settings_video_remember_position_subtitle),
+                            icon = Icons.Rounded.History,
+                            iconTint = primaryColor,
+                            checked = videoPreferences.rememberPlaybackPosition,
+                            onCheckedChange = onSetVideoRememberPlaybackPosition
+                        ),
+                        SettingRowSpec(
+                            id = "video_allow_insecure_http",
+                            title = stringResource(R.string.settings_video_allow_http_title),
+                            subtitle = stringResource(R.string.settings_video_allow_http_subtitle),
+                            icon = Icons.Rounded.LockOpen,
+                            iconTint = if (videoPreferences.allowInsecureHttpStreams) {
+                                errorColor
+                            } else {
+                                neutralIconColor
+                            },
+                            checked = videoPreferences.allowInsecureHttpStreams,
+                            onCheckedChange = onSetVideoAllowInsecureHttpStreams
+                        ),
+                        SettingRowSpec(
+                            id = "video_clear_resume",
+                            title = stringResource(R.string.settings_video_clear_resume_title),
+                            subtitle = stringResource(R.string.settings_video_clear_resume_subtitle),
+                            icon = Icons.Rounded.RestartAlt,
+                            iconTint = errorColor,
+                            onClick = { showClearVideoResumeDialog = true }
                         )
-                    ),
-                    icon = Icons.Rounded.ClosedCaption,
-                    iconTint = neutralIconColor,
-                    onClick = { showVideoSubtitleDefaultsDialog = true }
+                    )
                 ),
-                SettingRowSpec(
-                    id = "video_background_play",
-                    title = stringResource(R.string.settings_video_background_play_title),
-                    subtitle = stringResource(R.string.settings_video_background_play_subtitle),
-                    icon = Icons.Rounded.Headphones,
-                    iconTint = primaryColor,
-                    checked = videoPreferences.backgroundPlayEnabled,
-                    onCheckedChange = onSetVideoBackgroundPlayEnabled
+                SettingSubGroupSpec(
+                    title = stringResource(R.string.settings_video_group_controls),
+                    rows = listOf(
+                        SettingRowSpec(
+                            id = "video_aspect_ratio",
+                            title = stringResource(R.string.settings_video_aspect_title),
+                            subtitle = stringResource(
+                                R.string.settings_video_aspect_subtitle,
+                                stringResource(aspectRatioLabelRes(videoPreferences.aspectRatioMode))
+                            ),
+                            icon = Icons.Rounded.AspectRatio,
+                            iconTint = neutralIconColor,
+                            onClick = { showVideoAspectDialog = true }
+                        ),
+                        SettingRowSpec(
+                            id = "video_orientation_lock",
+                            title = stringResource(R.string.settings_video_orientation_title),
+                            subtitle = stringResource(
+                                R.string.settings_video_orientation_subtitle,
+                                stringResource(orientationModeLabelRes(videoPreferences.orientationMode))
+                            ),
+                            icon = Icons.Rounded.ScreenRotation,
+                            iconTint = neutralIconColor,
+                            onClick = { showVideoOrientationDialog = true }
+                        ),
+                        SettingRowSpec(
+                            id = "video_long_press_speed",
+                            title = stringResource(R.string.settings_video_long_press_speed_title),
+                            subtitle = stringResource(
+                                R.string.settings_video_long_press_speed_subtitle,
+                                formatVideoSpeed(videoPreferences.longPressSpeed)
+                            ),
+                            icon = Icons.Rounded.Speed,
+                            iconTint = primaryColor,
+                            onClick = { showVideoLongPressSpeedDialog = true }
+                        ),
+                        SettingRowSpec(
+                            id = "video_long_press_ramp",
+                            title = stringResource(R.string.settings_video_long_press_ramp_title),
+                            subtitle = stringResource(R.string.settings_video_long_press_ramp_subtitle),
+                            icon = Icons.Rounded.FastForward,
+                            iconTint = neutralIconColor,
+                            checked = videoPreferences.longPressRampUp,
+                            onCheckedChange = onSetVideoLongPressRampUp
+                        ),
+                        SettingRowSpec(
+                            id = "video_double_tap_seek",
+                            title = stringResource(R.string.settings_video_double_tap_title),
+                            subtitle = stringResource(
+                                R.string.settings_video_double_tap_subtitle,
+                                videoPreferences.doubleTapSeekSeconds
+                            ),
+                            icon = Icons.Rounded.FastForward,
+                            iconTint = primaryColor,
+                            onClick = { showVideoDoubleTapDialog = true }
+                        ),
+                        SettingRowSpec(
+                            id = "video_remember_brightness",
+                            title = stringResource(R.string.settings_video_remember_brightness_title),
+                            subtitle = stringResource(R.string.settings_video_remember_brightness_subtitle),
+                            icon = Icons.Rounded.Brightness6,
+                            iconTint = neutralIconColor,
+                            checked = videoPreferences.rememberBrightness,
+                            onCheckedChange = onSetVideoRememberBrightness
+                        )
+                    )
+                ),
+                SettingSubGroupSpec(
+                    title = stringResource(R.string.settings_video_group_subtitles_audio),
+                    rows = listOf(
+                        SettingRowSpec(
+                            id = "video_subtitle_defaults",
+                            title = stringResource(R.string.settings_video_subtitle_defaults_title),
+                            subtitle = stringResource(
+                                R.string.settings_video_subtitle_defaults_subtitle,
+                                videoPreferences.subtitleStyle.textSizeSp.roundToInt(),
+                                stringResource(
+                                    when (videoPreferences.subtitleStyle.textColor) {
+                                        SubtitleColorOption.WHITE -> R.string.video_subtitles_color_white
+                                        SubtitleColorOption.YELLOW -> R.string.video_subtitles_color_yellow
+                                        SubtitleColorOption.GREEN -> R.string.video_subtitles_color_green
+                                        SubtitleColorOption.CYAN -> R.string.video_subtitles_color_cyan
+                                    }
+                                ),
+                                stringResource(
+                                    when (videoPreferences.subtitleStyle.background) {
+                                        SubtitleBackgroundOption.SEMI_TRANSPARENT -> R.string.video_subtitles_bg_semi
+                                        SubtitleBackgroundOption.SOLID_BLACK -> R.string.video_subtitles_bg_solid
+                                        SubtitleBackgroundOption.NONE -> R.string.video_subtitles_bg_none
+                                    }
+                                )
+                            ),
+                            icon = Icons.Rounded.ClosedCaption,
+                            iconTint = neutralIconColor,
+                            onClick = { showVideoSubtitleDefaultsDialog = true }
+                        ),
+                        SettingRowSpec(
+                            id = "video_background_play",
+                            title = stringResource(R.string.settings_video_background_play_title),
+                            subtitle = stringResource(R.string.settings_video_background_play_subtitle),
+                            icon = Icons.Rounded.Headphones,
+                            iconTint = primaryColor,
+                            checked = videoPreferences.backgroundPlayEnabled,
+                            onCheckedChange = onSetVideoBackgroundPlayEnabled
+                        )
+                    )
+                ),
+                SettingSubGroupSpec(
+                    title = stringResource(R.string.settings_video_group_library),
+                    rows = listOf(
+                        SettingRowSpec(
+                            id = "video_delete_directly",
+                            title = stringResource(R.string.settings_video_delete_directly_title),
+                            subtitle = if (isVideoTrashSupported) {
+                                stringResource(R.string.settings_video_delete_directly_subtitle)
+                            } else {
+                                stringResource(R.string.settings_video_delete_directly_legacy_subtitle)
+                            },
+                            icon = Icons.Rounded.DeleteForever,
+                            iconTint = if (videoPreferences.deleteDirectlySkipTrash || !isVideoTrashSupported) {
+                                errorColor
+                            } else {
+                                neutralIconColor
+                            },
+                            enabled = isVideoTrashSupported,
+                            checked = !isVideoTrashSupported || videoPreferences.deleteDirectlySkipTrash,
+                            onCheckedChange = onSetVideoDeleteDirectlySkipTrash
+                        ),
+                        SettingRowSpec(
+                            id = "video_show_new_badge",
+                            title = stringResource(R.string.settings_video_new_badge_title),
+                            subtitle = stringResource(R.string.settings_video_new_badge_subtitle),
+                            icon = Icons.Rounded.NewReleases,
+                            iconTint = primaryColor,
+                            checked = videoPreferences.showNewBadgeOnFolders,
+                            onCheckedChange = onSetVideoShowNewBadgeOnFolders
+                        ),
+                        SettingRowSpec(
+                            id = "video_hidden_folders",
+                            title = stringResource(R.string.settings_video_hidden_folders_title),
+                            subtitle = when (hiddenVideoFolders.size) {
+                                0 -> stringResource(R.string.settings_video_hidden_folders_none)
+                                1 -> stringResource(R.string.settings_video_hidden_folders_count_single)
+                                else -> stringResource(
+                                    R.string.settings_video_hidden_folders_count_plural,
+                                    hiddenVideoFolders.size
+                                )
+                            },
+                            icon = Icons.Rounded.FolderOff,
+                            iconTint = neutralIconColor,
+                            onClick = { showHiddenVideoFoldersDialog = true }
+                        )
+                    )
                 )
             )
         ),
@@ -563,12 +677,25 @@ fun SettingsScreen(
             allGroups
         } else {
             allGroups.mapNotNull { group ->
-                val matchingRows = group.rows.filter { row ->
-                    row.title.contains(trimmedQuery, ignoreCase = true) ||
-                        row.subtitle.contains(trimmedQuery, ignoreCase = true) ||
-                        group.title.contains(trimmedQuery, ignoreCase = true)
+                if (group.subGroups.isNotEmpty()) {
+                    val matchingSubGroups = group.subGroups.mapNotNull { sub ->
+                        val matchingRows = sub.rows.filter { row ->
+                            row.title.contains(trimmedQuery, ignoreCase = true) ||
+                                row.subtitle.contains(trimmedQuery, ignoreCase = true) ||
+                                sub.title.contains(trimmedQuery, ignoreCase = true) ||
+                                group.title.contains(trimmedQuery, ignoreCase = true)
+                        }
+                        if (matchingRows.isEmpty()) null else sub.copy(rows = matchingRows)
+                    }
+                    if (matchingSubGroups.isEmpty()) null else group.copy(subGroups = matchingSubGroups)
+                } else {
+                    val matchingRows = group.rows.filter { row ->
+                        row.title.contains(trimmedQuery, ignoreCase = true) ||
+                            row.subtitle.contains(trimmedQuery, ignoreCase = true) ||
+                            group.title.contains(trimmedQuery, ignoreCase = true)
+                    }
+                    if (matchingRows.isEmpty()) null else group.copy(rows = matchingRows)
                 }
-                if (matchingRows.isEmpty()) null else group.copy(rows = matchingRows)
             }
         }
     }
@@ -885,6 +1012,21 @@ fun SettingsScreen(
             onDismiss = { showVideoEngineDialog = false }
         )
     }
+
+    if (showClearVideoResumeDialog) {
+        ClearVideoResumePositionsDialog(
+            onConfirm = onClearAllVideoResumePositions,
+            onDismiss = { showClearVideoResumeDialog = false }
+        )
+    }
+
+    if (showHiddenVideoFoldersDialog) {
+        HiddenVideoFoldersDialog(
+            hiddenFolders = hiddenVideoFolders,
+            onUnhideFolder = onUnhideVideoFolder,
+            onDismiss = { showHiddenVideoFoldersDialog = false }
+        )
+    }
 }
 
 @Composable
@@ -969,83 +1111,124 @@ private fun FlatSettingsSection(
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
         )
 
-        group.rows.forEach { row ->
-            if (row.themeMode != null && row.onSelectThemeMode != null) {
-                ThemeSelectorSettingRow(
-                    row = row,
-                    selectedMode = row.themeMode,
-                    onSelectMode = row.onSelectThemeMode
-                )
-            } else {
-                val isSwitch = row.checked != null && row.onCheckedChange != null
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 60.dp)
-                        .clickable(
-                            enabled = row.enabled,
-                            onClick = {
-                                if (isSwitch) {
-                                    row.onCheckedChange?.invoke(!(row.checked ?: false))
-                                } else {
-                                    row.onClick()
-                                }
-                            }
-                        )
-                        .padding(horizontal = 20.dp, vertical = 12.dp)
-                        .testTag("setting_row_${row.id}"),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val effectiveIconTint = if (row.enabled) {
-                        row.iconTint
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-                    }
-                    Icon(
-                        imageVector = row.icon,
-                        contentDescription = null,
-                        tint = effectiveIconTint,
-                        modifier = Modifier.size(22.dp)
-                    )
-
-                    Spacer(modifier = Modifier.width(16.dp))
-
-                    Column(modifier = Modifier.weight(1f)) {
+        if (group.subGroups.isNotEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                group.subGroups.forEach { subGroup ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                            .padding(vertical = 8.dp)
+                            .testTag("video_settings_card_${subGroup.title}")
+                    ) {
                         Text(
-                            text = row.title,
-                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                            color = if (row.enabled) {
-                                MaterialTheme.colorScheme.onSurface
-                            } else {
-                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
-                            },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            text = subGroup.title,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                         )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = row.subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    if (isSwitch) {
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Switch(
-                            checked = row.checked == true,
-                            enabled = row.enabled,
-                            onCheckedChange = row.onCheckedChange,
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                                checkedTrackColor = MaterialTheme.colorScheme.primary
-                            ),
-                            modifier = Modifier.testTag("setting_switch_${row.id}")
-                        )
+                        subGroup.rows.forEach { row ->
+                            SettingRowItem(
+                                row = row,
+                                horizontalPadding = 16.dp
+                            )
+                        }
                     }
                 }
+            }
+        } else {
+            group.rows.forEach { row ->
+                SettingRowItem(row = row, horizontalPadding = 20.dp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingRowItem(
+    row: SettingRowSpec,
+    horizontalPadding: androidx.compose.ui.unit.Dp
+) {
+    if (row.themeMode != null && row.onSelectThemeMode != null) {
+        ThemeSelectorSettingRow(
+            row = row,
+            selectedMode = row.themeMode,
+            onSelectMode = row.onSelectThemeMode
+        )
+    } else {
+        val isSwitch = row.checked != null && row.onCheckedChange != null
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 60.dp)
+                .clickable(
+                    enabled = row.enabled,
+                    onClick = {
+                        if (isSwitch) {
+                            row.onCheckedChange?.invoke(!(row.checked ?: false))
+                        } else {
+                            row.onClick()
+                        }
+                    }
+                )
+                .padding(horizontal = horizontalPadding, vertical = 12.dp)
+                .testTag("setting_row_${row.id}"),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val effectiveIconTint = if (row.enabled) {
+                row.iconTint
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+            }
+            Icon(
+                imageVector = row.icon,
+                contentDescription = null,
+                tint = effectiveIconTint,
+                modifier = Modifier.size(22.dp)
+            )
+
+            Spacer(modifier = Modifier.width(16.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = row.title,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                    color = if (row.enabled) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = row.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            if (isSwitch) {
+                Spacer(modifier = Modifier.width(12.dp))
+                Switch(
+                    checked = row.checked == true,
+                    enabled = row.enabled,
+                    onCheckedChange = row.onCheckedChange,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                        checkedTrackColor = MaterialTheme.colorScheme.primary
+                    ),
+                    modifier = Modifier.testTag("setting_switch_${row.id}")
+                )
             }
         }
     }

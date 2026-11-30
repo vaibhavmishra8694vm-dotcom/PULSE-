@@ -48,6 +48,9 @@ interface VideoDao {
     @Query("DELETE FROM video_progress WHERE videoId IN (:videoIds)")
     suspend fun deleteProgressByVideoIds(videoIds: List<Long>)
 
+    @Query("DELETE FROM video_progress")
+    suspend fun clearAllWatchProgress()
+
     // Bookmarks
     @Query("SELECT * FROM video_bookmarks WHERE videoId = :videoId ORDER BY positionMs ASC, createdAtMs ASC")
     fun observeBookmarks(videoId: Long): Flow<List<VideoBookmarkEntity>>
@@ -65,17 +68,58 @@ interface VideoDao {
     @Query("SELECT videoId FROM video_favorites ORDER BY favoritedAtMs DESC")
     fun observeFavoriteVideoIds(): Flow<List<Long>>
 
+    @Query("SELECT videoId FROM video_favorites")
+    suspend fun getAllFavoriteVideoIds(): List<Long>
+
     @Query("SELECT EXISTS(SELECT 1 FROM video_favorites WHERE videoId = :videoId)")
     suspend fun isFavoriteVideo(videoId: Long): Boolean
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertFavoriteVideo(favorite: VideoFavoriteEntity)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertFavoriteVideos(favorites: List<VideoFavoriteEntity>)
+
     @Query("DELETE FROM video_favorites WHERE videoId = :videoId")
     suspend fun removeFavoriteVideo(videoId: Long)
 
     @Query("DELETE FROM video_favorites WHERE videoId IN (:videoIds)")
     suspend fun deleteFavoritesByVideoIds(videoIds: List<Long>)
+
+    // Watch History
+    @Query("SELECT * FROM video_history ORDER BY lastPlayedAt DESC")
+    fun observeVideoHistory(): Flow<List<VideoHistoryEntity>>
+
+    @Query("SELECT videoId FROM video_history")
+    suspend fun getAllHistoryVideoIds(): List<Long>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertVideoHistory(entry: VideoHistoryEntity)
+
+    @Query("DELETE FROM video_history WHERE videoId = :videoId")
+    suspend fun removeVideoHistory(videoId: Long)
+
+    @Query("DELETE FROM video_history WHERE videoId IN (:videoIds)")
+    suspend fun deleteHistoryByVideoIds(videoIds: List<Long>)
+
+    @Query("DELETE FROM video_history")
+    suspend fun clearVideoHistory()
+
+    // Network Streams
+    @Query("SELECT * FROM network_streams ORDER BY lastPlayedAt DESC")
+    fun observeNetworkStreams(): Flow<List<NetworkStreamEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertNetworkStream(stream: NetworkStreamEntity)
+
+    @Query("UPDATE network_streams SET title = :title WHERE url = :url")
+    suspend fun updateNetworkStreamTitle(url: String, title: String)
+
+    @Query("DELETE FROM network_streams WHERE url = :url")
+    suspend fun deleteNetworkStream(url: String)
+
+    @Query("DELETE FROM network_streams")
+    suspend fun clearNetworkStreams()
 
     // Per-video subtitle & audio track/delay preferences
     @Query("SELECT * FROM video_track_prefs WHERE videoId = :videoId LIMIT 1")
@@ -94,6 +138,7 @@ interface VideoDao {
         deleteProgressByVideoIds(videoIds)
         deleteBookmarksByVideoIds(videoIds)
         deleteFavoritesByVideoIds(videoIds)
+        deleteHistoryByVideoIds(videoIds)
         deleteTrackPrefsByVideoIds(videoIds)
     }
 }

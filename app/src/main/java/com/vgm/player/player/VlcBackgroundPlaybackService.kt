@@ -22,8 +22,10 @@ import com.vgm.player.MainActivity
 import com.vgm.player.R
 import com.vgm.player.domain.model.Video
 import com.vgm.player.domain.model.VideoRepeatMode
+import com.vgm.player.domain.model.isNetworkStream
 import com.vgm.player.domain.model.selectNextVideoIndex
 import com.vgm.player.domain.model.selectPreviousVideoIndex
+import com.vgm.player.security.UrlValidator
 import com.vgm.player.ui.videos.player.engine.EngineType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,6 +56,7 @@ class VlcBackgroundPlaybackService : Service() {
     private var repeatMode: VideoRepeatMode = VideoRepeatMode.ORDER
     private var desiredPlaying: Boolean = false
     private var lastKnownPosMs: Long = 0L
+    private var allowInsecureHttpStreams: Boolean = false
 
     private lateinit var audioManager: AudioManager
     private lateinit var notificationManager: NotificationManager
@@ -134,7 +137,13 @@ class VlcBackgroundPlaybackService : Service() {
 
         val vlc = LibVLC(
             applicationContext,
-            arrayListOf("--no-metadata-network-access", "--audio-time-stretch")
+            arrayListOf(
+                "--no-metadata-network-access",
+                "--no-sub-autodetect-file",
+                "--no-playlist-autostart",
+                "--no-auto-preparse",
+                "--audio-time-stretch"
+            )
         )
         libVLC = vlc
         mediaPlayer = MediaPlayer(vlc).apply {
@@ -155,6 +164,7 @@ class VlcBackgroundPlaybackService : Service() {
                     repeatMode = handoff.repeatMode
                     desiredPlaying = handoff.playWhenReady
                     lastKnownPosMs = handoff.positionMs.coerceAtLeast(0L)
+                    allowInsecureHttpStreams = handoff.allowInsecureHttpStreams
 
                     startForegroundCompat(buildNotification())
                     VideoBackgroundSessionBridge.markRunning(true)
@@ -214,8 +224,20 @@ class VlcBackgroundPlaybackService : Service() {
         runCatching { mp.media = null }
         closeActivePfd()
 
+        val isStream = video.isNetworkStream()
+        if (!UrlValidator.canEngineOpenUri(
+                uriString = video.contentUri,
+                allowNetworkStream = isStream,
+                allowInsecureHttp = allowInsecureHttpStreams
+            )
+        ) {
+            closeActivePfd()
+            stopBackgroundPlayback()
+            return
+        }
+
         val uri = Uri.parse(video.contentUri)
-        val pfd = if ("file".equals(uri.scheme, ignoreCase = true)) {
+        val pfd = if (isStream || "file".equals(uri.scheme, ignoreCase = true)) {
             null
         } else {
             runCatching { contentResolver.openFileDescriptor(uri, "r") }.getOrNull()
@@ -223,10 +245,10 @@ class VlcBackgroundPlaybackService : Service() {
         activePfd = pfd
 
         val media = runCatching {
-            if (pfd != null) {
-                Media(vlc, pfd.fileDescriptor)
-            } else {
-                Media(vlc, uri.path ?: video.contentUri)
+            when {
+                isStream -> Media(vlc, uri)
+                pfd != null -> Media(vlc, pfd.fileDescriptor)
+                else -> Media(vlc, uri.path ?: video.contentUri)
             }
         }.getOrNull()
 

@@ -12,9 +12,9 @@ object LrcParser {
      * Parses raw text as either synced [SongLyrics.Synced] if LRC timestamps are detected,
      * or [SongLyrics.Plain] if plain multi-line lyrics text is found.
      */
-    fun parse(rawContent: String, sourceLabel: String): SongLyrics {
+    fun parse(rawContent: String, sourceLabel: String): SongLyrics = runCatching {
         val normalized = rawContent.replace("\r\n", "\n").replace('\r', '\n').trim()
-        if (normalized.isBlank()) return SongLyrics.None
+        if (normalized.isBlank()) return@runCatching SongLyrics.None
 
         var offsetMs = 0L
         val syncedEntries = mutableListOf<LyricLine>()
@@ -55,7 +55,7 @@ object LrcParser {
         }
 
         if (syncedEntries.isNotEmpty()) {
-            return SongLyrics.Synced(
+            return@runCatching SongLyrics.Synced(
                 lines = syncedEntries.sortedBy { it.timestampMs },
                 sourceLabel = sourceLabel
             )
@@ -68,7 +68,7 @@ object LrcParser {
             .dropWhile { it.isBlank() }
             .dropLastWhile { it.isBlank() }
 
-        return if (plainLines.any { it.isNotBlank() }) {
+        if (plainLines.any { it.isNotBlank() }) {
             SongLyrics.Plain(
                 text = plainLines.joinToString("\n"),
                 lines = plainLines,
@@ -77,7 +77,7 @@ object LrcParser {
         } else {
             SongLyrics.None
         }
-    }
+    }.getOrDefault(SongLyrics.None)
 
     /**
      * Binary-searches the sorted [lines] for the latest line whose timestamp <= [positionMs].

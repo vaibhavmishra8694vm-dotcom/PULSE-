@@ -97,6 +97,7 @@ private enum class ActiveGestureMode {
 @Composable
 fun VideoGestureSurface(
     isLocked: Boolean,
+    isSeekEnabled: Boolean = true,
     currentPositionMs: Long,
     durationMs: Long,
     onSingleTap: () -> Unit,
@@ -116,6 +117,7 @@ fun VideoGestureSurface(
     onGestureEnded: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val latestIsSeekEnabled by rememberUpdatedState(isSeekEnabled)
     val latestPositionMs by rememberUpdatedState(currentPositionMs)
     val latestDurationMs by rememberUpdatedState(durationMs)
     val latestOnSingleTap by rememberUpdatedState(onSingleTap)
@@ -171,7 +173,7 @@ fun VideoGestureSurface(
 
                     try {
                         while (true) {
-                            val event = if (activeMode == ActiveGestureMode.NONE) {
+                            val event = if (activeMode == ActiveGestureMode.NONE && latestIsSeekEnabled) {
                                 val remainingMs = (longPressDeadlineMs - SystemClock.uptimeMillis()).coerceAtLeast(1L)
                                 val timedEvent = withTimeoutOrNull(remainingMs) {
                                     awaitPointerEvent()
@@ -270,9 +272,13 @@ fun VideoGestureSurface(
                                 if (abs(totalDx) > touchSlop || abs(totalDy) > touchSlop) {
                                     val surfaceWidth = size.width.toFloat().coerceAtLeast(1f)
                                     activeMode = if (abs(totalDx) > abs(totalDy)) {
-                                        seekStartPositionMs = latestPositionMs.coerceAtLeast(0L)
-                                        pendingSeekTargetMs = seekStartPositionMs
-                                        ActiveGestureMode.HORIZONTAL_SEEK
+                                        if (latestIsSeekEnabled) {
+                                            seekStartPositionMs = latestPositionMs.coerceAtLeast(0L)
+                                            pendingSeekTargetMs = seekStartPositionMs
+                                            ActiveGestureMode.HORIZONTAL_SEEK
+                                        } else {
+                                            ActiveGestureMode.NONE
+                                        }
                                     } else if (startX < surfaceWidth / 2f) {
                                         startBrightness = latestOnDragStartBrightness()
                                         ActiveGestureMode.VERTICAL_LEFT_BRIGHTNESS
@@ -280,7 +286,7 @@ fun VideoGestureSurface(
                                         startVolume = latestOnDragStartVolume()
                                         ActiveGestureMode.VERTICAL_RIGHT_VOLUME
                                     }
-                                } else if (SystemClock.uptimeMillis() >= longPressDeadlineMs) {
+                                } else if (latestIsSeekEnabled && SystemClock.uptimeMillis() >= longPressDeadlineMs) {
                                     activeMode = ActiveGestureMode.LONG_PRESS
                                     longPressActive = true
                                     val surfaceWidth = size.width.toFloat().coerceAtLeast(1f)

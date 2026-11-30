@@ -12,7 +12,6 @@ import android.os.Build
 import android.provider.MediaStore
 import androidx.core.content.ContextCompat
 import com.vgm.player.domain.model.Song
-import java.io.File
 
 sealed interface DeleteAudioOutcome {
     data object Deleted : DeleteAudioOutcome
@@ -36,12 +35,17 @@ class DeviceAudioDeleter(
     private val sdkIntProvider: () -> Int = { Build.VERSION.SDK_INT }
 ) {
 
-    fun resolveMediaUri(song: Song): Uri {
-        val parsed = runCatching { Uri.parse(song.contentUri) }.getOrNull()
-        return if (parsed != null && parsed.scheme == ContentResolver.SCHEME_CONTENT) {
+    fun resolveMediaUri(song: Song): Uri? {
+        if (song.id <= 0L) return null
+        val raw = song.contentUri.trim()
+        if (raw.isEmpty()) {
+            return ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, song.id)
+        }
+        val parsed = runCatching { Uri.parse(raw) }.getOrNull() ?: return null
+        return if (parsed.scheme == ContentResolver.SCHEME_CONTENT && parsed.authority == MediaStore.AUTHORITY) {
             parsed
         } else {
-            ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, song.id)
+            null
         }
     }
 
@@ -53,12 +57,12 @@ class DeviceAudioDeleter(
     }
 
     fun attemptDelete(song: Song): DeleteAudioOutcome {
-        val uri = resolveMediaUri(song)
+        val uri = resolveMediaUri(song) ?: return DeleteAudioOutcome.Failed
         val sdkInt = sdkIntProvider()
         return when {
             sdkInt >= Build.VERSION_CODES.R -> requestMediaStoreDeleteR(uri)
             sdkInt == Build.VERSION_CODES.Q -> attemptDeleteApi29(uri)
-            else -> attemptDeleteLegacy(uri, song.filePath)
+            else -> attemptDeleteLegacy(uri)
         }
     }
 
@@ -66,7 +70,7 @@ class DeviceAudioDeleter(
      * Used on Android 10 (API 29) after the user approves the RecoverableSecurityException dialog.
      */
     fun retryDeleteAfterConsent(song: Song): Boolean {
-        val uri = resolveMediaUri(song)
+        val uri = resolveMediaUri(song) ?: return false
         return runCatching {
             context.contentResolver.delete(uri, null, null) > 0
         }.getOrDefault(false)
@@ -112,21 +116,13 @@ class DeviceAudioDeleter(
         }
     }
 
-    private fun attemptDeleteLegacy(uri: Uri, filePath: String?): DeleteAudioOutcome {
+    private fun attemptDeleteLegacy(uri: Uri): DeleteAudioOutcome {
         if (!hasLegacyWritePermission()) {
             return DeleteAudioOutcome.RequiresWritePermission
         }
         return runCatching {
             val deletedRows = context.contentResolver.delete(uri, null, null)
             if (deletedRows > 0) {
-                if (!filePath.isNullOrBlank()) {
-                    runCatching {
-                        val file = File(filePath)
-                        if (file.exists()) {
-                            file.delete()
-                        }
-                    }
-                }
                 DeleteAudioOutcome.Deleted
             } else {
                 DeleteAudioOutcome.Failed

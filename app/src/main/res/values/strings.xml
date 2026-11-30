@@ -532,4 +532,132 @@
     <string name="video_tools_play_with_engine">Play with %1$s</string>
     <string name="settings_about_vlc_title">VLC Media Engine</string>
     <string name="settings_about_vlc_subtitle">Video fallback playback powered by libVLC (VideoLAN) • GNU LGPL v2.1</string>
+
+    <!-- Step F1: Videos section completion (Recent, Favorites, Trash, Network, Settings) -->
+    <string name="videos_refreshed_count_snackbar">Refreshed • %1$d videos found</string>
+    <string name="videos_refreshed_count_single_snackbar">Refreshed • 1 video found</string>
+    <string name="videos_action_cancelled_snackbar">Cancelled</string>
+    <string name="videos_menu_move_to_trash">Move to trash</string>
+    <string name="videos_menu_add_favorite">Add to favorites</string>
+    <string name="videos_menu_remove_favorite">Remove from favorites</string>
+    <string name="videos_menu_remove_history">Remove from history</string>
+    <string name="videos_selected_favorites_added_snackbar">Added %1$d videos to Favorites</string>
+    <string name="videos_selected_favorite_added_single_snackbar">Added video to Favorites</string>
+    <string name="videos_add_favorites_selected_desc">Add selected videos to favorites</string>
+    <string name="videos_moved_to_trash_snackbar">Moved video to trash</string>
+    <string name="videos_moved_to_trash_multi_snackbar">Moved %1$d videos to trash</string>
+    <string name="videos_trash_dialog_title">Move to trash?</string>
+    <string name="videos_trash_single_body">Move \"%1$s\" to trash? You can restore it from the Trash tab before it expires.</string>
+    <string name="videos_trash_multi_body">Move %1$d videos to trash? You can restore them from the Trash tab before they expire.</string>
+    <string name="videos_trash_confirm_button">Move to trash</string>
+
+    <!-- Recent pill -->
+    <string name="videos_recent_played_header">Recently played</string>
+    <string name="videos_recent_added_header">Recently added</string>
+    <string name="videos_recent_clear_history">Clear history</string>
+    <string name="videos_recent_clear_history_title">Clear watch history?</string>
+    <string name="videos_recent_clear_history_body">This removes all items from your recently played list. Your videos and saved positions will not be deleted.</string>
+    <string name="videos_recent_history_cleared_snackbar">Watch history cleared</string>
+    <string name="videos_recent_removed_history_snackbar">Removed from watch history</string>
+    <string name="videos_recent_empty_all_title">No recent videos</string>
+    <string name="videos_recent_empty_all_body">Videos you watch and videos added in the last 7 days will show up here.</string>
+
+    <!-- Favorites pill -->
+    <string name="videos_favorites_count_single">1 favorite video</string>
+    <string name="videos_favorites_count_plural">%1$d favorite videos</string>
+    <string name="videos_favorites_play_all">Play all</string>
+    <string name="videos_favorites_shuffle">Shuffle</string>
+    <string name="videos_favorites_empty_title">No favorite videos yet</string>
+    <string name="videos_favorites_empty_body">Tap the heart in the video menu or player tools to save videos you love here.</string>
+
+    <!-- Trash pill -->
+    <string name="videos_trash_unsupported_title">Trash unavailable</string>
+    <string name="videos_trash_unsupported_body">Trash is available on Android 11 and above. On this Android version, deleting a video removes it permanently.</string>
+    <string name="videos_trash_empty_title">Trash is empty</string>
+    <string name="videos_trash_empty_body">Videos you move to trash appear here so you can restore them or delete them forever.</string>
+    <string name="videos_trash_summary">%1$d items • %2$s</string>
+    <string name="videos_trash_summary_single">1 item • %1$s</string>
+    <string name="videos_trash_empty_action">Empty trash</string>
+    <string name="videos_trash_restore">Restore</string>
+    <string name="videos_trash_delete_forever">Delete forever</string>
+    <string name="videos_trash_days_left_one">1 day left</string>
+    <string name="videos_trash_days_left_plural">%1$d days left</string>
+    <string name="videos_trash_expires_today">Expires today</string>
+    <string name="videos_trash_restored_snackbar">Restored video</string>
+    <string name="videos_trash_restored_multi_snackbar">Restored %1$d videos</string>
+    <string name="videos_trash_deleted_forever_snackbar">Permanently deleted video</string>
+    <string name="videos_trash_deleted_forever_multi_snackbar">Permanently deleted %1$d videos</string>
+    <string name="videos_trash_action_failed_snackbar">Could not update trashed videos</string>
+    <string name="videos_trash_delete_forever_title">Delete forever?</string>
+    <string name="videos_trash_delete_forever_single_body">Permanently delete \"%1$s\"? This cannot be undone.</string>
+    <string name="videos_trash_delete_forever_multi_body">Permanently delete %1$d trashed videos? This cannot be undone.</string>
+    <string name="videos_trash_empty_confirm_title">Empty trash?</string>
+    <string name="videos_trash_empty_confirm_body">Permanently delete all %1$d trashed videos (%2$s)? This cannot be undone.</string>
+
+    <!-- Network Stream pill -->
+    <string name="videos_network_url_label">Stream URL</string>
+    <string name="videos_network_url_placeholder">https://example.com/stream.m3u8</string>
+    <string name="videos_network_title_label">Stream name (optional)</string>
+    <string name="videos_network_title_placeholder">My live channel</string>
+    <string name="videos_network_paste">Paste</string>
+    <string name="videos_network_play">Play</string>
+    <string name="videos_network_not_secure">Not secure</string>
+    <string name="videos_network_supported_hint">Supports HTTP, HTTPS, RTSP, RTMP, MMS, HLS (.m3u8), and DASH (.mpd)</string>
+    <string name="videos_network_recent_header">Recent streams</string>
+    <string name="videos_network_clear_all">Clear all</string>
+    <string name="videos_network_clear_all_title">Clear recent streams?</string>
+    <string name="videos_network_clear_all_body">Remove all saved network stream links from your history?</string>
+    <string name="videos_network_cleared_snackbar">Cleared recent streams</string>
+    <string name="videos_network_deleted_snackbar">Removed stream</string>
+    <string name="videos_network_renamed_snackbar">Updated stream name</string>
+    <string name="videos_network_rename_title">Rename stream</string>
+    <string name="videos_network_clipboard_empty">Clipboard is empty</string>
+    <string name="videos_network_empty_title">No recent streams</string>
+    <string name="videos_network_empty_body">Enter or paste a network video URL above to play it directly in VGM Player.</string>
+    <string name="videos_network_error_empty">Enter a stream URL first</string>
+    <string name="videos_network_error_whitespace">URL cannot contain spaces</string>
+    <string name="videos_network_error_missing_scheme">Include a protocol such as https://, http://, rtsp://, rtmp://, or mms://</string>
+    <string name="videos_network_error_unsupported_scheme">Unsupported protocol. Use http, https, rtsp, rtmp, or mms</string>
+    <string name="videos_network_error_missing_host">Enter a valid server address after the protocol</string>
+    <string name="videos_network_error_malformed">This link is not a valid stream URL</string>
+    <string name="videos_network_offline_title">No internet connection</string>
+    <string name="videos_network_offline_body">Connect to Wi-Fi or mobile data and try again.</string>
+    <string name="videos_network_stream_error_title">Could not play stream</string>
+    <string name="videos_network_retry">Retry</string>
+    <string name="videos_player_live_badge">LIVE</string>
+
+    <!-- Settings: Video grouped cards & new options -->
+    <string name="settings_video_group_playback">Playback</string>
+    <string name="settings_video_group_controls">Controls &amp; Display</string>
+    <string name="settings_video_group_subtitles_audio">Subtitles &amp; Audio</string>
+    <string name="settings_video_group_library">Library &amp; Storage</string>
+    <string name="settings_video_remember_position_title">Remember Playback Position</string>
+    <string name="settings_video_remember_position_subtitle">Resume videos where you left off automatically</string>
+    <string name="settings_video_clear_resume_title">Clear All Resume Positions</string>
+    <string name="settings_video_clear_resume_subtitle">Start all videos from the beginning</string>
+    <string name="settings_video_clear_resume_dialog_title">Clear all resume positions?</string>
+    <string name="settings_video_clear_resume_dialog_body">All saved video playback positions will be reset to 0:00. Your watch history and video files will remain untouched.</string>
+    <string name="settings_video_clear_resume_done_snackbar">All video resume positions cleared</string>
+    <string name="settings_video_delete_directly_title">Delete Directly (Skip Trash)</string>
+    <string name="settings_video_delete_directly_subtitle">Permanently delete videos immediately instead of moving them to Trash</string>
+    <string name="settings_video_delete_directly_legacy_subtitle">Always deletes permanently on Android 10 and below</string>
+    <string name="settings_video_new_badge_title">Show NEW Badge on Folders</string>
+    <string name="settings_video_new_badge_subtitle">Highlight folders containing newly added unwatched videos</string>
+    <string name="settings_video_hidden_folders_title">Hidden Folders</string>
+    <string name="settings_video_hidden_folders_none">No folders hidden</string>
+    <string name="settings_video_hidden_folders_count_single">1 hidden folder</string>
+    <string name="settings_video_hidden_folders_count_plural">%1$d hidden folders</string>
+    <string name="settings_video_hidden_folders_empty">No video folders are currently hidden.</string>
+    <string name="settings_video_unhide_button">Unhide</string>
+    <string name="settings_video_unhidden_snackbar">Restored \"%1$s\" to Videos</string>
+
+    <!-- Step F2: Security Hardening -->
+    <string name="settings_video_allow_http_title">Allow insecure (http) streams</string>
+    <string name="settings_video_allow_http_subtitle">Allow unencrypted http:// network streams (off by default for privacy and security)</string>
+    <string name="videos_network_error_too_long">URL is too long (maximum 2,048 characters)</string>
+    <string name="videos_network_error_http_blocked">Insecure http:// streams are blocked. Enable \"Allow insecure (http) streams\" in Video Settings to play this link.</string>
+    <string name="videos_network_error_credentials">This URL contains a username or password</string>
+    <string name="videos_network_credentials_dialog_title">URL contains credentials</string>
+    <string name="videos_network_credentials_dialog_body">This stream link includes an embedded username or password. Credentials in URLs may be exposed on the network. Do you want to play it anyway?</string>
+    <string name="videos_network_credentials_play_anyway">Play anyway</string>
 </resources>

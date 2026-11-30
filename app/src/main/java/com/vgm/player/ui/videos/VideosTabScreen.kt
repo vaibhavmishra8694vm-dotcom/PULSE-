@@ -26,7 +26,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,14 +38,16 @@ import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.RestoreFromTrash
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Settings
@@ -84,6 +88,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vgm.player.R
+import com.vgm.player.domain.model.TrashedVideoItem
 import com.vgm.player.domain.model.Video
 import com.vgm.player.domain.model.VideoFolder
 
@@ -91,6 +96,8 @@ import com.vgm.player.domain.model.VideoFolder
 @Composable
 fun VideosTabScreen(
     uiState: VideosUiState,
+    isTrashSupported: Boolean,
+    useTrashDeleteLabel: Boolean,
     bottomOverlayPadding: Dp,
     onRequestVideoPermission: () -> Unit,
     onOpenAppSettings: () -> Unit,
@@ -109,22 +116,56 @@ fun VideosTabScreen(
     onToggleVideoSelection: (Long) -> Unit,
     onSelectAll: (List<Video>) -> Unit,
     onExitSelectionMode: () -> Unit,
+    onToggleFavorite: (Video) -> Unit,
+    onAddSelectedToFavorites: (List<Video>) -> Unit,
+    onRemoveFromHistory: (Video) -> Unit,
+    onClearWatchHistory: () -> Unit,
+    onEnterTrashSelectionMode: (Long?) -> Unit,
+    onToggleTrashSelection: (Long) -> Unit,
+    onSelectAllTrashed: () -> Unit,
+    onExitTrashSelectionMode: () -> Unit,
+    onRestoreTrashedItems: (List<TrashedVideoItem>) -> Unit,
+    onDeleteTrashedItemsForever: (List<TrashedVideoItem>) -> Unit,
+    onPlayNetworkStream: (url: String, title: String) -> Unit,
+    onRenameNetworkStream: (url: String, newTitle: String) -> Unit,
+    onDeleteNetworkStream: (url: String) -> Unit,
+    onClearNetworkStreams: () -> Unit,
+    onShowMessage: (String) -> Unit,
     onShowVideoInfo: (Video) -> Unit,
     onShareVideos: (List<Video>) -> Unit,
     onRequestRenameVideo: (Video) -> Unit,
     onRequestDeleteVideos: (List<Video>) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // Hoist per-pill LazyListState to preserve scroll position when switching pills
+    val foldersListState = rememberLazyListState()
+    val recentListState = rememberLazyListState()
+    val allVideosListState = rememberLazyListState()
+    val favoritesListState = rememberLazyListState()
+    val trashListState = rememberLazyListState()
+    val networkListState = rememberLazyListState()
+    val searchListState = rememberLazyListState()
+
+    var showClearHistoryDialog by remember { mutableStateOf(false) }
+    var pendingTrashSelectedDelete by remember { mutableStateOf<List<TrashedVideoItem>>(emptyList()) }
+
     val activeVideoScope = remember(
         uiState.isSearchActive,
         uiState.selectedPill,
         uiState.searchResults,
+        uiState.recentPlayedVideos,
         uiState.recentVideos,
+        uiState.favoriteVideos,
         uiState.visibleVideos
     ) {
         when {
             uiState.isSearchActive -> uiState.searchResults
-            uiState.selectedPill == VideoFilterPill.RECENT -> uiState.recentVideos
+            uiState.selectedPill == VideoFilterPill.RECENT -> {
+                val played = uiState.recentPlayedVideos.map { it.video }
+                val seenIds = played.map { it.id }.toSet()
+                played + uiState.recentVideos.filter { it.id !in seenIds }
+            }
+            uiState.selectedPill == VideoFilterPill.FAVORITES -> uiState.favoriteVideos
             else -> uiState.visibleVideos
         }
     }
@@ -133,7 +174,11 @@ fun VideosTabScreen(
         onExitSelectionMode()
     }
 
-    BackHandler(enabled = !uiState.isSelectionMode && uiState.isSearchActive) {
+    BackHandler(enabled = uiState.isTrashSelectionMode) {
+        onExitTrashSelectionMode()
+    }
+
+    BackHandler(enabled = !uiState.isSelectionMode && !uiState.isTrashSelectionMode && uiState.isSearchActive) {
         onCloseSearch()
     }
 
@@ -146,21 +191,36 @@ fun VideosTabScreen(
         VideosTopArea(
             uiState = uiState,
             activeVideoScope = activeVideoScope,
+            useTrashDeleteLabel = useTrashDeleteLabel,
             onSelectPill = onSelectPill,
             onOpenSearch = onOpenSearch,
             onCloseSearch = onCloseSearch,
             onSearchQueryChange = onSearchQueryChange,
             onOpenSortDialog = onOpenSortDialog,
             onStartSelectFromMenu = {
-                if (uiState.selectedPill == VideoFilterPill.FOLDERS) {
-                    onSelectPill(VideoFilterPill.ALL_VIDEOS)
+                when (uiState.selectedPill) {
+                    VideoFilterPill.TRASH -> {
+                        if (isTrashSupported && uiState.trashedVideos.isNotEmpty()) {
+                            onEnterTrashSelectionMode(null)
+                        }
+                    }
+                    VideoFilterPill.FOLDERS,
+                    VideoFilterPill.NETWORK -> {
+                        onSelectPill(VideoFilterPill.ALL_VIDEOS)
+                        onEnterSelectionMode(null)
+                    }
+                    else -> onEnterSelectionMode(null)
                 }
-                onEnterSelectionMode(null)
             },
+            onRequestClearHistory = { showClearHistoryDialog = true },
             onRefresh = onRefreshWithFeedback,
             onOpenSettings = onOpenSettings,
             onExitSelectionMode = onExitSelectionMode,
             onSelectAll = { onSelectAll(activeVideoScope) },
+            onAddSelectedToFavorites = {
+                val selected = activeVideoScope.filter { it.id in uiState.selectedVideoIds }
+                if (selected.isNotEmpty()) onAddSelectedToFavorites(selected)
+            },
             onShareSelected = {
                 val selected = activeVideoScope.filter { it.id in uiState.selectedVideoIds }
                 if (selected.isNotEmpty()) onShareVideos(selected)
@@ -168,6 +228,16 @@ fun VideosTabScreen(
             onDeleteSelected = {
                 val selected = activeVideoScope.filter { it.id in uiState.selectedVideoIds }
                 if (selected.isNotEmpty()) onRequestDeleteVideos(selected)
+            },
+            onExitTrashSelectionMode = onExitTrashSelectionMode,
+            onSelectAllTrashed = onSelectAllTrashed,
+            onRestoreSelectedTrashed = {
+                val selected = uiState.trashedVideos.filter { it.id in uiState.selectedTrashedVideoIds }
+                if (selected.isNotEmpty()) onRestoreTrashedItems(selected)
+            },
+            onDeleteSelectedTrashedForever = {
+                val selected = uiState.trashedVideos.filter { it.id in uiState.selectedTrashedVideoIds }
+                if (selected.isNotEmpty()) pendingTrashSelectedDelete = selected
             }
         )
 
@@ -193,7 +263,7 @@ fun VideosTabScreen(
                 } else {
                     val pullRefreshState = rememberPullToRefreshState()
                     PullToRefreshBox(
-                        isRefreshing = uiState.isRefreshing,
+                        isRefreshing = uiState.isRefreshing || (uiState.selectedPill == VideoFilterPill.TRASH && uiState.isLoadingTrash),
                         onRefresh = onRefresh,
                         state = pullRefreshState,
                         modifier = Modifier.fillMaxSize()
@@ -202,8 +272,11 @@ fun VideosTabScreen(
                             uiState.isSearchActive -> {
                                 VideoListContent(
                                     videos = uiState.searchResults,
+                                    favoriteVideoIds = uiState.favoriteVideoIds,
                                     isSelectionMode = uiState.isSelectionMode,
                                     selectedVideoIds = uiState.selectedVideoIds,
+                                    useTrashDeleteLabel = useTrashDeleteLabel,
+                                    listState = searchListState,
                                     bottomOverlayPadding = bottomOverlayPadding,
                                     emptyIcon = Icons.Rounded.Search,
                                     emptyTitle = stringResource(R.string.videos_no_results_title),
@@ -211,6 +284,7 @@ fun VideosTabScreen(
                                     onVideoClick = { video -> onVideoClick(video, uiState.searchResults) },
                                     onEnterSelectionMode = { onEnterSelectionMode(it) },
                                     onToggleVideoSelection = onToggleVideoSelection,
+                                    onToggleFavorite = onToggleFavorite,
                                     onShowVideoInfo = onShowVideoInfo,
                                     onShareVideos = onShareVideos,
                                     onRequestRenameVideo = onRequestRenameVideo,
@@ -222,6 +296,8 @@ fun VideosTabScreen(
                                 VideoFoldersContent(
                                     folders = uiState.folders,
                                     recentCount = uiState.recentVideos.size,
+                                    showNewBadge = uiState.videoPreferences.showNewBadgeOnFolders,
+                                    listState = foldersListState,
                                     bottomOverlayPadding = bottomOverlayPadding,
                                     onOpenRecent = { onSelectPill(VideoFilterPill.RECENT) },
                                     onFolderClick = onFolderClick,
@@ -230,17 +306,21 @@ fun VideosTabScreen(
                             }
 
                             uiState.selectedPill == VideoFilterPill.RECENT -> {
-                                VideoListContent(
-                                    videos = uiState.recentVideos,
+                                VideoRecentTabContent(
+                                    recentPlayed = uiState.recentPlayedVideos,
+                                    recentlyAdded = uiState.recentVideos,
+                                    favoriteVideoIds = uiState.favoriteVideoIds,
                                     isSelectionMode = uiState.isSelectionMode,
                                     selectedVideoIds = uiState.selectedVideoIds,
+                                    useTrashDeleteLabel = useTrashDeleteLabel,
+                                    listState = recentListState,
                                     bottomOverlayPadding = bottomOverlayPadding,
-                                    emptyIcon = Icons.Rounded.History,
-                                    emptyTitle = stringResource(R.string.videos_recent_empty_title),
-                                    emptyBody = stringResource(R.string.videos_recent_empty_body),
-                                    onVideoClick = { video -> onVideoClick(video, uiState.recentVideos) },
+                                    onVideoClick = onVideoClick,
                                     onEnterSelectionMode = { onEnterSelectionMode(it) },
                                     onToggleVideoSelection = onToggleVideoSelection,
+                                    onToggleFavorite = onToggleFavorite,
+                                    onRemoveFromHistory = onRemoveFromHistory,
+                                    onRequestClearHistory = { showClearHistoryDialog = true },
                                     onShowVideoInfo = onShowVideoInfo,
                                     onShareVideos = onShareVideos,
                                     onRequestRenameVideo = onRequestRenameVideo,
@@ -251,8 +331,11 @@ fun VideosTabScreen(
                             uiState.selectedPill == VideoFilterPill.ALL_VIDEOS -> {
                                 VideoListContent(
                                     videos = uiState.visibleVideos,
+                                    favoriteVideoIds = uiState.favoriteVideoIds,
                                     isSelectionMode = uiState.isSelectionMode,
                                     selectedVideoIds = uiState.selectedVideoIds,
+                                    useTrashDeleteLabel = useTrashDeleteLabel,
+                                    listState = allVideosListState,
                                     bottomOverlayPadding = bottomOverlayPadding,
                                     emptyIcon = Icons.Rounded.VideoLibrary,
                                     emptyTitle = stringResource(R.string.videos_empty_title),
@@ -260,6 +343,7 @@ fun VideosTabScreen(
                                     onVideoClick = { video -> onVideoClick(video, uiState.visibleVideos) },
                                     onEnterSelectionMode = { onEnterSelectionMode(it) },
                                     onToggleVideoSelection = onToggleVideoSelection,
+                                    onToggleFavorite = onToggleFavorite,
                                     onShowVideoInfo = onShowVideoInfo,
                                     onShareVideos = onShareVideos,
                                     onRequestRenameVideo = onRequestRenameVideo,
@@ -268,20 +352,24 @@ fun VideosTabScreen(
                             }
 
                             uiState.selectedPill == VideoFilterPill.FAVORITES -> {
-                                val favoriteVideos = remember(uiState.visibleVideos, uiState.favoriteVideoIds) {
-                                    uiState.visibleVideos.filter { it.id in uiState.favoriteVideoIds }
-                                }
-                                VideoListContent(
-                                    videos = favoriteVideos,
+                                VideoFavoritesTabContent(
+                                    favoriteVideos = uiState.favoriteVideos,
                                     isSelectionMode = uiState.isSelectionMode,
                                     selectedVideoIds = uiState.selectedVideoIds,
+                                    useTrashDeleteLabel = useTrashDeleteLabel,
+                                    listState = favoritesListState,
                                     bottomOverlayPadding = bottomOverlayPadding,
-                                    emptyIcon = Icons.Rounded.FavoriteBorder,
-                                    emptyTitle = stringResource(R.string.videos_pill_favorites),
-                                    emptyBody = stringResource(R.string.videos_empty_body),
-                                    onVideoClick = { video -> onVideoClick(video, favoriteVideos) },
+                                    onPlayAll = { list ->
+                                        list.firstOrNull()?.let { first -> onVideoClick(first, list) }
+                                    },
+                                    onShufflePlay = { list ->
+                                        val shuffled = list.shuffled()
+                                        shuffled.firstOrNull()?.let { first -> onVideoClick(first, shuffled) }
+                                    },
+                                    onVideoClick = onVideoClick,
                                     onEnterSelectionMode = { onEnterSelectionMode(it) },
                                     onToggleVideoSelection = onToggleVideoSelection,
+                                    onToggleFavorite = onToggleFavorite,
                                     onShowVideoInfo = onShowVideoInfo,
                                     onShareVideos = onShareVideos,
                                     onRequestRenameVideo = onRequestRenameVideo,
@@ -290,26 +378,33 @@ fun VideosTabScreen(
                             }
 
                             uiState.selectedPill == VideoFilterPill.TRASH -> {
-                                VideoPlaceholderEmptyState(
-                                    icon = Icons.Rounded.DeleteOutline,
-                                    title = stringResource(R.string.videos_coming_soon_title),
-                                    body = stringResource(
-                                        R.string.videos_coming_soon_body,
-                                        stringResource(R.string.videos_pill_trash)
-                                    ),
-                                    bottomOverlayPadding = bottomOverlayPadding
+                                VideoTrashTabContent(
+                                    isTrashSupported = isTrashSupported,
+                                    trashedVideos = uiState.trashedVideos,
+                                    hasLoadedTrash = uiState.hasLoadedTrash,
+                                    isLoadingTrash = uiState.isLoadingTrash,
+                                    isSelectionMode = uiState.isTrashSelectionMode,
+                                    selectedIds = uiState.selectedTrashedVideoIds,
+                                    listState = trashListState,
+                                    bottomOverlayPadding = bottomOverlayPadding,
+                                    onEnterSelectionMode = { onEnterTrashSelectionMode(it) },
+                                    onToggleSelection = onToggleTrashSelection,
+                                    onRestoreItems = onRestoreTrashedItems,
+                                    onDeleteForeverItems = onDeleteTrashedItemsForever
                                 )
                             }
 
                             uiState.selectedPill == VideoFilterPill.NETWORK -> {
-                                VideoPlaceholderEmptyState(
-                                    icon = Icons.Rounded.CloudQueue,
-                                    title = stringResource(R.string.videos_coming_soon_title),
-                                    body = stringResource(
-                                        R.string.videos_coming_soon_body,
-                                        stringResource(R.string.videos_pill_network)
-                                    ),
-                                    bottomOverlayPadding = bottomOverlayPadding
+                                VideoNetworkTabContent(
+                                    recentStreams = uiState.networkStreams,
+                                    allowInsecureHttpStreams = uiState.videoPreferences.allowInsecureHttpStreams,
+                                    listState = networkListState,
+                                    bottomOverlayPadding = bottomOverlayPadding,
+                                    onPlayStream = onPlayNetworkStream,
+                                    onRenameStream = onRenameNetworkStream,
+                                    onDeleteStream = onDeleteNetworkStream,
+                                    onClearAllStreams = onClearNetworkStreams,
+                                    onShowMessage = onShowMessage
                                 )
                             }
                         }
@@ -318,24 +413,50 @@ fun VideosTabScreen(
             }
         }
     }
+
+    if (showClearHistoryDialog) {
+        ClearVideoHistoryConfirmDialog(
+            onConfirm = onClearWatchHistory,
+            onDismiss = { showClearHistoryDialog = false }
+        )
+    }
+
+    if (pendingTrashSelectedDelete.isNotEmpty()) {
+        TrashDeleteForeverDialog(
+            items = pendingTrashSelectedDelete,
+            onConfirm = {
+                val targets = pendingTrashSelectedDelete
+                pendingTrashSelectedDelete = emptyList()
+                onDeleteTrashedItemsForever(targets)
+            },
+            onDismiss = { pendingTrashSelectedDelete = emptyList() }
+        )
+    }
 }
 
 @Composable
 private fun VideosTopArea(
     uiState: VideosUiState,
     activeVideoScope: List<Video>,
+    useTrashDeleteLabel: Boolean,
     onSelectPill: (VideoFilterPill) -> Unit,
     onOpenSearch: () -> Unit,
     onCloseSearch: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onOpenSortDialog: () -> Unit,
     onStartSelectFromMenu: () -> Unit,
+    onRequestClearHistory: () -> Unit,
     onRefresh: () -> Unit,
     onOpenSettings: () -> Unit,
     onExitSelectionMode: () -> Unit,
     onSelectAll: () -> Unit,
+    onAddSelectedToFavorites: () -> Unit,
     onShareSelected: () -> Unit,
-    onDeleteSelected: () -> Unit
+    onDeleteSelected: () -> Unit,
+    onExitTrashSelectionMode: () -> Unit,
+    onSelectAllTrashed: () -> Unit,
+    onRestoreSelectedTrashed: () -> Unit,
+    onDeleteSelectedTrashedForever: () -> Unit
 ) {
     var overflowExpanded by remember { mutableStateOf(false) }
     val searchFocusRequester = remember { FocusRequester() }
@@ -361,6 +482,88 @@ private fun VideosTopArea(
                 .padding(horizontal = 8.dp, vertical = 6.dp)
         ) {
             when {
+                uiState.isTrashSelectionMode -> {
+                    val selectedCount = uiState.trashedVideos.count { it.id in uiState.selectedTrashedVideoIds }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = onExitTrashSelectionMode,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("trash_exit_selection_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.videos_clear_selection_desc),
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        Text(
+                            text = stringResource(R.string.videos_selected_count, selectedCount),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 4.dp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+
+                        IconButton(
+                            onClick = onSelectAllTrashed,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("trash_select_all_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SelectAll,
+                                contentDescription = stringResource(R.string.videos_select_all_desc),
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        IconButton(
+                            onClick = onRestoreSelectedTrashed,
+                            enabled = selectedCount > 0,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("trash_restore_selected_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.RestoreFromTrash,
+                                contentDescription = stringResource(R.string.videos_trash_restore),
+                                tint = if (selectedCount > 0) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                                }
+                            )
+                        }
+
+                        IconButton(
+                            onClick = onDeleteSelectedTrashedForever,
+                            enabled = selectedCount > 0,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("trash_delete_forever_selected_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteForever,
+                                contentDescription = stringResource(R.string.videos_trash_delete_forever),
+                                tint = if (selectedCount > 0) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                                }
+                            )
+                        }
+                    }
+                }
+
                 uiState.isSelectionMode -> {
                     val selectedCount = activeVideoScope.count { it.id in uiState.selectedVideoIds }
                     Row(
@@ -406,6 +609,24 @@ private fun VideosTopArea(
                         }
 
                         IconButton(
+                            onClick = onAddSelectedToFavorites,
+                            enabled = selectedCount > 0,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("videos_favorite_selected_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.FavoriteBorder,
+                                contentDescription = stringResource(R.string.videos_add_favorites_selected_desc),
+                                tint = if (selectedCount > 0) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                                }
+                            )
+                        }
+
+                        IconButton(
                             onClick = onShareSelected,
                             enabled = selectedCount > 0,
                             modifier = Modifier
@@ -431,8 +652,11 @@ private fun VideosTopArea(
                                 .testTag("videos_delete_selected_button")
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Delete,
-                                contentDescription = stringResource(R.string.videos_delete_selected_desc),
+                                imageVector = if (useTrashDeleteLabel) Icons.Rounded.DeleteOutline else Icons.Rounded.Delete,
+                                contentDescription = stringResource(
+                                    if (useTrashDeleteLabel) R.string.videos_menu_move_to_trash
+                                    else R.string.videos_delete_selected_desc
+                                ),
                                 tint = if (selectedCount > 0) {
                                     MaterialTheme.colorScheme.error
                                 } else {
@@ -529,6 +753,22 @@ private fun VideosTopArea(
                         )
 
                         if (isPermissionGranted) {
+                            if (uiState.selectedPill == VideoFilterPill.RECENT && uiState.recentPlayedVideos.isNotEmpty()) {
+                                IconButton(
+                                    onClick = onRequestClearHistory,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("videos_clear_history_top_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DeleteSweep,
+                                        contentDescription = stringResource(R.string.videos_recent_clear_history),
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+
                             IconButton(
                                 onClick = onOpenSearch,
                                 modifier = Modifier
@@ -608,6 +848,22 @@ private fun VideosTopArea(
                                         },
                                         modifier = Modifier.testTag("videos_menu_refresh")
                                     )
+                                    if (uiState.selectedPill == VideoFilterPill.RECENT && uiState.recentPlayedVideos.isNotEmpty()) {
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.videos_recent_clear_history)) },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.DeleteSweep,
+                                                    contentDescription = null
+                                                )
+                                            },
+                                            onClick = {
+                                                overflowExpanded = false
+                                                onRequestClearHistory()
+                                            },
+                                            modifier = Modifier.testTag("videos_menu_clear_history")
+                                        )
+                                    }
                                 }
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.videos_menu_settings)) },
@@ -630,7 +886,7 @@ private fun VideosTopArea(
             }
         }
 
-        if (isPermissionGranted && !uiState.isSearchActive && !uiState.isSelectionMode) {
+        if (isPermissionGranted && !uiState.isSearchActive && !uiState.isSelectionMode && !uiState.isTrashSelectionMode) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -737,13 +993,15 @@ private fun VideoFilterPillChip(
 private fun VideoFoldersContent(
     folders: List<VideoFolder>,
     recentCount: Int,
+    showNewBadge: Boolean,
+    listState: LazyListState,
     bottomOverlayPadding: Dp,
     onOpenRecent: () -> Unit,
     onFolderClick: (VideoFolder) -> Unit,
     onHideFolder: (VideoFolder) -> Unit
 ) {
     if (folders.isEmpty()) {
-        VideoPlaceholderEmptyState(
+        VideoEmptyStateView(
             icon = Icons.Rounded.VideoLibrary,
             title = stringResource(R.string.videos_empty_title),
             body = stringResource(R.string.videos_empty_body),
@@ -757,6 +1015,7 @@ private fun VideoFoldersContent(
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 720.dp)
@@ -821,6 +1080,7 @@ private fun VideoFoldersContent(
             ) { folder ->
                 VideoFolderRow(
                     folder = folder,
+                    showNewBadge = showNewBadge,
                     onClick = { onFolderClick(folder) },
                     onHideFolder = { onHideFolder(folder) }
                 )
@@ -832,6 +1092,7 @@ private fun VideoFoldersContent(
 @Composable
 private fun VideoFolderRow(
     folder: VideoFolder,
+    showNewBadge: Boolean,
     onClick: () -> Unit,
     onHideFolder: () -> Unit
 ) {
@@ -884,7 +1145,7 @@ private fun VideoFolderRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
-                if (folder.hasNewVideos) {
+                if (showNewBadge && folder.hasNewVideos) {
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
@@ -955,8 +1216,11 @@ private fun VideoFolderRow(
 @Composable
 private fun VideoListContent(
     videos: List<Video>,
+    favoriteVideoIds: Set<Long>,
     isSelectionMode: Boolean,
     selectedVideoIds: Set<Long>,
+    useTrashDeleteLabel: Boolean,
+    listState: LazyListState,
     bottomOverlayPadding: Dp,
     emptyIcon: ImageVector,
     emptyTitle: String,
@@ -964,13 +1228,14 @@ private fun VideoListContent(
     onVideoClick: (Video) -> Unit,
     onEnterSelectionMode: (Long) -> Unit,
     onToggleVideoSelection: (Long) -> Unit,
+    onToggleFavorite: (Video) -> Unit,
     onShowVideoInfo: (Video) -> Unit,
     onShareVideos: (List<Video>) -> Unit,
     onRequestRenameVideo: (Video) -> Unit,
     onRequestDeleteVideos: (List<Video>) -> Unit
 ) {
     if (videos.isEmpty()) {
-        VideoPlaceholderEmptyState(
+        VideoEmptyStateView(
             icon = emptyIcon,
             title = emptyTitle,
             body = emptyBody,
@@ -984,6 +1249,7 @@ private fun VideoListContent(
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 720.dp)
@@ -1000,6 +1266,9 @@ private fun VideoListContent(
                     video = video,
                     isSelectionMode = isSelectionMode,
                     isSelected = isSelected,
+                    isFavorite = video.id in favoriteVideoIds,
+                    useTrashDeleteLabel = useTrashDeleteLabel,
+                    onToggleFavorite = { onToggleFavorite(video) },
                     onClick = {
                         if (isSelectionMode) {
                             onToggleVideoSelection(video.id)
@@ -1026,7 +1295,7 @@ private fun VideoListContent(
 }
 
 @Composable
-private fun VideoPlaceholderEmptyState(
+internal fun VideoEmptyStateView(
     icon: ImageVector,
     title: String,
     body: String,

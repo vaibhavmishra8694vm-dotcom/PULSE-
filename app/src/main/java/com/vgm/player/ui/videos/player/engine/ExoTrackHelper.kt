@@ -17,6 +17,8 @@ import com.vgm.player.domain.model.SubtitleDelayShifter
 import com.vgm.player.domain.model.Video
 import com.vgm.player.domain.model.VideoAudioTrackOption
 import com.vgm.player.domain.model.VideoSubtitleTrackOption
+import com.vgm.player.security.BoundedFileReader
+import com.vgm.player.security.UrlValidator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -41,7 +43,12 @@ object SubtitleFileHelper {
                 if (parent != null && parent.isDirectory) {
                     for (ext in SUPPORTED_SUBTITLE_EXTENSIONS) {
                         val candidate = File(parent, "$baseName.$ext")
-                        if (candidate.exists() && candidate.canRead()) {
+                        if (
+                            candidate.exists() &&
+                            candidate.isFile &&
+                            candidate.canRead() &&
+                            candidate.length() <= BoundedFileReader.MAX_SUBTITLE_BYTES
+                        ) {
                             return@withContext Uri.fromFile(candidate).toString()
                         }
                     }
@@ -56,7 +63,8 @@ object SubtitleFileHelper {
             val collection = MediaStore.Files.getContentUri("external")
             val projection = arrayOf(
                 MediaStore.Files.FileColumns._ID,
-                MediaStore.Files.FileColumns.DISPLAY_NAME
+                MediaStore.Files.FileColumns.DISPLAY_NAME,
+                MediaStore.Files.FileColumns.SIZE
             )
             context.contentResolver.query(
                 collection,
@@ -65,10 +73,14 @@ object SubtitleFileHelper {
                 targetNames.toTypedArray(),
                 null
             )?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val idIdx = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID)
-                    val id = cursor.getLong(idIdx)
-                    return@withContext ContentUris.withAppendedId(collection, id).toString()
+                val idIdx = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID)
+                val sizeIdx = cursor.getColumnIndex(MediaStore.Files.FileColumns.SIZE)
+                while (cursor.moveToNext()) {
+                    val sizeBytes = if (sizeIdx >= 0) cursor.getLong(sizeIdx) else 0L
+                    if (sizeBytes <= BoundedFileReader.MAX_SUBTITLE_BYTES) {
+                        val id = cursor.getLong(idIdx)
+                        return@withContext ContentUris.withAppendedId(collection, id).toString()
+                    }
                 }
             }
         }
@@ -201,7 +213,13 @@ internal object ExoTrackHelper {
         subtitleUri: Uri,
         delayMs: Long
     ): MediaItem.SubtitleConfiguration? = withContext(Dispatchers.IO) {
+        if (!UrlValidator.isLocalMediaUri(subtitleUri.toString())) {
+            return@withContext null
+        }
         runCatching {
+            if (!isSubtitleWithinSizeLimit(context, subtitleUri)) {
+                return@runCatching null
+            }
             val displayName = resolveDisplayName(context, subtitleUri)
             val ext = displayName.substringAfterLast('.', "srt").lowercase(Locale.ROOT)
                 .takeIf { it in SUPPORTED_SUBTITLE_EXTENSIONS } ?: "srt"
@@ -209,10 +227,16 @@ internal object ExoTrackHelper {
 
             val effectiveUri = if (delayMs != 0L) {
                 val rawText = context.contentResolver.openInputStream(subtitleUri)?.use { stream ->
-                    stream.bufferedReader(Charsets.UTF_8).readText()
+                    BoundedFileReader.readTextWithinLimit(
+                        input = stream,
+                        maxBytes = BoundedFileReader.MAX_SUBTITLE_BYTES,
+                        charset = Charsets.UTF_8
+                    )
                 } ?: return@runCatching null
 
-                val shiftedText = SubtitleDelayShifter.shiftSubtitleContent(rawText, ext, delayMs)
+                val shiftedText = runCatching {
+                    SubtitleDelayShifter.shiftSubtitleContent(rawText, ext, delayMs)
+                }.getOrDefault(rawText)
                 val cacheDir = File(context.cacheDir, "subtitles").apply { mkdirs() }
                 val cacheFile = File(cacheDir, "sub_${videoId}_${delayMs}.$ext")
                 cacheFile.writeText(shiftedText, Charsets.UTF_8)
@@ -228,6 +252,39 @@ internal object ExoTrackHelper {
                 .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
                 .build()
         }.getOrNull()
+    }
+
+    private fun isSubtitleWithinSizeLimit(context: Context, uri: Uri): Boolean {
+        if ("file".equals(uri.scheme, ignoreCase = true)) {
+            val file = uri.path?.let(::File) ?: return false
+            return file.exists() && file.isFile && file.length() <= BoundedFileReader.MAX_SUBTITLE_BYTES
+        }
+        val declaredSize: Long = runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
+                val idx = c.getColumnIndex(OpenableColumns.SIZE)
+                if (c.moveToFirst() && idx >= 0 && !c.isNull(idx)) c.getLong(idx) else -1L
+            } ?: -1L
+        }.getOrDefault(-1L)
+        if (declaredSize > BoundedFileReader.MAX_SUBTITLE_BYTES) {
+            return false
+        }
+        if (declaredSize >= 0L) {
+            return true
+        }
+        // Fallback: verify actual stream length when provider omits SIZE
+        return runCatching {
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                val buf = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val read = stream.read(buf)
+                    if (read == -1) break
+                    total += read
+                    if (total > BoundedFileReader.MAX_SUBTITLE_BYTES) return@use false
+                }
+                true
+            } ?: false
+        }.getOrDefault(false)
     }
 
     private fun resolveDisplayName(context: Context, uri: Uri): String {

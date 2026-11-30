@@ -60,6 +60,19 @@ data class VideoTrackPrefsEntity(
     val lastWorkingEngine: String? = null
 )
 
+@Entity(tableName = "video_history")
+data class VideoHistoryEntity(
+    @PrimaryKey val videoId: Long,
+    val lastPlayedAt: Long
+)
+
+@Entity(tableName = "network_streams")
+data class NetworkStreamEntity(
+    @PrimaryKey val url: String,
+    val title: String,
+    val lastPlayedAt: Long
+)
+
 fun VideoEntity.toDomain(watchedPositionMs: Long = 0L): Video = Video(
     id = id,
     title = title,
@@ -130,3 +143,16 @@ fun VideoTrackPrefs.toEntity(): VideoTrackPrefsEntity = VideoTrackPrefsEntity(
     audioDelayMs = audioDelayMs,
     lastWorkingEngine = lastWorkingEngine
 )
+
+fun VideoHistoryEntity.toDomain(): com.vgm.player.domain.model.VideoHistoryEntry =
+    com.vgm.player.domain.model.VideoHistoryEntry(
+        videoId = videoId,
+        lastPlayedAtMs = lastPlayedAt
+    )
+
+fun NetworkStreamEntity.toDomain(): com.vgm.player.domain.model.NetworkStreamItem =
+    com.vgm.player.domain.model.NetworkStreamItem(
+        url = url,
+        title = title,
+        lastPlayedAtMs = lastPlayedAt
+    )

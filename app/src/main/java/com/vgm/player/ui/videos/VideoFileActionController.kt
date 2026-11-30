@@ -15,8 +15,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.vgm.player.R
 import com.vgm.player.data.scanner.DeviceVideoFileManager
+import com.vgm.player.data.scanner.TrashedVideosActionOutcome
 import com.vgm.player.data.scanner.VideoDeleteOutcome
 import com.vgm.player.data.scanner.VideoRenameOutcome
+import com.vgm.player.domain.model.TrashedVideoItem
 import com.vgm.player.domain.model.Video
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -24,7 +26,11 @@ import kotlinx.coroutines.withContext
 
 @Stable
 class VideoFileActionController(
+    val isTrashSupported: Boolean,
     val deleteVideos: (List<Video>) -> Unit,
+    val trashVideos: (List<Video>) -> Unit,
+    val restoreTrashedVideos: (List<TrashedVideoItem>) -> Unit,
+    val deleteTrashedVideosPermanently: (List<TrashedVideoItem>) -> Unit,
     val renameVideo: (Video, String) -> Unit
 )
 
@@ -32,7 +38,13 @@ private data class PendingVideoDeleteConsent(
     val targetVideos: List<Video>,
     val retryDeleteAfterConsent: Boolean,
     val remainingVideos: List<Video>,
-    val alreadyDeletedIds: List<Long>
+    val alreadyDeletedIds: List<Long>,
+    val isTrashMove: Boolean
+)
+
+private data class PendingTrashedVideosConsent(
+    val targetItems: List<TrashedVideoItem>,
+    val isRestore: Boolean
 )
 
 private data class PendingVideoRenameConsent(
@@ -49,6 +61,9 @@ private sealed interface PendingVideoWritePermission {
 @Composable
 fun rememberVideoFileActionController(
     onVideosDeleted: (deletedIds: List<Long>, successMessage: String) -> Unit,
+    onVideosTrashed: (trashedIds: List<Long>, successMessage: String) -> Unit = { _, _ -> },
+    onTrashedVideosRestored: (restoredIds: List<Long>, successMessage: String) -> Unit = { _, _ -> },
+    onTrashedVideosDeletedPermanently: (deletedIds: List<Long>, successMessage: String) -> Unit = { _, _ -> },
     onVideoRenamed: (videoId: Long, newTitle: String, newDisplayName: String, successMessage: String) -> Unit,
     onActionFailed: (errorMessage: String) -> Unit
 ): VideoFileActionController {
@@ -57,15 +72,32 @@ fun rememberVideoFileActionController(
     val fileManager = remember(context) { DeviceVideoFileManager(context.applicationContext) }
 
     var pendingDeleteConsent by remember { mutableStateOf<PendingVideoDeleteConsent?>(null) }
+    var pendingTrashedConsent by remember { mutableStateOf<PendingTrashedVideosConsent?>(null) }
     var pendingRenameConsent by remember { mutableStateOf<PendingVideoRenameConsent?>(null) }
     var pendingWritePermission by remember { mutableStateOf<PendingVideoWritePermission?>(null) }
 
-    fun formatDeletedMessage(count: Int): String {
-        return if (count <= 1) {
-            context.getString(R.string.videos_deleted_snackbar)
-        } else {
-            context.getString(R.string.videos_deleted_multi_snackbar, count)
-        }
+    fun formatDeletedMessage(count: Int): String = if (count <= 1) {
+        context.getString(R.string.videos_deleted_snackbar)
+    } else {
+        context.getString(R.string.videos_deleted_multi_snackbar, count)
+    }
+
+    fun formatTrashedMessage(count: Int): String = if (count <= 1) {
+        context.getString(R.string.videos_moved_to_trash_snackbar)
+    } else {
+        context.getString(R.string.videos_moved_to_trash_multi_snackbar, count)
+    }
+
+    fun formatRestoredMessage(count: Int): String = if (count <= 1) {
+        context.getString(R.string.videos_trash_restored_snackbar)
+    } else {
+        context.getString(R.string.videos_trash_restored_multi_snackbar, count)
+    }
+
+    fun formatDeletedForeverMessage(count: Int): String = if (count <= 1) {
+        context.getString(R.string.videos_trash_deleted_forever_snackbar)
+    } else {
+        context.getString(R.string.videos_trash_deleted_forever_multi_snackbar, count)
     }
 
     lateinit var launchDeleteConsent: (VideoDeleteOutcome.RequiresUserConsent) -> Unit
@@ -81,8 +113,14 @@ fun rememberVideoFileActionController(
             if (pending.alreadyDeletedIds.isNotEmpty()) {
                 onVideosDeleted(pending.alreadyDeletedIds, formatDeletedMessage(pending.alreadyDeletedIds.size))
             } else {
-                onActionFailed(context.getString(R.string.videos_delete_failed_snackbar))
+                onActionFailed(context.getString(R.string.videos_action_cancelled_snackbar))
             }
+            return@rememberLauncherForActivityResult
+        }
+
+        if (pending.isTrashMove) {
+            val trashedIds = pending.targetVideos.map { it.id }
+            onVideosTrashed(trashedIds, formatTrashedMessage(trashedIds.size))
             return@rememberLauncherForActivityResult
         }
 
@@ -130,7 +168,8 @@ fun rememberVideoFileActionController(
             targetVideos = consent.targetVideos,
             retryDeleteAfterConsent = consent.retryDeleteAfterConsent,
             remainingVideos = consent.remainingVideos,
-            alreadyDeletedIds = consent.alreadyDeletedIds
+            alreadyDeletedIds = consent.alreadyDeletedIds,
+            isTrashMove = consent.isTrashMove
         )
         runCatching {
             deleteIntentSenderLauncher.launch(
@@ -142,6 +181,26 @@ fun rememberVideoFileActionController(
         }
     }
 
+    val trashedActionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        val pending = pendingTrashedConsent
+        pendingTrashedConsent = null
+        if (pending == null) return@rememberLauncherForActivityResult
+
+        if (result.resultCode != Activity.RESULT_OK) {
+            onActionFailed(context.getString(R.string.videos_action_cancelled_snackbar))
+            return@rememberLauncherForActivityResult
+        }
+
+        val ids = pending.targetItems.map { it.id }
+        if (pending.isRestore) {
+            onTrashedVideosRestored(ids, formatRestoredMessage(ids.size))
+        } else {
+            onTrashedVideosDeletedPermanently(ids, formatDeletedForeverMessage(ids.size))
+        }
+    }
+
     val renameIntentSenderLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
@@ -150,7 +209,7 @@ fun rememberVideoFileActionController(
         if (pending == null) return@rememberLauncherForActivityResult
 
         if (result.resultCode != Activity.RESULT_OK) {
-            onActionFailed(context.getString(R.string.videos_rename_failed_snackbar))
+            onActionFailed(context.getString(R.string.videos_action_cancelled_snackbar))
             return@rememberLauncherForActivityResult
         }
 
@@ -183,11 +242,7 @@ fun rememberVideoFileActionController(
         if (pending == null) return@rememberLauncherForActivityResult
 
         if (!granted) {
-            val msg = when (pending) {
-                is PendingVideoWritePermission.Delete -> context.getString(R.string.videos_delete_failed_snackbar)
-                is PendingVideoWritePermission.Rename -> context.getString(R.string.videos_rename_failed_snackbar)
-            }
-            onActionFailed(msg)
+            onActionFailed(context.getString(R.string.videos_action_cancelled_snackbar))
             return@rememberLauncherForActivityResult
         }
 
@@ -229,8 +284,18 @@ fun rememberVideoFileActionController(
         }
     }
 
-    return remember(fileManager, scope, onVideosDeleted, onVideoRenamed, onActionFailed) {
+    return remember(
+        fileManager,
+        scope,
+        onVideosDeleted,
+        onVideosTrashed,
+        onTrashedVideosRestored,
+        onTrashedVideosDeletedPermanently,
+        onVideoRenamed,
+        onActionFailed
+    ) {
         VideoFileActionController(
+            isTrashSupported = fileManager.isTrashSupported(),
             deleteVideos = { videos ->
                 if (videos.isNotEmpty()) {
                     scope.launch {
@@ -253,6 +318,87 @@ fun rememberVideoFileActionController(
 
                             VideoDeleteOutcome.Failed -> {
                                 onActionFailed(context.getString(R.string.videos_delete_failed_snackbar))
+                            }
+                        }
+                    }
+                }
+            },
+            trashVideos = { videos ->
+                if (videos.isNotEmpty()) {
+                    scope.launch {
+                        when (val outcome = withContext(Dispatchers.IO) { fileManager.attemptTrashVideos(videos) }) {
+                            is VideoDeleteOutcome.Deleted -> {
+                                onVideosDeleted(
+                                    outcome.deletedVideoIds,
+                                    formatDeletedMessage(outcome.deletedVideoIds.size)
+                                )
+                            }
+
+                            is VideoDeleteOutcome.RequiresUserConsent -> {
+                                launchDeleteConsent(outcome)
+                            }
+
+                            is VideoDeleteOutcome.RequiresWritePermission -> {
+                                pendingWritePermission = PendingVideoWritePermission.Delete(outcome.targetVideos)
+                                writePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                            }
+
+                            VideoDeleteOutcome.Failed -> {
+                                onActionFailed(context.getString(R.string.videos_delete_failed_snackbar))
+                            }
+                        }
+                    }
+                }
+            },
+            restoreTrashedVideos = { items ->
+                if (items.isNotEmpty()) {
+                    scope.launch {
+                        when (val outcome = withContext(Dispatchers.IO) { fileManager.attemptRestoreTrashedVideos(items) }) {
+                            is TrashedVideosActionOutcome.RequiresUserConsent -> {
+                                pendingTrashedConsent = PendingTrashedVideosConsent(
+                                    targetItems = outcome.targetItems,
+                                    isRestore = true
+                                )
+                                runCatching {
+                                    trashedActionLauncher.launch(
+                                        IntentSenderRequest.Builder(outcome.intentSender).build()
+                                    )
+                                }.onFailure {
+                                    pendingTrashedConsent = null
+                                    onActionFailed(context.getString(R.string.videos_trash_action_failed_snackbar))
+                                }
+                            }
+
+                            TrashedVideosActionOutcome.Unsupported,
+                            TrashedVideosActionOutcome.Failed -> {
+                                onActionFailed(context.getString(R.string.videos_trash_action_failed_snackbar))
+                            }
+                        }
+                    }
+                }
+            },
+            deleteTrashedVideosPermanently = { items ->
+                if (items.isNotEmpty()) {
+                    scope.launch {
+                        when (val outcome = withContext(Dispatchers.IO) { fileManager.attemptDeleteTrashedVideosPermanently(items) }) {
+                            is TrashedVideosActionOutcome.RequiresUserConsent -> {
+                                pendingTrashedConsent = PendingTrashedVideosConsent(
+                                    targetItems = outcome.targetItems,
+                                    isRestore = false
+                                )
+                                runCatching {
+                                    trashedActionLauncher.launch(
+                                        IntentSenderRequest.Builder(outcome.intentSender).build()
+                                    )
+                                }.onFailure {
+                                    pendingTrashedConsent = null
+                                    onActionFailed(context.getString(R.string.videos_trash_action_failed_snackbar))
+                                }
+                            }
+
+                            TrashedVideosActionOutcome.Unsupported,
+                            TrashedVideosActionOutcome.Failed -> {
+                                onActionFailed(context.getString(R.string.videos_trash_action_failed_snackbar))
                             }
                         }
                     }

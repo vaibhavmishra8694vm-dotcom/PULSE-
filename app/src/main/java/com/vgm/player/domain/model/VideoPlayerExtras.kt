@@ -228,11 +228,13 @@ object SubtitleDelayShifter {
         offsetMs: Long
     ): String {
         if (offsetMs == 0L || content.isEmpty()) return content
-        return when (extension.lowercase(Locale.ROOT).removePrefix(".")) {
-            "vtt" -> shiftVttContent(content, offsetMs)
-            "ass", "ssa" -> shiftAssContent(content, offsetMs)
-            else -> shiftSrtContent(content, offsetMs)
-        }
+        return runCatching {
+            when (extension.lowercase(Locale.ROOT).removePrefix(".")) {
+                "vtt" -> shiftVttContent(content, offsetMs)
+                "ass", "ssa" -> shiftAssContent(content, offsetMs)
+                else -> shiftSrtContent(content, offsetMs)
+            }
+        }.getOrDefault(content)
     }
 
     fun shiftSrtContent(content: String, offsetMs: Long): String {
