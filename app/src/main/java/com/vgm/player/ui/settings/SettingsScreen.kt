@@ -14,18 +14,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Waves
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.vgm.player.R
 import com.vgm.player.data.preferences.VideoPreferences
@@ -49,8 +43,12 @@ import com.vgm.player.domain.model.SubtitleStyleSettings
 import com.vgm.player.domain.model.VideoAspectRatioMode
 import com.vgm.player.domain.model.VideoOrientationMode
 import com.vgm.player.ui.components.AmbientGlassBackground
+import com.vgm.player.ui.components.VgmQuietEmptyState
+import com.vgm.player.ui.theme.VgmSpacing
+import com.vgm.player.ui.theme.VgmTheme
 import com.vgm.player.ui.videos.player.engine.VideoEnginePreference
 
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
@@ -116,9 +114,10 @@ fun SettingsScreen(
     var showClearVideoResumeDialog by rememberSaveable { mutableStateOf(false) }
     var showHiddenVideoFoldersDialog by rememberSaveable { mutableStateOf(false) }
 
-    val primaryColor = MaterialTheme.colorScheme.primary
-    val neutralIconColor = MaterialTheme.colorScheme.onSurface
-    val errorColor = MaterialTheme.colorScheme.error
+    val colors = VgmTheme.colors
+    val primaryColor = colors.accent
+    val neutralIconColor = colors.textSecondary
+    val errorColor = colors.destructive
     val profileAccent = Color(settings.profileAccent.colorValue)
 
     val videoGroup = buildVideoSettingsGroup(
@@ -168,7 +167,6 @@ fun SettingsScreen(
         },
         onClearCacheAndRescan = onClearCacheAndRescan,
         onSetThemeMode = onSetThemeMode,
-        onSetDynamicSystemColors = onSetDynamicSystemColors,
         onSetDynamicAlbumArtColors = onSetDynamicAlbumArtColors,
         onSetKeepScreenOnNowPlaying = onSetKeepScreenOnNowPlaying,
         onSetPrivateSession = onSetPrivateSession,
@@ -231,22 +229,21 @@ fun SettingsScreen(
                 onBack = onBack
             )
 
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-            )
-
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(vertical = 8.dp)
+                contentPadding = PaddingValues(
+                    top = VgmSpacing.Sm,
+                    bottom = VgmSpacing.Xxl
+                ),
+                verticalArrangement = Arrangement.spacedBy(VgmSpacing.Lg)
             ) {
                 if (trimmedQuery.isEmpty()) {
                     item(key = "quick_toggle_cards", contentType = "quick_toggles") {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                .padding(horizontal = VgmSpacing.ScreenHorizontal),
+                            horizontalArrangement = Arrangement.spacedBy(VgmSpacing.Md)
                         ) {
                             val crossfadeActive = settings.crossfadeSeconds > 0 || settings.gaplessPlayback
                             val crossfadeStatus = when {
@@ -264,7 +261,9 @@ fun SettingsScreen(
                                 isActive = crossfadeActive,
                                 activeColor = primaryColor,
                                 onClick = { showCrossfadeDialog = true },
-                                modifier = Modifier.weight(1f).testTag("quick_card_crossfade")
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("quick_card_crossfade")
                             )
 
                             QuickToggleTile(
@@ -278,7 +277,9 @@ fun SettingsScreen(
                                 isActive = settings.privateSession,
                                 activeColor = primaryColor,
                                 onClick = { onSetPrivateSession(!settings.privateSession) },
-                                modifier = Modifier.weight(1f).testTag("quick_card_private_session")
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("quick_card_private_session")
                             )
                         }
                     }
@@ -286,40 +287,24 @@ fun SettingsScreen(
 
                 if (filteredGroups.isEmpty()) {
                     item(key = "settings_no_matches", contentType = "empty") {
-                        Column(
+                        VgmQuietEmptyState(
+                            icon = Icons.Rounded.SearchOff,
+                            message = stringResource(R.string.settings_no_matches),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 24.dp, vertical = 40.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AutoAwesome,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(36.dp)
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Text(
-                                text = stringResource(R.string.settings_no_matches),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center
-                            )
-                        }
+                                .padding(top = VgmSpacing.Xl)
+                        )
                     }
                 } else {
-                    filteredGroups.forEachIndexed { groupIdx, group ->
+                    filteredGroups.forEach { group ->
                         item(key = "group_${group.title}", contentType = "settings_group") {
-                            FlatSettingsSection(
-                                group = group,
-                                showTopDivider = groupIdx > 0 || trimmedQuery.isEmpty()
-                            )
+                            SettingsGroupCardSection(group = group)
                         }
                     }
                 }
 
                 item(key = "settings_bottom_spacer", contentType = "spacer") {
-                    Spacer(modifier = Modifier.height(28.dp))
+                    Spacer(modifier = Modifier.height(VgmSpacing.Md))
                 }
             }
         }

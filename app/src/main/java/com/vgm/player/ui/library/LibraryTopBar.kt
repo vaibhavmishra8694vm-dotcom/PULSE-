@@ -2,20 +2,15 @@ package com.vgm.player.ui.library
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -24,12 +19,11 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Sort
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -57,9 +51,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.vgm.player.R
 import com.vgm.player.domain.model.SortOption
+import com.vgm.player.ui.components.VgmFilterPill
+import com.vgm.player.ui.components.vgmPressClickable
+import com.vgm.player.ui.theme.VgmIconSize
+import com.vgm.player.ui.theme.VgmMotion
+import com.vgm.player.ui.theme.VgmShapes
+import com.vgm.player.ui.theme.VgmSpacing
+import com.vgm.player.ui.theme.VgmTheme
 
 enum class LibraryFilterPill(val routeTag: String) {
     ALL("all"),
@@ -84,6 +84,8 @@ fun LibraryTopBar(
     onOpenDrawer: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val colors = VgmTheme.colors
+    val reduceMotion = VgmTheme.reduceMotion
     var sortMenuExpanded by remember { mutableStateOf(false) }
     val searchFocusRequester = remember { FocusRequester() }
 
@@ -96,7 +98,7 @@ fun LibraryTopBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
+            .background(colors.background)
             .statusBarsPadding(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -104,11 +106,14 @@ fun LibraryTopBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 720.dp)
-                .padding(horizontal = 8.dp, vertical = 6.dp)
+                .padding(horizontal = VgmSpacing.Sm, vertical = VgmSpacing.Xs)
         ) {
             AnimatedContent(
                 targetState = isSearchExpanded,
-                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(150)) },
+                transitionSpec = {
+                    fadeIn(VgmMotion.standardTween(reduceMotion)) togetherWith
+                        fadeOut(VgmMotion.fastTween(reduceMotion))
+                },
                 label = "top_bar_search_transition"
             ) { expanded ->
                 if (expanded) {
@@ -119,13 +124,14 @@ fun LibraryTopBar(
                         IconButton(
                             onClick = onCloseSearch,
                             modifier = Modifier
-                                .size(48.dp)
+                                .size(VgmIconSize.TouchTarget)
                                 .testTag("close_search_button")
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                                 contentDescription = stringResource(R.string.search_close_desc),
-                                tint = MaterialTheme.colorScheme.onSurface
+                                tint = colors.textPrimary,
+                                modifier = Modifier.size(VgmIconSize.Standard)
                             )
                         }
 
@@ -140,7 +146,7 @@ fun LibraryTopBar(
                                 Text(
                                     text = stringResource(R.string.search_songs_placeholder),
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = colors.textSecondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -149,7 +155,8 @@ fun LibraryTopBar(
                                 Icon(
                                     imageVector = Icons.Rounded.Search,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    tint = colors.textSecondary,
+                                    modifier = Modifier.size(VgmIconSize.Small)
                                 )
                             },
                             trailingIcon = {
@@ -159,22 +166,23 @@ fun LibraryTopBar(
                                         modifier = Modifier.testTag("clear_search_button")
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Default.Clear,
+                                            imageVector = Icons.Rounded.Close,
                                             contentDescription = stringResource(R.string.clear_search_desc),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            tint = colors.textSecondary,
+                                            modifier = Modifier.size(VgmIconSize.Small)
                                         )
                                     }
                                 }
                             },
                             singleLine = true,
-                            shape = CircleShape,
+                            shape = VgmShapes.Pill,
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                unfocusedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                focusedContainerColor = colors.surfaceElevated,
+                                unfocusedContainerColor = colors.surfaceElevated,
                                 focusedBorderColor = Color.Transparent,
                                 unfocusedBorderColor = Color.Transparent,
-                                focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                                unfocusedTextColor = MaterialTheme.colorScheme.onSurface
+                                focusedTextColor = colors.textPrimary,
+                                unfocusedTextColor = colors.textPrimary
                             ),
                             textStyle = MaterialTheme.typography.bodyMedium
                         )
@@ -183,18 +191,14 @@ fun LibraryTopBar(
                             IconButton(
                                 onClick = { sortMenuExpanded = true },
                                 modifier = Modifier
-                                    .size(48.dp)
+                                    .size(VgmIconSize.TouchTarget)
                                     .testTag("sort_menu_button")
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Rounded.Sort,
                                     contentDescription = stringResource(R.string.sort_menu_desc),
-                                    tint = if (sortMenuExpanded) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    },
-                                    modifier = Modifier.size(22.dp)
+                                    tint = if (sortMenuExpanded) colors.accent else colors.textPrimary,
+                                    modifier = Modifier.size(VgmIconSize.Standard)
                                 )
                             }
 
@@ -214,44 +218,40 @@ fun LibraryTopBar(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Circular 36.dp "V" avatar button inside 48.dp touch target
                         Box(
                             modifier = Modifier
-                                .size(48.dp)
+                                .size(VgmIconSize.TouchTarget)
                                 .clip(CircleShape)
-                                .clickable(onClick = onOpenDrawer)
+                                .vgmPressClickable(onClick = onOpenDrawer)
                                 .testTag("open_drawer_button"),
                             contentAlignment = Alignment.Center
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(36.dp)
+                                    .size(32.dp)
                                     .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary),
+                                    .background(colors.surfaceElevated),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = "V",
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontSize = 16.sp
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.SemiBold
                                     ),
-                                    color = MaterialTheme.colorScheme.onPrimary
+                                    color = colors.textPrimary
                                 )
                             }
                         }
 
-                        // Horizontally scrollable filter pills
                         Row(
                             modifier = Modifier
                                 .weight(1f)
                                 .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                .padding(horizontal = VgmSpacing.Xs),
+                            horizontalArrangement = Arrangement.spacedBy(VgmSpacing.Sm),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             LibraryFilterPill.entries.forEach { pill ->
-                                val isSelected = pill == selectedPill
                                 val label = when (pill) {
                                     LibraryFilterPill.ALL -> stringResource(R.string.filter_all)
                                     LibraryFilterPill.SONGS -> stringResource(R.string.tab_songs)
@@ -259,47 +259,41 @@ fun LibraryTopBar(
                                     LibraryFilterPill.ARTISTS -> stringResource(R.string.tab_artists)
                                     LibraryFilterPill.FAVORITES -> stringResource(R.string.filter_favorites_label)
                                 }
-                                SpotifyFilterPill(
+                                VgmFilterPill(
                                     label = label,
-                                    selected = isSelected,
+                                    selected = pill == selectedPill,
                                     onClick = { onSelectPill(pill) },
-                                    modifier = Modifier.testTag("filter_pill_${pill.routeTag}")
+                                    testTag = "filter_pill_${pill.routeTag}"
                                 )
                             }
                         }
 
-                        // Search icon button
                         IconButton(
                             onClick = onOpenSearch,
                             modifier = Modifier
-                                .size(48.dp)
+                                .size(VgmIconSize.TouchTarget)
                                 .testTag("open_search_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Search,
                                 contentDescription = stringResource(R.string.search_open_desc),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(22.dp)
+                                tint = colors.textPrimary,
+                                modifier = Modifier.size(VgmIconSize.Standard)
                             )
                         }
 
-                        // Sort icon button
                         Box {
                             IconButton(
                                 onClick = { sortMenuExpanded = true },
                                 modifier = Modifier
-                                    .size(48.dp)
+                                    .size(VgmIconSize.TouchTarget)
                                     .testTag("sort_menu_button")
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Rounded.Sort,
                                     contentDescription = stringResource(R.string.sort_menu_desc),
-                                    tint = if (sortMenuExpanded) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    },
-                                    modifier = Modifier.size(22.dp)
+                                    tint = if (sortMenuExpanded) colors.accent else colors.textPrimary,
+                                    modifier = Modifier.size(VgmIconSize.Standard)
                                 )
                             }
 
@@ -320,74 +314,15 @@ fun LibraryTopBar(
 
         AnimatedVisibility(
             visible = isRefreshing,
-            enter = fadeIn(),
-            exit = fadeOut()
+            enter = fadeIn(VgmMotion.fastTween(reduceMotion)),
+            exit = fadeOut(VgmMotion.fastTween(reduceMotion))
         ) {
             LinearProgressIndicator(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(2.dp),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant
-            )
-        }
-    }
-}
-
-@Composable
-private fun SpotifyFilterPill(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val backgroundColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.secondaryContainer
-        },
-        animationSpec = tween(durationMillis = 160),
-        label = "pill_bg"
-    )
-    val textColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.onPrimary
-        } else {
-            MaterialTheme.colorScheme.onSurface
-        },
-        animationSpec = tween(durationMillis = 160),
-        label = "pill_text"
-    )
-
-    // 48.dp touch height wrapping a crisp 32.dp fully rounded pill
-    Box(
-        modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .defaultMinSize(minHeight = 32.dp)
-                .clip(CircleShape)
-                .background(backgroundColor)
-                .clickable(onClick = onClick)
-                .padding(horizontal = 15.dp, vertical = 6.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    fontSize = 13.sp
-                ),
-                color = textColor,
-                maxLines = 1
+                color = colors.accent,
+                trackColor = colors.surfaceElevated
             )
         }
     }
@@ -400,6 +335,7 @@ private fun SortDropdownMenu(
     onSelectOption: (SortOption) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val colors = VgmTheme.colors
     val options = listOf(
         SortOption.TITLE_ASC to stringResource(R.string.sort_title_az),
         SortOption.TITLE_DESC to stringResource(R.string.sort_title_za),
@@ -412,8 +348,8 @@ private fun SortDropdownMenu(
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(16.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        shape = VgmShapes.Dialog,
+        containerColor = colors.surfaceElevated
     ) {
         options.forEach { (option, label) ->
             val isSelected = option == selectedOption
@@ -423,19 +359,16 @@ private fun SortDropdownMenu(
                         text = label,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (isSelected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        }
+                        color = if (isSelected) colors.accent else colors.textPrimary
                     )
                 },
                 trailingIcon = if (isSelected) {
                     {
                         Icon(
-                            imageVector = Icons.Default.Check,
+                            imageVector = Icons.Rounded.Check,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = colors.accent,
+                            modifier = Modifier.size(VgmIconSize.Small)
                         )
                     }
                 } else {

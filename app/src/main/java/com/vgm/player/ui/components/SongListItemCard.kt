@@ -9,7 +9,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,20 +20,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
-import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -62,6 +59,11 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.vgm.player.R
 import com.vgm.player.domain.model.Song
+import com.vgm.player.ui.theme.VgmIconSize
+import com.vgm.player.ui.theme.VgmShapes
+import com.vgm.player.ui.theme.VgmSpacing
+import com.vgm.player.ui.theme.VgmTextStyles
+import com.vgm.player.ui.theme.VgmTheme
 
 @Composable
 fun SongListItemCard(
@@ -78,6 +80,7 @@ fun SongListItemCard(
     onDelete: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val colors = VgmTheme.colors
     val placeholderPainter = painterResource(id = R.drawable.ic_music_note_placeholder)
     var menuExpanded by remember { mutableStateOf(false) }
 
@@ -86,24 +89,35 @@ fun SongListItemCard(
             .data(song.albumArtUri)
             .crossfade(false)
             .bitmapConfig(Bitmap.Config.RGB_565)
-            .size(144)
+            .size(168)
             .build()
+    }
+
+    val artistColor = if (colors.isDark) {
+        colors.textPrimary.copy(alpha = 0.60f)
+    } else {
+        colors.textSecondary
     }
 
     Row(
         modifier = modifier
             .fillMaxWidth()
             .background(Color.Transparent)
-            .clickable(onClick = onClick)
-            .padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp)
+            .vgmQuietRowClickable(onClick = onClick)
+            .padding(
+                start = VgmSpacing.ScreenHorizontal,
+                top = VgmSpacing.Sm,
+                bottom = VgmSpacing.Sm,
+                end = VgmSpacing.Xs
+            )
             .testTag("song_item_${song.id}"),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(50.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .size(56.dp)
+                .clip(VgmShapes.Small)
+                .background(colors.surfaceElevated)
         ) {
             AsyncImage(
                 model = imageRequest,
@@ -118,7 +132,7 @@ fun SongListItemCard(
             )
         }
 
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(VgmSpacing.Md))
 
         Column(
             modifier = Modifier.weight(1f),
@@ -126,14 +140,10 @@ fun SongListItemCard(
         ) {
             Text(
                 text = song.title,
-                style = MaterialTheme.typography.titleMedium.copy(
+                style = VgmTextStyles.SongTitle.copy(
                     fontWeight = if (isCurrentSong) FontWeight.SemiBold else FontWeight.Medium
                 ),
-                color = if (isCurrentSong) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
+                color = if (isCurrentSong) colors.accent else colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTag("song_title_${song.id}")
@@ -148,18 +158,18 @@ fun SongListItemCard(
                 if (isCurrentSong) {
                     AnimatedEqualizerIndicator(
                         isPlaying = isPlaying,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = colors.accent,
                         description = stringResource(R.string.now_playing_indicator_desc),
                         modifier = Modifier
-                            .size(14.dp)
+                            .size(12.dp)
                             .testTag("song_playing_icon_${song.id}")
                     )
                 }
 
                 Text(
                     text = song.artist,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = VgmTextStyles.SongSubtitle,
+                    color = artistColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("song_artist_${song.id}")
@@ -167,14 +177,14 @@ fun SongListItemCard(
             }
         }
 
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.width(VgmSpacing.Sm))
 
         Text(
             text = song.formattedDuration,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = VgmTextStyles.TabularDuration,
+            color = colors.textTertiary,
             modifier = Modifier
-                .padding(horizontal = 4.dp)
+                .padding(horizontal = VgmSpacing.Xs)
                 .testTag("song_duration_${song.id}")
         )
 
@@ -182,29 +192,31 @@ fun SongListItemCard(
             IconButton(
                 onClick = { menuExpanded = true },
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(VgmIconSize.TouchTarget)
                     .testTag("song_menu_button_${song.id}")
             ) {
                 Icon(
-                    imageVector = Icons.Default.MoreVert,
+                    imageVector = Icons.Rounded.MoreVert,
                     contentDescription = stringResource(R.string.song_options_desc, song.title),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = colors.textTertiary,
+                    modifier = Modifier.size(VgmIconSize.Small)
                 )
             }
 
             DropdownMenu(
                 expanded = menuExpanded,
                 onDismissRequest = { menuExpanded = false },
-                shape = RoundedCornerShape(16.dp),
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                shape = VgmShapes.Dialog,
+                containerColor = colors.surfaceElevated
             ) {
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.menu_play_next)) },
+                    text = { Text(stringResource(R.string.menu_play_next), color = colors.textPrimary) },
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.PlaylistPlay,
+                            imageVector = Icons.AutoMirrored.Rounded.PlaylistPlay,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(VgmIconSize.Small)
                         )
                     },
                     onClick = {
@@ -214,12 +226,13 @@ fun SongListItemCard(
                     modifier = Modifier.testTag("menu_play_next_${song.id}")
                 )
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.menu_add_to_queue)) },
+                    text = { Text(stringResource(R.string.menu_add_to_queue), color = colors.textPrimary) },
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
+                            imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(VgmIconSize.Small)
                         )
                     },
                     onClick = {
@@ -230,12 +243,13 @@ fun SongListItemCard(
                 )
                 if (onAddToPlaylist != null) {
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.menu_add_to_playlist)) },
+                        text = { Text(stringResource(R.string.menu_add_to_playlist), color = colors.textPrimary) },
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                                imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(VgmIconSize.Small)
                             )
                         },
                         onClick = {
@@ -246,12 +260,13 @@ fun SongListItemCard(
                     )
                 }
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.menu_song_info)) },
+                    text = { Text(stringResource(R.string.menu_song_info), color = colors.textPrimary) },
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Default.Info,
+                            imageVector = Icons.Outlined.Info,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(VgmIconSize.Small)
                         )
                     },
                     onClick = {
@@ -261,12 +276,13 @@ fun SongListItemCard(
                     modifier = Modifier.testTag("menu_song_info_${song.id}")
                 )
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.menu_share)) },
+                    text = { Text(stringResource(R.string.menu_share), color = colors.textPrimary) },
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Default.Share,
+                            imageVector = Icons.Outlined.Share,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(VgmIconSize.Small)
                         )
                     },
                     onClick = {
@@ -280,14 +296,15 @@ fun SongListItemCard(
                         text = {
                             Text(
                                 text = stringResource(R.string.menu_delete),
-                                color = MaterialTheme.colorScheme.error
+                                color = colors.destructive
                             )
                         },
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Default.Delete,
+                                imageVector = Icons.Outlined.Delete,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error
+                                tint = colors.destructive,
+                                modifier = Modifier.size(VgmIconSize.Small)
                             )
                         },
                         onClick = {
@@ -309,7 +326,8 @@ private fun AnimatedEqualizerIndicator(
     description: String,
     modifier: Modifier = Modifier
 ) {
-    val barFractions = if (isPlaying) {
+    val reduceMotion = VgmTheme.reduceMotion
+    val barFractions = if (isPlaying && !reduceMotion) {
         val transition = rememberInfiniteTransition(label = "eq_bars")
         val bar1 by transition.animateFloat(
             initialValue = 0.28f,

@@ -98,30 +98,36 @@ internal fun LibraryDialogs(
     }
 
     songPendingDelete?.let { targetSong ->
+        val colors = com.vgm.player.ui.theme.VgmTheme.colors
         AlertDialog(
             onDismissRequest = onDismissSongDelete,
-            shape = RoundedCornerShape(24.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = com.vgm.player.ui.theme.VgmShapes.Dialog,
+            containerColor = colors.surfaceElevated,
             title = {
                 Text(
                     text = stringResource(R.string.delete_song_dialog_title),
-                    style = MaterialTheme.typography.titleLarge
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.textPrimary
                 )
             },
             text = {
                 Text(
                     text = stringResource(R.string.delete_song_dialog_body, targetSong.title),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = colors.textSecondary
                 )
             },
             confirmButton = {
-                TextButton(
+                androidx.compose.material3.Button(
                     onClick = {
                         onDismissSongDelete()
                         onDeleteSongConfirmed(targetSong)
                     },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    shape = com.vgm.player.ui.theme.VgmShapes.Pill,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.destructive,
+                        contentColor = colors.onAccent
+                    ),
                     modifier = Modifier.testTag("delete_song_confirm_button")
                 ) {
                     Text(stringResource(R.string.delete_button))
@@ -132,7 +138,7 @@ internal fun LibraryDialogs(
                     onClick = onDismissSongDelete,
                     modifier = Modifier.testTag("delete_song_cancel_button")
                 ) {
-                    Text(stringResource(R.string.cancel_button))
+                    Text(stringResource(R.string.cancel_button), color = colors.textSecondary)
                 }
             }
         )

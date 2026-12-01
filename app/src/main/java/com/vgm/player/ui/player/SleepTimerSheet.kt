@@ -1,10 +1,12 @@
 package com.vgm.player.ui.player
 
-import androidx.compose.foundation.clickable
+import android.view.HapticFeedbackConstants
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -12,17 +14,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bedtime
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material.icons.filled.TimerOff
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.TimerOff
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -35,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -42,6 +42,13 @@ import androidx.compose.ui.unit.dp
 import com.vgm.player.R
 import com.vgm.player.domain.model.SleepTimerMode
 import com.vgm.player.domain.model.SleepTimerState
+import com.vgm.player.ui.components.VgmSheetDragHandle
+import com.vgm.player.ui.components.vgmQuietRowClickable
+import com.vgm.player.ui.theme.VgmIconSize
+import com.vgm.player.ui.theme.VgmShapes
+import com.vgm.player.ui.theme.VgmSpacing
+import com.vgm.player.ui.theme.VgmTextStyles
+import com.vgm.player.ui.theme.VgmTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -53,15 +60,19 @@ fun SleepTimerSheet(
     onCancelTimer: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val colors = VgmTheme.colors
+    val effectiveAccent = colors.accent
+    val view = LocalView.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val presetMinutes = listOf(10, 15, 30, 45, 60)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = VgmShapes.SheetTop,
+        containerColor = colors.surfaceElevated,
+        contentColor = colors.textPrimary,
+        dragHandle = { VgmSheetDragHandle() },
         modifier = Modifier.testTag("sleep_timer_sheet")
     ) {
         Column(
@@ -69,35 +80,37 @@ fun SleepTimerSheet(
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = VgmSpacing.ScreenHorizontal)
+                .padding(bottom = VgmSpacing.Xl),
+            verticalArrangement = Arrangement.spacedBy(VgmSpacing.Xs)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = VgmSpacing.Xs, vertical = VgmSpacing.Sm),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(VgmSpacing.Md)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Bedtime,
+                        imageVector = Icons.Rounded.Bedtime,
                         contentDescription = null,
-                        tint = accentColor,
-                        modifier = Modifier.size(26.dp)
+                        tint = effectiveAccent,
+                        modifier = Modifier.size(VgmIconSize.Standard)
                     )
                     Column {
                         Text(
                             text = stringResource(R.string.sleep_timer_title),
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface
+                            style = MaterialTheme.typography.titleLarge,
+                            color = colors.textPrimary
                         )
                         Text(
                             text = stringResource(R.string.sleep_timer_subtitle),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = colors.textSecondary
                         )
                     }
                 }
@@ -109,31 +122,28 @@ fun SleepTimerSheet(
                         sleepTimer.formatDetailedRemaining().orEmpty()
                     }
                     Surface(
-                        color = accentColor.copy(alpha = 0.14f),
-                        shape = CircleShape
+                        color = effectiveAccent.copy(alpha = 0.14f),
+                        shape = VgmShapes.Pill
                     ) {
                         Text(
                             text = badgeText,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = accentColor,
-                            fontWeight = FontWeight.SemiBold,
+                            style = VgmTextStyles.TabularBadge.copy(fontWeight = FontWeight.SemiBold),
+                            color = effectiveAccent,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                         )
                     }
                 }
             }
 
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = 6.dp),
-                color = MaterialTheme.colorScheme.outlineVariant
-            )
+            Spacer(modifier = Modifier.height(VgmSpacing.Xs))
 
             SleepTimerOptionRow(
                 label = stringResource(R.string.sleep_timer_off),
-                icon = Icons.Default.TimerOff,
+                icon = Icons.Rounded.TimerOff,
                 selected = !sleepTimer.isActive,
-                accentColor = accentColor,
+                accentColor = effectiveAccent,
                 onClick = {
+                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                     onCancelTimer()
                     onDismiss()
                 },
@@ -146,10 +156,11 @@ fun SleepTimerSheet(
                     sleepTimer.totalDurationMs == expectedTotalMs
                 SleepTimerOptionRow(
                     label = stringResource(R.string.sleep_timer_minutes, minutes),
-                    icon = Icons.Default.Timer,
+                    icon = Icons.Rounded.Timer,
                     selected = isSelected,
-                    accentColor = accentColor,
+                    accentColor = effectiveAccent,
                     onClick = {
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                         onSelectMinutes(minutes)
                         onDismiss()
                     },
@@ -159,17 +170,18 @@ fun SleepTimerSheet(
 
             SleepTimerOptionRow(
                 label = stringResource(R.string.sleep_timer_end_of_track),
-                icon = Icons.Default.MusicNote,
+                icon = Icons.Rounded.MusicNote,
                 selected = sleepTimer.mode == SleepTimerMode.END_OF_TRACK,
-                accentColor = accentColor,
+                accentColor = effectiveAccent,
                 onClick = {
+                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                     onSelectEndOfTrack()
                     onDismiss()
                 },
                 modifier = Modifier.testTag("sleep_timer_option_end_of_track")
             )
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(VgmSpacing.Xs))
         }
     }
 }
@@ -183,46 +195,42 @@ private fun SleepTimerOptionRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val rowShape = RoundedCornerShape(14.dp)
-    Surface(
+    val colors = VgmTheme.colors
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(rowShape)
-            .clickable(onClick = onClick),
-        shape = rowShape,
-        color = if (selected) accentColor.copy(alpha = 0.14f) else Color.Transparent
+            .defaultMinSize(minHeight = 52.dp)
+            .clip(VgmShapes.Medium)
+            .background(if (selected) accentColor.copy(alpha = 0.12f) else Color.Transparent)
+            .vgmQuietRowClickable(onClick = onClick)
+            .padding(horizontal = VgmSpacing.Lg, vertical = VgmSpacing.Md),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = if (selected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(14.dp))
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (selected) accentColor else MaterialTheme.colorScheme.onSurface
-                )
-            }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) accentColor else colors.textSecondary,
+                modifier = Modifier.size(VgmIconSize.Small)
+            )
+            Spacer(modifier = Modifier.width(VgmSpacing.Lg))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                ),
+                color = if (selected) accentColor else colors.textPrimary
+            )
+        }
 
-            if (selected) {
-                Icon(
-                    imageVector = Icons.Default.Check,
-                    contentDescription = null,
-                    tint = accentColor,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
+        if (selected) {
+            Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = null,
+                tint = accentColor,
+                modifier = Modifier.size(VgmIconSize.Small)
+            )
         }
     }
 }

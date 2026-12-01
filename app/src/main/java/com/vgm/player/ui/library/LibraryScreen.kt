@@ -71,6 +71,8 @@ import com.vgm.player.ui.components.VgmBottomDock
 import com.vgm.player.ui.components.VgmBottomTab
 import com.vgm.player.ui.drawer.VgmNavigationDrawerSheet
 import com.vgm.player.ui.player.MiniPlayerBar
+import com.vgm.player.ui.theme.VgmShapes
+import com.vgm.player.ui.theme.VgmTheme
 import com.vgm.player.ui.videos.VideoFilterPill
 import com.vgm.player.ui.videos.VideosUiState
 import com.vgm.player.ui.videos.player.engine.VideoEnginePreference
@@ -547,16 +549,17 @@ fun LibraryScreen(
                         },
                         modifier = Modifier.align(Alignment.BottomCenter),
                         snackbarContent = {
+                            val themeColors = VgmTheme.colors
                             SnackbarHost(
                                 hostState = snackbarHostState,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                             ) { data ->
                                 Snackbar(
                                     snackbarData = data,
-                                    shape = RoundedCornerShape(12.dp),
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    contentColor = MaterialTheme.colorScheme.onSurface,
-                                    actionColor = MaterialTheme.colorScheme.primary
+                                    shape = VgmShapes.Medium,
+                                    containerColor = themeColors.snackbarBackground,
+                                    contentColor = themeColors.snackbarContent,
+                                    actionColor = themeColors.accent
                                 )
                             }
                         },
@@ -567,6 +570,7 @@ fun LibraryScreen(
                                 playerState = playerState,
                                 isLiked = isMiniLiked,
                                 hasBottomNavBelow = true,
+                                useDynamicColors = uiState.settings.dynamicAlbumArtColors,
                                 playbackPositionMsFlow = playbackPositionMsFlow,
                                 onTogglePlayPause = onTogglePlayPause,
                                 onToggleFavorite = { activeMiniSong?.let { onToggleFavorite(it) {} } },

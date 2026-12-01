@@ -3,7 +3,6 @@ package com.vgm.player.ui.drawer
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,14 +21,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,8 +41,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
@@ -53,6 +48,12 @@ import coil.request.ImageRequest
 import com.vgm.player.R
 import com.vgm.player.domain.model.RecentPlayRecord
 import com.vgm.player.ui.components.AmbientGlassBackground
+import com.vgm.player.ui.components.VgmQuietEmptyState
+import com.vgm.player.ui.components.vgmQuietRowClickable
+import com.vgm.player.ui.theme.VgmIconSize
+import com.vgm.player.ui.theme.VgmShapes
+import com.vgm.player.ui.theme.VgmSpacing
+import com.vgm.player.ui.theme.VgmTheme
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -66,6 +67,8 @@ fun RecentsScreen(
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
+
+    val colors = VgmTheme.colors
 
     Box(
         modifier = modifier
@@ -84,34 +87,34 @@ fun RecentsScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                    .padding(horizontal = VgmSpacing.Sm, vertical = VgmSpacing.Sm),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(
                     onClick = onBack,
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(VgmIconSize.TouchTarget)
                         .testTag("recents_back_button")
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = stringResource(R.string.back_button_desc),
-                        tint = MaterialTheme.colorScheme.onSurface
+                        tint = colors.textPrimary
                     )
                 }
 
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(VgmSpacing.Xs))
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.recents_title),
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface
+                        style = MaterialTheme.typography.titleLarge,
+                        color = colors.textPrimary
                     )
                     Text(
                         text = "${recentPlays.size} recent plays",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = colors.textSecondary
                     )
                 }
 
@@ -123,62 +126,36 @@ fun RecentsScreen(
                         Icon(
                             imageVector = Icons.Rounded.DeleteOutline,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
+                            tint = colors.destructive,
+                            modifier = Modifier.size(VgmIconSize.Compact)
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(VgmSpacing.Xs))
                         Text(
                             text = stringResource(R.string.recents_clear_button),
-                            color = MaterialTheme.colorScheme.primary
+                            color = colors.destructive
                         )
                     }
                 }
             }
 
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-            )
-
             if (recentPlays.isEmpty()) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(24.dp),
+                    modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(28.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.History,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(46.dp)
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = stringResource(R.string.recents_empty_title),
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = stringResource(R.string.recents_empty_body),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
-                    }
+                    VgmQuietEmptyState(
+                        icon = Icons.Rounded.History,
+                        message = stringResource(R.string.recents_empty_title),
+                        supportingText = stringResource(R.string.recents_empty_body)
+                    )
                 }
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(
+                        horizontal = VgmSpacing.Sm,
+                        vertical = VgmSpacing.Sm
+                    ),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     items(
@@ -191,7 +168,9 @@ fun RecentsScreen(
                             onClick = { onPlayRecent(record) }
                         )
                     }
-                    item(key = "recents_bottom_spacer", contentType = "spacer") { Spacer(modifier = Modifier.height(24.dp)) }
+                    item(key = "recents_bottom_spacer", contentType = "spacer") {
+                        Spacer(modifier = Modifier.height(VgmSpacing.Xl))
+                    }
                 }
             }
         }
@@ -204,20 +183,22 @@ private fun RecentPlayRow(
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
+    val colors = VgmTheme.colors
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .clip(VgmShapes.Medium)
+            .vgmQuietRowClickable(onClick = onClick)
+            .padding(horizontal = VgmSpacing.Md, vertical = 10.dp)
             .testTag("recent_item_${record.historyId}"),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
                 .size(48.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainer),
+                .clip(VgmShapes.Small)
+                .background(colors.surface),
             contentAlignment = Alignment.Center
         ) {
             if (!record.albumArtUri.isNullOrBlank()) {
@@ -234,22 +215,22 @@ private fun RecentPlayRow(
                     contentDescription = record.title,
                     contentScale = ContentScale.Crop,
                     error = {
-                        Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = colors.textTertiary)
                     },
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = colors.textTertiary)
             }
         }
 
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(VgmSpacing.Md))
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = record.title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -257,7 +238,7 @@ private fun RecentPlayRow(
             Text(
                 text = "${record.artist} • ${formatPlayedTimestamp(record.playedAtMs)}",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = colors.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -266,7 +247,8 @@ private fun RecentPlayRow(
         Icon(
             imageVector = Icons.Rounded.PlayArrow,
             contentDescription = stringResource(R.string.mini_player_play_desc),
-            tint = MaterialTheme.colorScheme.primary
+            tint = colors.textSecondary,
+            modifier = Modifier.size(VgmIconSize.Small)
         )
     }
 }

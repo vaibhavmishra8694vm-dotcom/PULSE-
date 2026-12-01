@@ -2,7 +2,6 @@ package com.vgm.player.ui.player
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -26,9 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -47,7 +44,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -59,7 +55,10 @@ import com.vgm.player.domain.model.Song
 import com.vgm.player.domain.model.SongLyrics
 import com.vgm.player.player.AudioOutputCategory
 import com.vgm.player.player.AudioOutputHelper
-import com.vgm.player.ui.components.AmbientGlassBackground
+import com.vgm.player.ui.theme.VgmMotion
+import com.vgm.player.ui.theme.VgmShapes
+import com.vgm.player.ui.theme.VgmSpacing
+import com.vgm.player.ui.theme.VgmTheme
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
@@ -121,6 +120,8 @@ fun NowPlayingScreen(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val themeColors = VgmTheme.colors
+    val reduceMotion = VgmTheme.reduceMotion
     val colors = rememberDynamicNowPlayingColors(
         albumArtUri = currentSong.albumArtUri,
         enabled = dynamicAlbumArtColors
@@ -149,20 +150,11 @@ fun NowPlayingScreen(
 
     val isLiked = currentSong.id in likedSongIds
 
-    val hasDynamicTint = dynamicAlbumArtColors && !currentSong.albumArtUri.isNullOrBlank()
-    val verticalTintOverlay = if (hasDynamicTint) {
-        Brush.verticalGradient(
-            colors = listOf(
-                colors.backgroundTop.copy(alpha = 0.55f),
-                colors.backgroundMiddle.copy(alpha = 0.25f),
-                Color.Transparent
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(Color.Transparent, Color.Transparent)
-        )
-    }
+    val backdropBrush = Brush.verticalGradient(
+        0.0f to colors.backgroundTop,
+        0.52f to colors.backgroundMiddle,
+        1.0f to colors.backgroundBottom
+    )
 
     val handleLikeClick: () -> Unit = {
         onToggleFavorite(currentSong) { nowLiked ->
@@ -215,273 +207,265 @@ fun NowPlayingScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
+            .background(backdropBrush)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
             .testTag("now_playing_screen")
     ) {
-        AmbientGlassBackground(
-            dynamicGlowColor = if (hasDynamicTint) colors.accent else null,
-            glowIntensity = if (hasDynamicTint) 1.15f else 0f
-        )
-
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .background(verticalTintOverlay)
-                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = VgmSpacing.ScreenHorizontal, vertical = VgmSpacing.Xs)
         ) {
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 18.dp, vertical = 6.dp)
-            ) {
-                val isLandscape = maxWidth > maxHeight
+            val isLandscape = maxWidth > maxHeight
 
-                if (isLandscape) {
-                    val maxArtSize = (maxHeight - 84.dp).coerceIn(140.dp, 290.dp)
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        NowPlayingTopBar(
-                            playbackSource = playerState.playbackSource,
-                            repeatMode = playerState.repeatMode,
-                            accentColor = colors.accent,
-                            onClose = onClose,
-                            onCycleRepeatMode = onCycleRepeatMode,
-                            onShowSongInfo = { onShowSongInfo(currentSong) },
-                            onGoToAlbum = { onGoToAlbum(currentSong) },
-                            onGoToArtist = { onGoToArtist(currentSong) },
-                            onAddToPlaylist = { onAddToPlaylist(currentSong) },
-                            onDelete = { onDeleteSong(currentSong) }
-                        )
+            if (isLandscape) {
+                val maxArtSize = (maxHeight - 84.dp).coerceIn(140.dp, 290.dp)
+                Column(modifier = Modifier.fillMaxSize()) {
+                    NowPlayingTopBar(
+                        playbackSource = playerState.playbackSource,
+                        repeatMode = playerState.repeatMode,
+                        accentColor = colors.accent,
+                        onClose = onClose,
+                        onCycleRepeatMode = onCycleRepeatMode,
+                        onShowSongInfo = { onShowSongInfo(currentSong) },
+                        onGoToAlbum = { onGoToAlbum(currentSong) },
+                        onGoToArtist = { onGoToArtist(currentSong) },
+                        onAddToPlaylist = { onAddToPlaylist(currentSong) },
+                        onDelete = { onDeleteSong(currentSong) }
+                    )
 
-                        Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(VgmSpacing.Sm))
 
-                        Row(
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(VgmSpacing.Xl)
+                    ) {
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(20.dp)
+                                .weight(0.42f)
+                                .fillMaxHeight(),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(
+                            NowPlayingArtwork(
+                                song = currentSong,
+                                accentColor = colors.accent,
+                                glowColor = colors.glowColor,
+                                slideDirection = slideDirection,
+                                onSwipeNext = {
+                                    slideDirection = 1
+                                    onNext()
+                                },
+                                onSwipePrevious = {
+                                    slideDirection = -1
+                                    onPrevious()
+                                },
+                                onDoubleTapPlayPause = onTogglePlayPause,
                                 modifier = Modifier
-                                    .weight(0.42f)
-                                    .fillMaxHeight(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                NowPlayingArtwork(
-                                    song = currentSong,
-                                    accentColor = colors.accent,
-                                    slideDirection = slideDirection,
-                                    onSwipeNext = {
-                                        slideDirection = 1
-                                        onNext()
-                                    },
-                                    onSwipePrevious = {
-                                        slideDirection = -1
-                                        onPrevious()
-                                    },
-                                    onDoubleTapPlayPause = onTogglePlayPause,
-                                    modifier = Modifier
-                                        .size(maxArtSize)
-                                        .aspectRatio(1f)
-                                )
-                            }
+                                    .size(maxArtSize)
+                                    .aspectRatio(1f)
+                            )
+                        }
 
-                            Column(
-                                modifier = Modifier
-                                    .weight(0.58f)
-                                    .fillMaxHeight()
-                                    .verticalScroll(rememberScrollState()),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                NowPlayingTrackInfoRow(
-                                    song = currentSong,
-                                    isLiked = isLiked,
-                                    accentColor = colors.accent,
-                                    onToggleLike = handleLikeClick,
-                                    onExcludeTrack = handleExcludeClick,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
+                        Column(
+                            modifier = Modifier
+                                .weight(0.58f)
+                                .fillMaxHeight()
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(VgmSpacing.Md),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            NowPlayingTrackInfoRow(
+                                song = currentSong,
+                                isLiked = isLiked,
+                                accentColor = colors.accent,
+                                onToggleLike = handleLikeClick,
+                                onExcludeTrack = handleExcludeClick,
+                                modifier = Modifier.fillMaxWidth()
+                            )
 
-                                NowPlayingControlDeck(
-                                    song = currentSong,
-                                    playerState = playerState,
-                                    accentColor = colors.accent,
-                                    onAccentColor = colors.onAccent,
-                                    activeCategory = activeOutputCategory,
-                                    playButtonSize = 62.dp,
-                                    onSeekTo = onSeekTo,
-                                    onToggleShuffle = onToggleShuffle,
-                                    onOpenSleepTimer = { showSleepTimerSheet = true },
-                                    onPrevious = {
-                                        slideDirection = -1
-                                        onPrevious()
-                                    },
-                                    onTogglePlayPause = onTogglePlayPause,
-                                    onNext = {
-                                        slideDirection = 1
-                                        onNext()
-                                    },
-                                    onOpenAudioOutput = { showAudioOutputDialog = true },
-                                    onShare = { onShare(currentSong) },
-                                    onOpenQueue = onOpenQueue,
-                                    playbackPositionMsFlow = playbackPositionMsFlow,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
+                            NowPlayingControlDeck(
+                                song = currentSong,
+                                playerState = playerState,
+                                accentColor = colors.accent,
+                                onAccentColor = colors.onAccent,
+                                activeCategory = activeOutputCategory,
+                                playButtonSize = 60.dp,
+                                onSeekTo = onSeekTo,
+                                onToggleShuffle = onToggleShuffle,
+                                onOpenSleepTimer = { showSleepTimerSheet = true },
+                                onPrevious = {
+                                    slideDirection = -1
+                                    onPrevious()
+                                },
+                                onTogglePlayPause = onTogglePlayPause,
+                                onNext = {
+                                    slideDirection = 1
+                                    onNext()
+                                },
+                                onOpenAudioOutput = { showAudioOutputDialog = true },
+                                onShare = { onShare(currentSong) },
+                                onOpenQueue = onOpenQueue,
+                                playbackPositionMsFlow = playbackPositionMsFlow,
+                                modifier = Modifier.fillMaxWidth()
+                            )
 
-                                LyricsPreviewCard(
-                                    lyrics = songLyrics,
-                                    fallbackPositionMs = playerState.positionMs,
-                                    playbackPositionMsFlow = playbackPositionMsFlow,
-                                    onClick = { showFullLyrics = true },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
+                            LyricsPreviewCard(
+                                lyrics = songLyrics,
+                                fallbackPositionMs = playerState.positionMs,
+                                playbackPositionMsFlow = playbackPositionMsFlow,
+                                onClick = { showFullLyrics = true },
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
                     }
-                } else {
-                    val artworkSize = minOf(maxWidth - 24.dp, maxHeight * 0.37f, 340.dp)
-                        .coerceAtLeast(156.dp)
+                }
+            } else {
+                val artworkSize = minOf(maxWidth - 16.dp, maxHeight * 0.40f, 356.dp)
+                    .coerceAtLeast(164.dp)
 
-                    Column(
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 560.dp)
+                        .align(Alignment.Center)
+                        .verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    NowPlayingTopBar(
+                        playbackSource = playerState.playbackSource,
+                        repeatMode = playerState.repeatMode,
+                        accentColor = colors.accent,
+                        onClose = onClose,
+                        onCycleRepeatMode = onCycleRepeatMode,
+                        onShowSongInfo = { onShowSongInfo(currentSong) },
+                        onGoToAlbum = { onGoToAlbum(currentSong) },
+                        onGoToArtist = { onGoToArtist(currentSong) },
+                        onAddToPlaylist = { onAddToPlaylist(currentSong) },
+                        onDelete = { onDeleteSong(currentSong) }
+                    )
+
+                    Spacer(modifier = Modifier.height(VgmSpacing.Lg))
+
+                    NowPlayingArtwork(
+                        song = currentSong,
+                        accentColor = colors.accent,
+                        glowColor = colors.glowColor,
+                        slideDirection = slideDirection,
+                        onSwipeNext = {
+                            slideDirection = 1
+                            onNext()
+                        },
+                        onSwipePrevious = {
+                            slideDirection = -1
+                            onPrevious()
+                        },
+                        onDoubleTapPlayPause = onTogglePlayPause,
                         modifier = Modifier
-                            .fillMaxSize()
-                            .widthIn(max = 560.dp)
-                            .align(Alignment.Center)
-                            .verticalScroll(rememberScrollState()),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        NowPlayingTopBar(
-                            playbackSource = playerState.playbackSource,
-                            repeatMode = playerState.repeatMode,
-                            accentColor = colors.accent,
-                            onClose = onClose,
-                            onCycleRepeatMode = onCycleRepeatMode,
-                            onShowSongInfo = { onShowSongInfo(currentSong) },
-                            onGoToAlbum = { onGoToAlbum(currentSong) },
-                            onGoToArtist = { onGoToArtist(currentSong) },
-                            onAddToPlaylist = { onAddToPlaylist(currentSong) },
-                            onDelete = { onDeleteSong(currentSong) }
-                        )
+                            .size(artworkSize)
+                            .aspectRatio(1f)
+                    )
 
-                        Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(VgmSpacing.Xl))
 
-                        NowPlayingArtwork(
-                            song = currentSong,
-                            accentColor = colors.accent,
-                            slideDirection = slideDirection,
-                            onSwipeNext = {
-                                slideDirection = 1
-                                onNext()
-                            },
-                            onSwipePrevious = {
-                                slideDirection = -1
-                                onPrevious()
-                            },
-                            onDoubleTapPlayPause = onTogglePlayPause,
-                            modifier = Modifier
-                                .size(artworkSize)
-                                .aspectRatio(1f)
-                        )
+                    NowPlayingTrackInfoRow(
+                        song = currentSong,
+                        isLiked = isLiked,
+                        accentColor = colors.accent,
+                        onToggleLike = handleLikeClick,
+                        onExcludeTrack = handleExcludeClick,
+                        modifier = Modifier.fillMaxWidth()
+                    )
 
-                        Spacer(modifier = Modifier.height(20.dp))
+                    Spacer(modifier = Modifier.height(VgmSpacing.Md))
 
-                        NowPlayingTrackInfoRow(
-                            song = currentSong,
-                            isLiked = isLiked,
-                            accentColor = colors.accent,
-                            onToggleLike = handleLikeClick,
-                            onExcludeTrack = handleExcludeClick,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                    NowPlayingControlDeck(
+                        song = currentSong,
+                        playerState = playerState,
+                        accentColor = colors.accent,
+                        onAccentColor = colors.onAccent,
+                        activeCategory = activeOutputCategory,
+                        playButtonSize = 66.dp,
+                        onSeekTo = onSeekTo,
+                        onToggleShuffle = onToggleShuffle,
+                        onOpenSleepTimer = { showSleepTimerSheet = true },
+                        onPrevious = {
+                            slideDirection = -1
+                            onPrevious()
+                        },
+                        onTogglePlayPause = onTogglePlayPause,
+                        onNext = {
+                            slideDirection = 1
+                            onNext()
+                        },
+                        onOpenAudioOutput = { showAudioOutputDialog = true },
+                        onShare = { onShare(currentSong) },
+                        onOpenQueue = onOpenQueue,
+                        playbackPositionMsFlow = playbackPositionMsFlow,
+                        modifier = Modifier.fillMaxWidth()
+                    )
 
-                        Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(VgmSpacing.Lg))
 
-                        NowPlayingControlDeck(
-                            song = currentSong,
-                            playerState = playerState,
-                            accentColor = colors.accent,
-                            onAccentColor = colors.onAccent,
-                            activeCategory = activeOutputCategory,
-                            playButtonSize = 68.dp,
-                            onSeekTo = onSeekTo,
-                            onToggleShuffle = onToggleShuffle,
-                            onOpenSleepTimer = { showSleepTimerSheet = true },
-                            onPrevious = {
-                                slideDirection = -1
-                                onPrevious()
-                            },
-                            onTogglePlayPause = onTogglePlayPause,
-                            onNext = {
-                                slideDirection = 1
-                                onNext()
-                            },
-                            onOpenAudioOutput = { showAudioOutputDialog = true },
-                            onShare = { onShare(currentSong) },
-                            onOpenQueue = onOpenQueue,
-                            playbackPositionMsFlow = playbackPositionMsFlow,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                    LyricsPreviewCard(
+                        lyrics = songLyrics,
+                        fallbackPositionMs = playerState.positionMs,
+                        playbackPositionMsFlow = playbackPositionMsFlow,
+                        onClick = { showFullLyrics = true },
+                        modifier = Modifier.fillMaxWidth()
+                    )
 
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        LyricsPreviewCard(
-                            lyrics = songLyrics,
-                            fallbackPositionMs = playerState.positionMs,
-                            playbackPositionMsFlow = playbackPositionMsFlow,
-                            onClick = { showFullLyrics = true },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        Spacer(modifier = Modifier.height(16.dp))
-                    }
+                    Spacer(modifier = Modifier.height(VgmSpacing.Lg))
                 }
             }
+        }
 
-            SnackbarHost(
-                hostState = snackbarHostState,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-            ) { data ->
-                Snackbar(
-                    snackbarData = data,
-                    shape = RoundedCornerShape(20.dp),
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    actionColor = colors.accent
-                )
-            }
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = VgmSpacing.ScreenHorizontal, vertical = VgmSpacing.Md)
+        ) { data ->
+            Snackbar(
+                snackbarData = data,
+                shape = VgmShapes.Medium,
+                containerColor = themeColors.snackbarBackground,
+                contentColor = themeColors.snackbarContent,
+                actionColor = colors.accent
+            )
+        }
 
-            AnimatedVisibility(
-                visible = showFullLyrics,
-                enter = slideInVertically(
-                    animationSpec = tween(durationMillis = 300),
-                    initialOffsetY = { it }
-                ) + fadeIn(animationSpec = tween(durationMillis = 200)),
-                exit = slideOutVertically(
-                    animationSpec = tween(durationMillis = 260),
-                    targetOffsetY = { it }
-                ) + fadeOut(animationSpec = tween(durationMillis = 180))
-            ) {
-                FullLyricsSheet(
-                    song = currentSong,
-                    playerState = playerState,
-                    lyrics = songLyrics,
-                    paletteColors = colors,
-                    onClose = { showFullLyrics = false },
-                    onSeekTo = onSeekTo,
-                    onTogglePlayPause = onTogglePlayPause,
-                    onPrevious = {
-                        slideDirection = -1
-                        onPrevious()
-                    },
-                    onNext = {
-                        slideDirection = 1
-                        onNext()
-                    },
-                    playbackPositionMsFlow = playbackPositionMsFlow
-                )
-            }
+        AnimatedVisibility(
+            visible = showFullLyrics,
+            enter = slideInVertically(
+                animationSpec = VgmMotion.sheetSpring(reduceMotion),
+                initialOffsetY = { it }
+            ) + fadeIn(animationSpec = VgmMotion.standardTween(reduceMotion)),
+            exit = slideOutVertically(
+                animationSpec = VgmMotion.standardTween(reduceMotion),
+                targetOffsetY = { it }
+            ) + fadeOut(animationSpec = VgmMotion.fastTween(reduceMotion))
+        ) {
+            FullLyricsSheet(
+                song = currentSong,
+                playerState = playerState,
+                lyrics = songLyrics,
+                paletteColors = colors,
+                onClose = { showFullLyrics = false },
+                onSeekTo = onSeekTo,
+                onTogglePlayPause = onTogglePlayPause,
+                onPrevious = {
+                    slideDirection = -1
+                    onPrevious()
+                },
+                onNext = {
+                    slideDirection = 1
+                    onNext()
+                },
+                playbackPositionMsFlow = playbackPositionMsFlow
+            )
         }
     }
 

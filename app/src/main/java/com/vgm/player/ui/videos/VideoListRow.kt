@@ -1,15 +1,10 @@
 package com.vgm.player.ui.videos
 
 import android.graphics.Bitmap
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +42,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,16 +56,20 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.request.videoFrameMillis
 import com.vgm.player.R
 import com.vgm.player.domain.model.Video
+import com.vgm.player.ui.components.VgmShimmerBox
+import com.vgm.player.ui.theme.VgmIconSize
+import com.vgm.player.ui.theme.VgmShapes
+import com.vgm.player.ui.theme.VgmSpacing
+import com.vgm.player.ui.theme.VgmTextStyles
+import com.vgm.player.ui.theme.VgmTheme
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -92,6 +92,7 @@ fun VideoListRow(
     onRemoveFromHistory: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val colors = VgmTheme.colors
     var menuExpanded by remember { mutableStateOf(false) }
 
     val thumbnailRequest = remember(video.id, video.contentUri, video.durationMs) {
@@ -106,21 +107,24 @@ fun VideoListRow(
     }
 
     val rowBackground = if (isSelectionMode && isSelected) {
-        MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+        colors.accent.copy(alpha = 0.12f)
     } else {
         Color.Transparent
     }
+    val interactionSource = remember { MutableInteractionSource() }
 
     Row(
         modifier = modifier
             .fillMaxWidth()
             .background(rowBackground)
             .combinedClickable(
+                interactionSource = interactionSource,
+                indication = ripple(color = colors.textPrimary.copy(alpha = 0.08f)),
                 onClick = onClick,
                 onLongClick = onLongClick
             )
             .defaultMinSize(minHeight = 76.dp)
-            .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
+            .padding(start = VgmSpacing.ScreenHorizontal, end = VgmSpacing.Xs, top = VgmSpacing.Sm, bottom = VgmSpacing.Sm)
             .testTag("video_row_${video.id}"),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -128,9 +132,9 @@ fun VideoListRow(
             Icon(
                 imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
                 contentDescription = null,
-                tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (isSelected) colors.accent else colors.textSecondary,
                 modifier = Modifier
-                    .padding(end = 12.dp)
+                    .padding(end = VgmSpacing.Md)
                     .size(22.dp)
             )
         }
@@ -141,16 +145,16 @@ fun VideoListRow(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(66.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainer),
+                    .height(65.dp)
+                    .clip(VgmShapes.Small)
+                    .background(colors.surface),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Videocam,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                    modifier = Modifier.size(26.dp)
+                    tint = colors.textTertiary,
+                    modifier = Modifier.size(VgmIconSize.Standard)
                 )
 
                 AsyncImage(
@@ -160,7 +164,6 @@ fun VideoListRow(
                     modifier = Modifier.fillMaxSize()
                 )
 
-                // Duration badge (or format badge if MediaStore.Files duration is unavailable)
                 val badgeText = remember(video.durationMs, video.displayName, video.filePath) {
                     if (video.durationMs > 0L) {
                         video.formattedDuration
@@ -175,50 +178,46 @@ fun VideoListRow(
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(4.dp)
+                        .padding(VgmSpacing.Xs)
                         .clip(RoundedCornerShape(4.dp))
-                        .background(Color.Black.copy(alpha = 0.78f))
+                        .background(colors.badgeOverlay)
                         .padding(horizontal = 5.dp, vertical = 2.dp)
                 ) {
                     Text(
                         text = badgeText,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold
-                        ),
+                        style = VgmTextStyles.TabularBadge,
                         color = Color.White,
                         maxLines = 1
                     )
                 }
             }
 
-            // Thin green watch-progress bar under thumbnail for partially watched videos
             if (video.hasWatchProgress) {
                 Spacer(modifier = Modifier.height(3.dp))
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(2.5.dp)
+                        .height(2.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .background(colors.surfaceElevated)
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(video.watchProgressFraction)
-                            .height(2.5.dp)
+                            .height(2.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary)
+                            .background(colors.accent)
                             .testTag("video_progress_${video.id}")
                     )
                 }
             }
         }
 
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(VgmSpacing.Md))
 
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(VgmSpacing.Xs)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -226,11 +225,8 @@ fun VideoListRow(
             ) {
                 Text(
                     text = video.title,
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 15.sp
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface,
+                    style = VgmTextStyles.SongTitle,
+                    color = colors.textPrimary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
@@ -239,7 +235,7 @@ fun VideoListRow(
                     Icon(
                         imageVector = Icons.Rounded.Favorite,
                         contentDescription = stringResource(R.string.video_tools_favorited),
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = colors.accent,
                         modifier = Modifier
                             .size(14.dp)
                             .testTag("video_favorite_badge_${video.id}")
@@ -249,7 +245,7 @@ fun VideoListRow(
             Text(
                 text = secondaryMetaText ?: video.subtitleMeta,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = colors.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -260,30 +256,31 @@ fun VideoListRow(
                 IconButton(
                     onClick = { menuExpanded = true },
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(VgmIconSize.TouchTarget)
                         .testTag("video_options_${video.id}")
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.MoreVert,
                         contentDescription = stringResource(R.string.videos_options_desc, video.title),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
+                        tint = colors.textTertiary,
+                        modifier = Modifier.size(VgmIconSize.Small)
                     )
                 }
 
                 DropdownMenu(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
-                    shape = RoundedCornerShape(16.dp),
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                    shape = VgmShapes.Medium,
+                    containerColor = colors.surfaceElevated
                 ) {
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.videos_menu_play)) },
+                        text = { Text(stringResource(R.string.videos_menu_play), color = colors.textPrimary) },
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Rounded.PlayArrow,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurface
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(VgmIconSize.Small)
                             )
                         },
                         onClick = {
@@ -299,14 +296,16 @@ fun VideoListRow(
                                     stringResource(
                                         if (isFavorite) R.string.videos_menu_remove_favorite
                                         else R.string.videos_menu_add_favorite
-                                    )
+                                    ),
+                                    color = colors.textPrimary
                                 )
                             },
                             leadingIcon = {
                                 Icon(
                                     imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                                     contentDescription = null,
-                                    tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                    tint = if (isFavorite) colors.accent else colors.textSecondary,
+                                    modifier = Modifier.size(VgmIconSize.Small)
                                 )
                             },
                             onClick = {
@@ -318,12 +317,13 @@ fun VideoListRow(
                     }
                     if (onRemoveFromHistory != null) {
                         DropdownMenuItem(
-                            text = { Text(stringResource(R.string.videos_menu_remove_history)) },
+                            text = { Text(stringResource(R.string.videos_menu_remove_history), color = colors.textPrimary) },
                             leadingIcon = {
                                 Icon(
                                     imageVector = Icons.Rounded.HistoryToggleOff,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurface
+                                    tint = colors.textSecondary,
+                                    modifier = Modifier.size(VgmIconSize.Small)
                                 )
                             },
                             onClick = {
@@ -334,12 +334,13 @@ fun VideoListRow(
                         )
                     }
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.videos_menu_info)) },
+                        text = { Text(stringResource(R.string.videos_menu_info), color = colors.textPrimary) },
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Rounded.Info,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurface
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(VgmIconSize.Small)
                             )
                         },
                         onClick = {
@@ -349,12 +350,13 @@ fun VideoListRow(
                         modifier = Modifier.testTag("video_menu_info_${video.id}")
                     )
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.menu_share)) },
+                        text = { Text(stringResource(R.string.menu_share), color = colors.textPrimary) },
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Rounded.Share,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurface
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(VgmIconSize.Small)
                             )
                         },
                         onClick = {
@@ -364,12 +366,13 @@ fun VideoListRow(
                         modifier = Modifier.testTag("video_menu_share_${video.id}")
                     )
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.videos_menu_rename)) },
+                        text = { Text(stringResource(R.string.videos_menu_rename), color = colors.textPrimary) },
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Rounded.Edit,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurface
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(VgmIconSize.Small)
                             )
                         },
                         onClick = {
@@ -385,14 +388,15 @@ fun VideoListRow(
                                     if (useTrashDeleteLabel) R.string.videos_menu_move_to_trash
                                     else R.string.menu_delete
                                 ),
-                                color = MaterialTheme.colorScheme.error
+                                color = colors.destructive
                             )
                         },
                         leadingIcon = {
                             Icon(
                                 imageVector = if (useTrashDeleteLabel) Icons.Rounded.DeleteOutline else Icons.Rounded.Delete,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error
+                                tint = colors.destructive,
+                                modifier = Modifier.size(VgmIconSize.Small)
                             )
                         },
                         onClick = {
@@ -404,7 +408,7 @@ fun VideoListRow(
                 }
             }
         } else {
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(VgmSpacing.Md))
         }
     }
 }
@@ -415,18 +419,6 @@ fun VideoListSkeleton(
     rowCount: Int = 8,
     modifier: Modifier = Modifier
 ) {
-    val transition = rememberInfiniteTransition(label = "video_skeleton_shimmer")
-    val alpha by transition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 0.6f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 900, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "video_skeleton_alpha"
-    )
-    val shimmerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = alpha)
-
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -437,7 +429,7 @@ fun VideoListSkeleton(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 720.dp),
-            contentPadding = PaddingValues(top = 8.dp, bottom = bottomOverlayPadding + 16.dp),
+            contentPadding = PaddingValues(top = VgmSpacing.Sm, bottom = bottomOverlayPadding + VgmSpacing.Lg),
             userScrollEnabled = false
         ) {
             items(
@@ -448,34 +440,31 @@ fun VideoListSkeleton(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .padding(horizontal = VgmSpacing.ScreenHorizontal, vertical = VgmSpacing.Sm),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
+                    VgmShimmerBox(
                         modifier = Modifier
                             .width(116.dp)
-                            .height(66.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(shimmerColor)
+                            .height(65.dp),
+                        shape = VgmShapes.Small
                     )
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Spacer(modifier = Modifier.width(VgmSpacing.Md))
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(VgmSpacing.Sm)
                     ) {
-                        Box(
+                        VgmShimmerBox(
                             modifier = Modifier
-                                .fillMaxWidth(0.75f)
-                                .height(14.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(shimmerColor)
+                                .fillMaxWidth(0.72f)
+                                .height(14.dp),
+                            shape = VgmShapes.Small
                         )
-                        Box(
+                        VgmShimmerBox(
                             modifier = Modifier
-                                .fillMaxWidth(0.45f)
-                                .height(11.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(shimmerColor)
+                                .fillMaxWidth(0.42f)
+                                .height(11.dp),
+                            shape = VgmShapes.Small
                         )
                     }
                 }

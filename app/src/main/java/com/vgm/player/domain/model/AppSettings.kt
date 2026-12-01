@@ -5,7 +5,8 @@ import androidx.compose.runtime.Immutable
 enum class AppThemeMode(val displayName: String, val shortLabel: String) {
     SYSTEM("System default", "System"),
     LIGHT("Light", "Light"),
-    DARK("Dark", "Dark")
+    DARK("Black", "Black"),
+    DARK_GRAY("Dark gray", "Dark gray")
 }
 
 enum class BlurIntensity(

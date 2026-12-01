@@ -2,9 +2,10 @@ package com.vgm.player.ui.videos.player
 
 import android.media.AudioManager
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,6 +55,9 @@ import com.vgm.player.domain.model.SubtitleStyleSettings
 import com.vgm.player.domain.model.Video
 import com.vgm.player.domain.model.VideoAspectRatioMode
 import com.vgm.player.ui.equalizer.EqualizerScreen
+import com.vgm.player.ui.theme.VgmMotion
+import com.vgm.player.ui.theme.VgmShapes
+import com.vgm.player.ui.theme.VgmTheme
 import com.vgm.player.ui.videos.player.engine.VideoEngine
 import kotlin.math.roundToInt
 
@@ -237,6 +241,8 @@ internal fun VideoPlayerLayout(
             }
 
             // 6. Local SnackbarHost
+            val themeColors = VgmTheme.colors
+            val reduceMotion = VgmTheme.reduceMotion
             SnackbarHost(
                 hostState = state.snackbarHostState,
                 modifier = Modifier
@@ -245,17 +251,24 @@ internal fun VideoPlayerLayout(
             ) { data ->
                 Snackbar(
                     snackbarData = data,
-                    shape = RoundedCornerShape(12.dp),
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurface
+                    shape = VgmShapes.Medium,
+                    containerColor = themeColors.snackbarBackground,
+                    contentColor = themeColors.snackbarContent,
+                    actionColor = themeColors.accent
                 )
             }
 
             // 7. Right-docked Tools Side Panel (closes on outside tap or Back)
             AnimatedVisibility(
                 visible = state.activeSheet == ActivePlayerSheet.TOOLS_DRAWER,
-                enter = fadeIn(animationSpec = tween(150)),
-                exit = fadeOut(animationSpec = tween(150)),
+                enter = slideInHorizontally(
+                    animationSpec = VgmMotion.sheetSpring(reduceMotion),
+                    initialOffsetX = { it / 2 }
+                ) + fadeIn(animationSpec = VgmMotion.standardTween(reduceMotion)),
+                exit = slideOutHorizontally(
+                    animationSpec = VgmMotion.standardTween(reduceMotion),
+                    targetOffsetX = { it / 2 }
+                ) + fadeOut(animationSpec = VgmMotion.fastTween(reduceMotion)),
                 modifier = Modifier.fillMaxSize()
             ) {
                 VideoToolsDrawerSheet(

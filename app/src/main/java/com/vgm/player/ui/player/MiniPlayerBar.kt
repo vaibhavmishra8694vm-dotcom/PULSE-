@@ -1,15 +1,15 @@
 package com.vgm.player.ui.player
 
+import android.graphics.Bitmap
+import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,10 +26,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddCircleOutline
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.rounded.AddCircleOutline
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,21 +46,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import android.graphics.Bitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.vgm.player.R
 import com.vgm.player.domain.model.PlayerState
+import com.vgm.player.ui.components.vgmPressClickable
+import com.vgm.player.ui.theme.VgmIconSize
+import com.vgm.player.ui.theme.VgmMotion
+import com.vgm.player.ui.theme.VgmShapes
+import com.vgm.player.ui.theme.VgmSpacing
+import com.vgm.player.ui.theme.VgmTheme
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.abs
 
@@ -69,6 +76,7 @@ fun MiniPlayerBar(
     playerState: PlayerState,
     isLiked: Boolean,
     hasBottomNavBelow: Boolean = true,
+    useDynamicColors: Boolean = true,
     onTogglePlayPause: () -> Unit,
     onToggleFavorite: () -> Unit,
     onNext: () -> Unit,
@@ -78,35 +86,50 @@ fun MiniPlayerBar(
     playbackPositionMsFlow: StateFlow<Long>? = null
 ) {
     val currentSong = playerState.currentSong
+    val reduceMotion = VgmTheme.reduceMotion
 
     AnimatedVisibility(
         visible = currentSong != null,
-        enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
-        exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+        enter = slideInVertically(
+            animationSpec = VgmMotion.standardTween(reduceMotion),
+            initialOffsetY = { it }
+        ) + fadeIn(animationSpec = VgmMotion.standardTween(reduceMotion)),
+        exit = slideOutVertically(
+            animationSpec = VgmMotion.standardTween(reduceMotion),
+            targetOffsetY = { it }
+        ) + fadeOut(animationSpec = VgmMotion.fastTween(reduceMotion)),
         modifier = modifier
     ) {
         if (currentSong != null) {
             val context = LocalContext.current
+            val view = LocalView.current
+            val colors = VgmTheme.colors
             val placeholderPainter = painterResource(id = R.drawable.ic_music_note_placeholder)
-            val tintedBackground = rememberMiniPlayerContainerColor(currentSong.albumArtUri)
-            val cardShape = RoundedCornerShape(8.dp)
+            val tintedBackground = rememberMiniPlayerContainerColor(
+                albumArtUri = currentSong.albumArtUri,
+                enabled = useDynamicColors
+            )
+            val isDarkSurface = tintedBackground.luminance() < 0.35f
+            val primaryContent = if (isDarkSurface) Color.White else colors.textPrimary
+            val secondaryContent = if (isDarkSurface) Color.White.copy(alpha = 0.70f) else colors.textSecondary
+            val trackBg = primaryContent.copy(alpha = 0.16f)
 
             var dragOffsetX by remember(currentSong.id) { mutableFloatStateOf(0f) }
             val animatedDragX by animateFloatAsState(
                 targetValue = dragOffsetX,
-                animationSpec = tween(durationMillis = 140),
+                animationSpec = VgmMotion.fastTween(reduceMotion),
                 label = "mini_player_drag_x"
             )
 
             val containerModifier = if (hasBottomNavBelow) {
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp)
+                    .padding(horizontal = VgmSpacing.Sm)
             } else {
                 Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                    .padding(horizontal = VgmSpacing.Sm, vertical = VgmSpacing.Xs)
             }
 
             Box(
@@ -119,11 +142,11 @@ fun MiniPlayerBar(
                         .widthIn(max = 720.dp)
                         .graphicsLayer {
                             translationX = animatedDragX
-                            alpha = (1f - (abs(animatedDragX) / 420f)).coerceIn(0.75f, 1f)
+                            alpha = (1f - (abs(animatedDragX) / 420f)).coerceIn(0.78f, 1f)
                         }
-                        .clip(cardShape)
+                        .clip(VgmShapes.Small)
                         .background(tintedBackground)
-                        .clickable(onClick = onClick)
+                        .vgmPressClickable(pressedScale = 0.99f, onClick = onClick)
                         .pointerInput(currentSong.id) {
                             detectHorizontalDragGestures(
                                 onHorizontalDrag = { change, dragAmount ->
@@ -134,10 +157,12 @@ fun MiniPlayerBar(
                                     when {
                                         dragOffsetX < -64f -> {
                                             dragOffsetX = 0f
+                                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                             onNext()
                                         }
                                         dragOffsetX > 64f -> {
                                             dragOffsetX = 0f
+                                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                             onPrevious()
                                         }
                                         else -> {
@@ -155,14 +180,14 @@ fun MiniPlayerBar(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 8.dp, end = 2.dp, top = 7.dp, bottom = 7.dp),
+                            .padding(start = VgmSpacing.Sm, end = VgmSpacing.Xs, top = 7.dp, bottom = 7.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
                             modifier = Modifier
                                 .size(40.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(Color(0xFF1A1A1A))
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(colors.surface)
                         ) {
                             val artRequest = remember(context, currentSong.albumArtUri) {
                                 ImageRequest.Builder(context)
@@ -198,9 +223,10 @@ fun MiniPlayerBar(
                                 text = currentSong.title,
                                 style = MaterialTheme.typography.titleSmall.copy(
                                     fontWeight = FontWeight.SemiBold,
-                                    fontSize = 13.5.sp
+                                    fontSize = 14.sp,
+                                    lineHeight = 18.sp
                                 ),
-                                color = Color.White,
+                                color = primaryContent,
                                 maxLines = 1,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -209,10 +235,8 @@ fun MiniPlayerBar(
                             )
                             Text(
                                 text = currentSong.artist,
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    fontSize = 12.sp
-                                ),
-                                color = Color(0xFFB3B3B3),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = secondaryContent,
                                 maxLines = 1,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -222,47 +246,49 @@ fun MiniPlayerBar(
                         }
 
                         IconButton(
-                            onClick = onToggleFavorite,
+                            onClick = {
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                onToggleFavorite()
+                            },
                             modifier = Modifier
-                                .size(48.dp)
+                                .size(VgmIconSize.TouchTarget)
                                 .testTag("mini_player_like_button")
                         ) {
                             Icon(
                                 imageVector = if (isLiked) {
-                                    Icons.Filled.CheckCircle
+                                    Icons.Rounded.CheckCircle
                                 } else {
-                                    Icons.Filled.AddCircleOutline
+                                    Icons.Rounded.AddCircleOutline
                                 },
                                 contentDescription = stringResource(
                                     if (isLiked) R.string.unlike_song_desc else R.string.like_song_desc
                                 ),
-                                tint = if (isLiked) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    Color.White
-                                },
+                                tint = if (isLiked) colors.accent else secondaryContent,
                                 modifier = Modifier.size(22.dp)
                             )
                         }
 
                         IconButton(
-                            onClick = onTogglePlayPause,
+                            onClick = {
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                onTogglePlayPause()
+                            },
                             modifier = Modifier
-                                .size(48.dp)
+                                .size(VgmIconSize.TouchTarget)
                                 .testTag("mini_player_play_pause_button")
                         ) {
                             if (playerState.isBuffering) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(20.dp),
                                     strokeWidth = 2.dp,
-                                    color = Color.White
+                                    color = primaryContent
                                 )
                             } else {
                                 Icon(
                                     imageVector = if (playerState.isPlaying) {
-                                        Icons.Default.Pause
+                                        Icons.Rounded.Pause
                                     } else {
-                                        Icons.Default.PlayArrow
+                                        Icons.Rounded.PlayArrow
                                     },
                                     contentDescription = stringResource(
                                         if (playerState.isPlaying) {
@@ -271,7 +297,7 @@ fun MiniPlayerBar(
                                             R.string.mini_player_play_desc
                                         }
                                     ),
-                                    tint = Color.White,
+                                    tint = primaryContent,
                                     modifier = Modifier.size(26.dp)
                                 )
                             }
@@ -281,7 +307,9 @@ fun MiniPlayerBar(
                     MiniPlayerProgressBar(
                         durationMs = playerState.durationMs,
                         fallbackPositionMs = playerState.positionMs,
-                        playbackPositionMsFlow = playbackPositionMsFlow
+                        playbackPositionMsFlow = playbackPositionMsFlow,
+                        accentColor = colors.accent,
+                        trackColor = trackBg
                     )
                 }
             }
@@ -293,7 +321,9 @@ fun MiniPlayerBar(
 private fun MiniPlayerProgressBar(
     durationMs: Long,
     fallbackPositionMs: Long,
-    playbackPositionMsFlow: StateFlow<Long>?
+    playbackPositionMsFlow: StateFlow<Long>?,
+    accentColor: Color,
+    trackColor: Color
 ) {
     val livePositionMs = playbackPositionMsFlow?.collectAsStateWithLifecycle()?.value ?: fallbackPositionMs
     val progress = if (durationMs > 0L) {
@@ -307,7 +337,7 @@ private fun MiniPlayerProgressBar(
             .fillMaxWidth()
             .height(2.dp)
             .testTag("mini_player_progress"),
-        color = Color.White,
-        trackColor = Color.White.copy(alpha = 0.24f)
+        color = accentColor,
+        trackColor = trackColor
     )
 }

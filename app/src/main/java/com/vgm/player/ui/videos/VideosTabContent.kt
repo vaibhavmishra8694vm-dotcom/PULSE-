@@ -1,7 +1,6 @@
 package com.vgm.player.ui.videos
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.History
@@ -44,7 +42,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -52,6 +49,13 @@ import androidx.compose.ui.unit.sp
 import com.vgm.player.R
 import com.vgm.player.domain.model.Video
 import com.vgm.player.domain.model.VideoFolder
+import com.vgm.player.ui.components.VgmQuietEmptyState
+import com.vgm.player.ui.components.vgmQuietRowClickable
+import com.vgm.player.ui.theme.VgmIconSize
+import com.vgm.player.ui.theme.VgmShapes
+import com.vgm.player.ui.theme.VgmSpacing
+import com.vgm.player.ui.theme.VgmTextStyles
+import com.vgm.player.ui.theme.VgmTheme
 
 @Composable
 internal fun VideoFoldersContent(
@@ -64,6 +68,8 @@ internal fun VideoFoldersContent(
     onFolderClick: (VideoFolder) -> Unit,
     onHideFolder: (VideoFolder) -> Unit
 ) {
+    val colors = VgmTheme.colors
+
     if (folders.isEmpty()) {
         VideoEmptyStateView(
             icon = Icons.Rounded.VideoLibrary,
@@ -84,7 +90,7 @@ internal fun VideoFoldersContent(
                 .fillMaxSize()
                 .widthIn(max = 720.dp)
                 .testTag("video_folders_list"),
-            contentPadding = PaddingValues(top = 6.dp, bottom = bottomOverlayPadding + 16.dp)
+            contentPadding = PaddingValues(top = VgmSpacing.Xs, bottom = bottomOverlayPadding + VgmSpacing.Lg)
         ) {
             item(key = "videos_recent_shortcut", contentType = "recent_row") {
                 val recentSubtitle = when (recentCount) {
@@ -95,42 +101,42 @@ internal fun VideoFoldersContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable(onClick = onOpenRecent)
+                        .vgmQuietRowClickable(onClick = onOpenRecent)
                         .defaultMinSize(minHeight = 68.dp)
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                        .padding(horizontal = VgmSpacing.ScreenHorizontal, vertical = VgmSpacing.Sm)
                         .testTag("videos_recent_shortcut_row"),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
                         modifier = Modifier
                             .size(48.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                            .clip(VgmShapes.Small)
+                            .background(colors.accent.copy(alpha = 0.14f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.History,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(26.dp)
+                            tint = colors.accent,
+                            modifier = Modifier.size(VgmIconSize.Standard)
                         )
                     }
-                    Spacer(modifier = Modifier.width(14.dp))
+                    Spacer(modifier = Modifier.width(VgmSpacing.Md))
                     Column(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Text(
                             text = stringResource(R.string.videos_recent_row_title),
-                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurface,
+                            style = VgmTextStyles.SongTitle,
+                            color = colors.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = recentSubtitle,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = colors.textSecondary,
                             maxLines = 1
                         )
                     }
@@ -160,6 +166,7 @@ private fun VideoFolderRow(
     onClick: () -> Unit,
     onHideFolder: () -> Unit
 ) {
+    val colors = VgmTheme.colors
     var menuExpanded by remember { mutableStateOf(false) }
     val countText = if (folder.videoCount == 1) {
         stringResource(R.string.videos_count_single)
@@ -170,28 +177,28 @@ private fun VideoFolderRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .vgmQuietRowClickable(onClick = onClick)
             .defaultMinSize(minHeight = 68.dp)
-            .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
+            .padding(start = VgmSpacing.ScreenHorizontal, end = VgmSpacing.Xs, top = VgmSpacing.Sm, bottom = VgmSpacing.Sm)
             .testTag("video_folder_row_${folder.key}"),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
                 .size(48.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainer),
+                .clip(VgmShapes.Small)
+                .background(colors.surface),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = Icons.Rounded.Folder,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(28.dp)
+                tint = colors.textSecondary,
+                modifier = Modifier.size(26.dp)
             )
         }
 
-        Spacer(modifier = Modifier.width(14.dp))
+        Spacer(modifier = Modifier.width(VgmSpacing.Md))
 
         Column(
             modifier = Modifier.weight(1f),
@@ -199,12 +206,12 @@ private fun VideoFolderRow(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(VgmSpacing.Sm)
             ) {
                 Text(
                     text = folder.name,
-                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                    color = MaterialTheme.colorScheme.onSurface,
+                    style = VgmTextStyles.SongTitle,
+                    color = colors.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
@@ -213,7 +220,7 @@ private fun VideoFolderRow(
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary)
+                            .background(colors.accent)
                             .padding(horizontal = 7.dp, vertical = 2.dp)
                             .testTag("video_folder_new_badge_${folder.key}")
                     ) {
@@ -221,9 +228,9 @@ private fun VideoFolderRow(
                             text = stringResource(R.string.videos_badge_new),
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontSize = 10.sp,
-                                fontWeight = FontWeight.ExtraBold
+                                fontWeight = FontWeight.Bold
                             ),
-                            color = MaterialTheme.colorScheme.onPrimary
+                            color = colors.onAccent
                         )
                     }
                 }
@@ -232,7 +239,7 @@ private fun VideoFolderRow(
             Text(
                 text = countText,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = colors.textSecondary,
                 maxLines = 1
             )
         }
@@ -241,26 +248,33 @@ private fun VideoFolderRow(
             IconButton(
                 onClick = { menuExpanded = true },
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(VgmIconSize.TouchTarget)
                     .testTag("video_folder_options_${folder.key}")
             ) {
                 Icon(
                     imageVector = Icons.Rounded.MoreVert,
                     contentDescription = stringResource(R.string.videos_folder_options_desc, folder.name),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
+                    tint = colors.textTertiary,
+                    modifier = Modifier.size(VgmIconSize.Small)
                 )
             }
 
             DropdownMenu(
                 expanded = menuExpanded,
                 onDismissRequest = { menuExpanded = false },
-                shape = RoundedCornerShape(16.dp),
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                shape = VgmShapes.Medium,
+                containerColor = colors.surfaceElevated
             ) {
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.videos_menu_hide_folder)) },
-                    leadingIcon = { Icon(Icons.Rounded.VisibilityOff, contentDescription = null) },
+                    text = { Text(stringResource(R.string.videos_menu_hide_folder), color = colors.textPrimary) },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Rounded.VisibilityOff,
+                            contentDescription = null,
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(VgmIconSize.Small)
+                        )
+                    },
                     onClick = {
                         menuExpanded = false
                         onHideFolder()
@@ -313,7 +327,7 @@ internal fun VideoListContent(
                 .fillMaxSize()
                 .widthIn(max = 720.dp)
                 .testTag("videos_flat_list"),
-            contentPadding = PaddingValues(top = 4.dp, bottom = bottomOverlayPadding + 16.dp)
+            contentPadding = PaddingValues(top = VgmSpacing.Xs, bottom = bottomOverlayPadding + VgmSpacing.Lg)
         ) {
             items(
                 items = videos,
@@ -355,46 +369,13 @@ internal fun VideoEmptyStateView(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(
-                start = 32.dp,
-                end = 32.dp,
-                top = 24.dp,
-                bottom = bottomOverlayPadding + 24.dp
-            ),
+            .padding(bottom = bottomOverlayPadding),
         contentAlignment = Alignment.Center
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.widthIn(max = 360.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(64.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(30.dp)
-                )
-            }
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center
-            )
-            Text(
-                text = body,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-        }
+        VgmQuietEmptyState(
+            icon = icon,
+            message = title,
+            supportingText = body
+        )
     }
 }

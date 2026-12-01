@@ -1,19 +1,14 @@
 package com.vgm.player.ui.videos
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -22,7 +17,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Sort
@@ -58,18 +52,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.vgm.player.R
 import com.vgm.player.domain.model.Video
+import com.vgm.player.ui.components.VgmFilterPill
+import com.vgm.player.ui.theme.VgmIconSize
+import com.vgm.player.ui.theme.VgmMotion
+import com.vgm.player.ui.theme.VgmShapes
+import com.vgm.player.ui.theme.VgmSpacing
+import com.vgm.player.ui.theme.VgmTheme
 
 @Composable
 internal fun VideosTopArea(
@@ -95,6 +92,8 @@ internal fun VideosTopArea(
     onRestoreSelectedTrashed: () -> Unit,
     onDeleteSelectedTrashedForever: () -> Unit
 ) {
+    val colors = VgmTheme.colors
+    val reduceMotion = VgmTheme.reduceMotion
     var overflowExpanded by remember { mutableStateOf(false) }
     val searchFocusRequester = remember { FocusRequester() }
     val isPermissionGranted = uiState.permissionState == VideoPermissionState.GRANTED
@@ -108,7 +107,7 @@ internal fun VideosTopArea(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
+            .background(colors.background)
             .statusBarsPadding(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -116,7 +115,7 @@ internal fun VideosTopArea(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 720.dp)
-                .padding(horizontal = 8.dp, vertical = 6.dp)
+                .padding(horizontal = VgmSpacing.Sm, vertical = VgmSpacing.Xs)
         ) {
             when {
                 uiState.isTrashSelectionMode -> {
@@ -127,55 +126,52 @@ internal fun VideosTopArea(
                     ) {
                         IconButton(
                             onClick = onExitTrashSelectionMode,
-                            modifier = Modifier.size(48.dp).testTag("trash_exit_selection_button")
+                            modifier = Modifier.size(VgmIconSize.TouchTarget).testTag("trash_exit_selection_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = stringResource(R.string.videos_clear_selection_desc),
-                                tint = MaterialTheme.colorScheme.onSurface
+                                tint = colors.textPrimary
                             )
                         }
                         Text(
                             text = stringResource(R.string.videos_selected_count, selectedCount),
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+                            color = colors.textPrimary,
+                            modifier = Modifier.weight(1f).padding(horizontal = VgmSpacing.Xs),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         IconButton(
                             onClick = onSelectAllTrashed,
-                            modifier = Modifier.size(48.dp).testTag("trash_select_all_button")
+                            modifier = Modifier.size(VgmIconSize.TouchTarget).testTag("trash_select_all_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.SelectAll,
                                 contentDescription = stringResource(R.string.videos_select_all_desc),
-                                tint = MaterialTheme.colorScheme.onSurface
+                                tint = colors.textPrimary
                             )
                         }
                         IconButton(
                             onClick = onRestoreSelectedTrashed,
                             enabled = selectedCount > 0,
-                            modifier = Modifier.size(48.dp).testTag("trash_restore_selected_button")
+                            modifier = Modifier.size(VgmIconSize.TouchTarget).testTag("trash_restore_selected_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.RestoreFromTrash,
                                 contentDescription = stringResource(R.string.videos_trash_restore),
-                                tint = if (selectedCount > 0) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                                tint = if (selectedCount > 0) colors.accent else colors.textTertiary
                             )
                         }
                         IconButton(
                             onClick = onDeleteSelectedTrashedForever,
                             enabled = selectedCount > 0,
-                            modifier = Modifier.size(48.dp).testTag("trash_delete_forever_selected_button")
+                            modifier = Modifier.size(VgmIconSize.TouchTarget).testTag("trash_delete_forever_selected_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.DeleteForever,
                                 contentDescription = stringResource(R.string.videos_trash_delete_forever),
-                                tint = if (selectedCount > 0) MaterialTheme.colorScheme.error
-                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                                tint = if (selectedCount > 0) colors.destructive else colors.textTertiary
                             )
                         }
                     }
@@ -189,61 +185,58 @@ internal fun VideosTopArea(
                     ) {
                         IconButton(
                             onClick = onExitSelectionMode,
-                            modifier = Modifier.size(48.dp).testTag("videos_exit_selection_button")
+                            modifier = Modifier.size(VgmIconSize.TouchTarget).testTag("videos_exit_selection_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = stringResource(R.string.videos_clear_selection_desc),
-                                tint = MaterialTheme.colorScheme.onSurface
+                                tint = colors.textPrimary
                             )
                         }
                         Text(
                             text = stringResource(R.string.videos_selected_count, selectedCount),
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+                            color = colors.textPrimary,
+                            modifier = Modifier.weight(1f).padding(horizontal = VgmSpacing.Xs),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         IconButton(
                             onClick = onSelectAll,
-                            modifier = Modifier.size(48.dp).testTag("videos_select_all_button")
+                            modifier = Modifier.size(VgmIconSize.TouchTarget).testTag("videos_select_all_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.SelectAll,
                                 contentDescription = stringResource(R.string.videos_select_all_desc),
-                                tint = MaterialTheme.colorScheme.onSurface
+                                tint = colors.textPrimary
                             )
                         }
                         IconButton(
                             onClick = onAddSelectedToFavorites,
                             enabled = selectedCount > 0,
-                            modifier = Modifier.size(48.dp).testTag("videos_favorite_selected_button")
+                            modifier = Modifier.size(VgmIconSize.TouchTarget).testTag("videos_favorite_selected_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.FavoriteBorder,
                                 contentDescription = stringResource(R.string.videos_add_favorites_selected_desc),
-                                tint = if (selectedCount > 0) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                                tint = if (selectedCount > 0) colors.accent else colors.textTertiary
                             )
                         }
                         IconButton(
                             onClick = onShareSelected,
                             enabled = selectedCount > 0,
-                            modifier = Modifier.size(48.dp).testTag("videos_share_selected_button")
+                            modifier = Modifier.size(VgmIconSize.TouchTarget).testTag("videos_share_selected_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Share,
                                 contentDescription = stringResource(R.string.videos_share_selected_desc),
-                                tint = if (selectedCount > 0) MaterialTheme.colorScheme.onSurface
-                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                                tint = if (selectedCount > 0) colors.textPrimary else colors.textTertiary
                             )
                         }
                         IconButton(
                             onClick = onDeleteSelected,
                             enabled = selectedCount > 0,
-                            modifier = Modifier.size(48.dp).testTag("videos_delete_selected_button")
+                            modifier = Modifier.size(VgmIconSize.TouchTarget).testTag("videos_delete_selected_button")
                         ) {
                             Icon(
                                 imageVector = if (useTrashDeleteLabel) Icons.Rounded.DeleteOutline else Icons.Rounded.Delete,
@@ -251,8 +244,7 @@ internal fun VideosTopArea(
                                     if (useTrashDeleteLabel) R.string.videos_menu_move_to_trash
                                     else R.string.videos_delete_selected_desc
                                 ),
-                                tint = if (selectedCount > 0) MaterialTheme.colorScheme.error
-                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                                tint = if (selectedCount > 0) colors.destructive else colors.textTertiary
                             )
                         }
                     }
@@ -265,12 +257,12 @@ internal fun VideosTopArea(
                     ) {
                         IconButton(
                             onClick = onCloseSearch,
-                            modifier = Modifier.size(48.dp).testTag("videos_close_search_button")
+                            modifier = Modifier.size(VgmIconSize.TouchTarget).testTag("videos_close_search_button")
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                                 contentDescription = stringResource(R.string.search_close_desc),
-                                tint = MaterialTheme.colorScheme.onSurface
+                                tint = colors.textPrimary
                             )
                         }
                         OutlinedTextField(
@@ -284,7 +276,7 @@ internal fun VideosTopArea(
                                 Text(
                                     text = stringResource(R.string.videos_search_placeholder),
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = colors.textTertiary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -293,7 +285,8 @@ internal fun VideosTopArea(
                                 Icon(
                                     imageVector = Icons.Rounded.Search,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    tint = colors.textSecondary,
+                                    modifier = Modifier.size(VgmIconSize.Small)
                                 )
                             },
                             trailingIcon = {
@@ -305,7 +298,8 @@ internal fun VideosTopArea(
                                         Icon(
                                             imageVector = Icons.Rounded.Clear,
                                             contentDescription = stringResource(R.string.clear_search_desc),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            tint = colors.textSecondary,
+                                            modifier = Modifier.size(VgmIconSize.Compact)
                                         )
                                     }
                                 }
@@ -313,12 +307,13 @@ internal fun VideosTopArea(
                             singleLine = true,
                             shape = CircleShape,
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                unfocusedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                focusedContainerColor = colors.surfaceElevated,
+                                unfocusedContainerColor = colors.surfaceElevated,
                                 focusedBorderColor = Color.Transparent,
                                 unfocusedBorderColor = Color.Transparent,
-                                focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                                unfocusedTextColor = MaterialTheme.colorScheme.onSurface
+                                focusedTextColor = colors.textPrimary,
+                                unfocusedTextColor = colors.textPrimary,
+                                cursorColor = colors.accent
                             ),
                             textStyle = MaterialTheme.typography.bodyMedium
                         )
@@ -332,45 +327,44 @@ internal fun VideosTopArea(
                     ) {
                         Text(
                             text = stringResource(R.string.videos_title),
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.weight(1f).padding(start = 8.dp)
+                            style = MaterialTheme.typography.titleLarge,
+                            color = colors.textPrimary,
+                            modifier = Modifier.weight(1f).padding(start = VgmSpacing.Sm)
                         )
 
                         if (isPermissionGranted) {
                             if (uiState.selectedPill == VideoFilterPill.RECENT && uiState.recentPlayedVideos.isNotEmpty()) {
                                 IconButton(
                                     onClick = onRequestClearHistory,
-                                    modifier = Modifier.size(48.dp).testTag("videos_clear_history_top_button")
+                                    modifier = Modifier.size(VgmIconSize.TouchTarget).testTag("videos_clear_history_top_button")
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.DeleteSweep,
                                         contentDescription = stringResource(R.string.videos_recent_clear_history),
-                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        tint = colors.textSecondary,
                                         modifier = Modifier.size(22.dp)
                                     )
                                 }
                             }
                             IconButton(
                                 onClick = onOpenSearch,
-                                modifier = Modifier.size(48.dp).testTag("videos_search_button")
+                                modifier = Modifier.size(VgmIconSize.TouchTarget).testTag("videos_search_button")
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Search,
                                     contentDescription = stringResource(R.string.search_open_desc),
-                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    tint = colors.textPrimary,
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
                             IconButton(
                                 onClick = onOpenSortDialog,
-                                modifier = Modifier.size(48.dp).testTag("videos_sort_button")
+                                modifier = Modifier.size(VgmIconSize.TouchTarget).testTag("videos_sort_button")
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Rounded.Sort,
                                     contentDescription = stringResource(R.string.videos_sort_desc),
-                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    tint = colors.textPrimary,
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
@@ -379,12 +373,12 @@ internal fun VideosTopArea(
                         Box {
                             IconButton(
                                 onClick = { overflowExpanded = true },
-                                modifier = Modifier.size(48.dp).testTag("videos_overflow_menu_button")
+                                modifier = Modifier.size(VgmIconSize.TouchTarget).testTag("videos_overflow_menu_button")
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.MoreVert,
                                     contentDescription = stringResource(R.string.videos_menu_desc),
-                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    tint = colors.textPrimary,
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
@@ -392,13 +386,20 @@ internal fun VideosTopArea(
                             DropdownMenu(
                                 expanded = overflowExpanded,
                                 onDismissRequest = { overflowExpanded = false },
-                                shape = RoundedCornerShape(16.dp),
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                                shape = VgmShapes.Medium,
+                                containerColor = colors.surfaceElevated
                             ) {
                                 if (isPermissionGranted) {
                                     DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.videos_menu_select)) },
-                                        leadingIcon = { Icon(Icons.Rounded.CheckBox, contentDescription = null) },
+                                        text = { Text(stringResource(R.string.videos_menu_select), color = colors.textPrimary) },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Rounded.CheckBox,
+                                                contentDescription = null,
+                                                tint = colors.textSecondary,
+                                                modifier = Modifier.size(VgmIconSize.Small)
+                                            )
+                                        },
                                         onClick = {
                                             overflowExpanded = false
                                             onStartSelectFromMenu()
@@ -406,8 +407,15 @@ internal fun VideosTopArea(
                                         modifier = Modifier.testTag("videos_menu_select")
                                     )
                                     DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.videos_menu_refresh)) },
-                                        leadingIcon = { Icon(Icons.Rounded.Refresh, contentDescription = null) },
+                                        text = { Text(stringResource(R.string.videos_menu_refresh), color = colors.textPrimary) },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Rounded.Refresh,
+                                                contentDescription = null,
+                                                tint = colors.textSecondary,
+                                                modifier = Modifier.size(VgmIconSize.Small)
+                                            )
+                                        },
                                         onClick = {
                                             overflowExpanded = false
                                             onRefresh()
@@ -416,8 +424,15 @@ internal fun VideosTopArea(
                                     )
                                     if (uiState.selectedPill == VideoFilterPill.RECENT && uiState.recentPlayedVideos.isNotEmpty()) {
                                         DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.videos_recent_clear_history)) },
-                                            leadingIcon = { Icon(Icons.Rounded.DeleteSweep, contentDescription = null) },
+                                            text = { Text(stringResource(R.string.videos_recent_clear_history), color = colors.textPrimary) },
+                                            leadingIcon = {
+                                                Icon(
+                                                    Icons.Rounded.DeleteSweep,
+                                                    contentDescription = null,
+                                                    tint = colors.textSecondary,
+                                                    modifier = Modifier.size(VgmIconSize.Small)
+                                                )
+                                            },
                                             onClick = {
                                                 overflowExpanded = false
                                                 onRequestClearHistory()
@@ -427,8 +442,15 @@ internal fun VideosTopArea(
                                     }
                                 }
                                 DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.videos_menu_settings)) },
-                                    leadingIcon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
+                                    text = { Text(stringResource(R.string.videos_menu_settings), color = colors.textPrimary) },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Rounded.Settings,
+                                            contentDescription = null,
+                                            tint = colors.textSecondary,
+                                            modifier = Modifier.size(VgmIconSize.Small)
+                                        )
+                                    },
                                     onClick = {
                                         overflowExpanded = false
                                         onOpenSettings()
@@ -448,8 +470,8 @@ internal fun VideosTopArea(
                     .fillMaxWidth()
                     .widthIn(max = 720.dp)
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(horizontal = VgmSpacing.ScreenHorizontal, vertical = VgmSpacing.Sm),
+                horizontalArrangement = Arrangement.spacedBy(VgmSpacing.Sm),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 VideoFilterPill.entries.forEach { pill ->
@@ -461,11 +483,11 @@ internal fun VideosTopArea(
                         VideoFilterPill.TRASH -> stringResource(R.string.videos_pill_trash)
                         VideoFilterPill.NETWORK -> stringResource(R.string.videos_pill_network)
                     }
-                    VideoFilterPillChip(
+                    VgmFilterPill(
                         label = label,
                         selected = uiState.selectedPill == pill,
                         onClick = { onSelectPill(pill) },
-                        modifier = Modifier.testTag("videos_pill_${pill.tag}")
+                        testTag = "videos_pill_${pill.tag}"
                     )
                 }
             }
@@ -473,63 +495,13 @@ internal fun VideosTopArea(
 
         AnimatedVisibility(
             visible = uiState.isRefreshing && isPermissionGranted,
-            enter = fadeIn(),
-            exit = fadeOut()
+            enter = fadeIn(VgmMotion.fastTween(reduceMotion)),
+            exit = fadeOut(VgmMotion.fastTween(reduceMotion))
         ) {
             LinearProgressIndicator(
                 modifier = Modifier.fillMaxWidth().height(2.dp),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant
-            )
-        }
-    }
-}
-
-@Composable
-private fun VideoFilterPillChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val backgroundColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
-        animationSpec = tween(durationMillis = 160),
-        label = "video_pill_bg"
-    )
-    val textColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-        animationSpec = tween(durationMillis = 160),
-        label = "video_pill_text"
-    )
-
-    Box(
-        modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .defaultMinSize(minHeight = 32.dp)
-                .clip(CircleShape)
-                .background(backgroundColor)
-                .clickable(onClick = onClick)
-                .padding(horizontal = 15.dp, vertical = 6.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    fontSize = 13.sp
-                ),
-                color = textColor,
-                maxLines = 1
+                color = colors.accent,
+                trackColor = colors.surfaceElevated
             )
         }
     }

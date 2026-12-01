@@ -1,33 +1,28 @@
 package com.vgm.player.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Album
-import androidx.compose.material.icons.filled.AudioFile
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.AudioFile
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -43,120 +38,105 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.vgm.player.R
 import com.vgm.player.domain.model.Song
+import com.vgm.player.ui.theme.VgmIconSize
+import com.vgm.player.ui.theme.VgmShapes
+import com.vgm.player.ui.theme.VgmSpacing
+import com.vgm.player.ui.theme.VgmTheme
 
 @Composable
 fun SongInfoDialog(
     song: Song,
     onDismiss: () -> Unit
 ) {
+    val colors = VgmTheme.colors
+
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("song_info_dialog"),
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh
+            shape = VgmShapes.Dialog,
+            color = colors.surfaceElevated
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .padding(horizontal = VgmSpacing.Xl, vertical = VgmSpacing.Xl)
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.LibraryMusic,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
                 Text(
                     text = stringResource(R.string.song_info_title),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.textPrimary
                 )
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(VgmSpacing.Lg))
 
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(VgmSpacing.Md),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(340.dp)
+                        .heightIn(max = 360.dp)
                         .verticalScroll(rememberScrollState())
                 ) {
                     InfoMetadataRow(
-                        icon = Icons.Default.MusicNote,
+                        icon = Icons.Rounded.MusicNote,
                         label = stringResource(R.string.song_info_title_label),
                         value = song.title
                     )
                     InfoMetadataRow(
-                        icon = Icons.Default.Person,
+                        icon = Icons.Rounded.Person,
                         label = stringResource(R.string.song_info_artist_label),
                         value = song.artist
                     )
                     InfoMetadataRow(
-                        icon = Icons.Default.Album,
+                        icon = Icons.Rounded.Album,
                         label = stringResource(R.string.song_info_album_label),
                         value = song.album
                     )
                     InfoMetadataRow(
-                        icon = Icons.Default.Schedule,
+                        icon = Icons.Rounded.Schedule,
                         label = stringResource(R.string.song_info_duration_label),
                         value = song.formattedDuration
                     )
                     InfoMetadataRow(
-                        icon = Icons.Default.Storage,
+                        icon = Icons.Rounded.Storage,
                         label = stringResource(R.string.song_info_file_size_label),
                         value = song.formattedFileSize
                     )
                     InfoMetadataRow(
-                        icon = Icons.Default.AudioFile,
+                        icon = Icons.Rounded.AudioFile,
                         label = stringResource(R.string.song_info_format_label),
                         value = song.formattedFormat
                     )
                     InfoMetadataRow(
-                        icon = Icons.Default.GraphicEq,
+                        icon = Icons.Rounded.GraphicEq,
                         label = stringResource(R.string.song_info_bitrate_label),
                         value = song.formattedBitrate
                     )
                     InfoMetadataRow(
-                        icon = Icons.Default.Folder,
+                        icon = Icons.Rounded.Folder,
                         label = stringResource(R.string.song_info_file_path_label),
                         value = song.filePath ?: song.contentUri
                     )
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(VgmSpacing.Xl))
 
                 Button(
                     onClick = onDismiss,
-                    shape = CircleShape,
+                    shape = VgmShapes.Pill,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
+                        containerColor = colors.accent,
+                        contentColor = colors.onAccent
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .height(VgmIconSize.TouchTarget)
                         .testTag("close_song_info_button")
                 ) {
                     Text(
                         text = stringResource(R.string.close_button),
-                        style = MaterialTheme.typography.labelLarge
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
                     )
                 }
             }
@@ -170,38 +150,34 @@ private fun InfoMetadataRow(
     label: String,
     value: String
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
+    val colors = VgmTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = colors.textSecondary,
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.Top
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .padding(top = 2.dp)
-                    .size(16.dp)
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Column {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = value,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
-        }
-        HorizontalDivider(
-            thickness = 0.5.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                .padding(top = 2.dp)
+                .size(16.dp)
         )
+        Spacer(modifier = Modifier.width(VgmSpacing.Md))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.textSecondary
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textPrimary
+            )
+        }
     }
 }

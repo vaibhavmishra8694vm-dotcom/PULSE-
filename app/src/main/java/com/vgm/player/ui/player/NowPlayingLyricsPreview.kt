@@ -1,21 +1,18 @@
 package com.vgm.player.ui.player
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -31,7 +28,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vgm.player.R
 import com.vgm.player.data.lyrics.LrcParser
 import com.vgm.player.domain.model.SongLyrics
-import com.vgm.player.ui.components.GlassSurface
+import com.vgm.player.ui.components.vgmPressClickable
+import com.vgm.player.ui.theme.VgmShapes
+import com.vgm.player.ui.theme.VgmSpacing
+import com.vgm.player.ui.theme.VgmTheme
 import kotlinx.coroutines.flow.StateFlow
 
 @Composable
@@ -42,23 +42,20 @@ internal fun LyricsPreviewCard(
     modifier: Modifier = Modifier,
     playbackPositionMsFlow: StateFlow<Long>? = null
 ) {
-    val cardShape = RoundedCornerShape(20.dp)
+    val colors = VgmTheme.colors
 
-    GlassSurface(
+    Box(
         modifier = modifier
-            .clip(cardShape)
-            .clickable(onClick = onClick)
-            .testTag("now_playing_lyrics_preview_card"),
-        shape = cardShape,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        containerAlpha = 0.96f,
-        borderWidth = 0.dp
+            .clip(VgmShapes.Large)
+            .background(colors.surface)
+            .vgmPressClickable(pressedScale = 0.98f, onClick = onClick)
+            .testTag("now_playing_lyrics_preview_card")
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 15.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = VgmSpacing.Lg, vertical = VgmSpacing.Md),
+            verticalArrangement = Arrangement.spacedBy(VgmSpacing.Sm)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -67,26 +64,23 @@ internal fun LyricsPreviewCard(
             ) {
                 Text(
                     text = stringResource(R.string.lyrics_preview_title),
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.textPrimary
                 )
 
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier.size(30.dp)
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(colors.surfaceElevated),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.OpenInFull,
-                            contentDescription = stringResource(R.string.lyrics_expand_desc),
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Rounded.OpenInFull,
+                        contentDescription = stringResource(R.string.lyrics_expand_desc),
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(14.dp)
+                    )
                 }
             }
 
@@ -95,7 +89,7 @@ internal fun LyricsPreviewCard(
                     Text(
                         text = "…",
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = colors.textSecondary
                     )
                 }
 
@@ -103,7 +97,7 @@ internal fun LyricsPreviewCard(
                     Text(
                         text = stringResource(R.string.lyrics_unavailable),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = colors.textSecondary,
                         modifier = Modifier.testTag("now_playing_lyrics_unavailable")
                     )
                 }
@@ -115,7 +109,7 @@ internal fun LyricsPreviewCard(
                             fontWeight = FontWeight.SemiBold,
                             lineHeight = 22.sp
                         ),
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = colors.textPrimary,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("now_playing_lyrics_plain_preview")
@@ -140,6 +134,7 @@ private fun SyncedLyricsPreviewText(
     fallbackPositionMs: Long,
     playbackPositionMsFlow: StateFlow<Long>?
 ) {
+    val colors = VgmTheme.colors
     val livePositionMs = playbackPositionMsFlow?.collectAsStateWithLifecycle()?.value ?: fallbackPositionMs
     val activeIndex = LrcParser.findActiveLineIndex(lyrics.lines, livePositionMs)
     val primaryIndex = if (activeIndex >= 0) activeIndex else 0
@@ -149,10 +144,10 @@ private fun SyncedLyricsPreviewText(
     Text(
         text = primaryLine,
         style = MaterialTheme.typography.titleMedium.copy(
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             lineHeight = 22.sp
         ),
-        color = MaterialTheme.colorScheme.onSurface,
+        color = colors.textPrimary,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.testTag("now_playing_lyrics_active_line")
@@ -162,7 +157,7 @@ private fun SyncedLyricsPreviewText(
         Text(
             text = nextLine,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = colors.textSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

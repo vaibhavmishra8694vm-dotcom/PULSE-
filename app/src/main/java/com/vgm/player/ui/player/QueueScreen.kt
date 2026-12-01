@@ -184,10 +184,11 @@ fun QueueScreen(
         }
     }
 
+    val colors = com.vgm.player.ui.theme.VgmTheme.colors
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(colors.background)
             .testTag("queue_screen")
     ) {
         Surface(
@@ -195,8 +196,8 @@ fun QueueScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .padding(top = 8.dp),
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer
+            shape = com.vgm.player.ui.theme.VgmShapes.SheetTop,
+            color = colors.surface
         ) {
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
@@ -206,10 +207,10 @@ fun QueueScreen(
                     SnackbarHost(hostState = snackbarHostState) { data ->
                         Snackbar(
                             snackbarData = data,
-                            shape = RoundedCornerShape(20.dp),
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            actionColor = MaterialTheme.colorScheme.primary
+                            shape = com.vgm.player.ui.theme.VgmShapes.Medium,
+                            containerColor = colors.snackbarBackground,
+                            contentColor = colors.snackbarContent,
+                            actionColor = colors.accent
                         )
                     }
                 },
@@ -383,29 +384,34 @@ fun QueueScreen(
     if (showClearDialog) {
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
-            shape = RoundedCornerShape(28.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = com.vgm.player.ui.theme.VgmShapes.Dialog,
+            containerColor = colors.surfaceElevated,
             title = {
                 Text(
                     text = stringResource(R.string.queue_clear_dialog_title),
-                    style = MaterialTheme.typography.titleLarge
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.textPrimary
                 )
             },
             text = {
                 Text(
                     text = stringResource(R.string.queue_clear_dialog_body, localQueue.size),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = colors.textSecondary
                 )
             },
             confirmButton = {
-                TextButton(
+                androidx.compose.material3.Button(
                     onClick = {
                         showClearDialog = false
                         onClearQueue()
                         onClose()
                     },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    shape = com.vgm.player.ui.theme.VgmShapes.Pill,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.destructive,
+                        contentColor = colors.onAccent
+                    ),
                     modifier = Modifier.testTag("queue_clear_confirm_button")
                 ) {
                     Text(stringResource(R.string.queue_clear_confirm))
@@ -416,7 +422,7 @@ fun QueueScreen(
                     onClick = { showClearDialog = false },
                     modifier = Modifier.testTag("queue_clear_cancel_button")
                 ) {
-                    Text(stringResource(R.string.cancel_button))
+                    Text(stringResource(R.string.cancel_button), color = colors.textSecondary)
                 }
             }
         )

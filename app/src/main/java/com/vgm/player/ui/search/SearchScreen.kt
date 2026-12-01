@@ -2,7 +2,6 @@ package com.vgm.player.ui.search
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,14 +19,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,7 +31,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -50,7 +45,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -61,6 +55,15 @@ import com.vgm.player.domain.model.Album
 import com.vgm.player.domain.model.Artist
 import com.vgm.player.domain.model.Song
 import com.vgm.player.ui.components.SongListItemCard
+import com.vgm.player.ui.components.VgmQuietEmptyState
+import com.vgm.player.ui.components.VgmSectionHeader
+import com.vgm.player.ui.components.vgmPressClickable
+import com.vgm.player.ui.components.vgmQuietRowClickable
+import com.vgm.player.ui.theme.VgmIconSize
+import com.vgm.player.ui.theme.VgmShapes
+import com.vgm.player.ui.theme.VgmSpacing
+import com.vgm.player.ui.theme.VgmTextStyles
+import com.vgm.player.ui.theme.VgmTheme
 
 @Composable
 fun SearchScreen(
@@ -89,6 +92,7 @@ fun SearchScreen(
     onDeleteSong: (Song) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val colors = VgmTheme.colors
     val keyboardController = LocalSoftwareKeyboardController.current
     val hasActiveQuery = searchQuery.isNotBlank()
     val effectiveQuery = debouncedQuery.isNotBlank()
@@ -96,7 +100,7 @@ fun SearchScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(colors.background)
             .statusBarsPadding()
             .testTag("search_screen"),
         contentAlignment = Alignment.TopCenter
@@ -109,40 +113,43 @@ fun SearchScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 12.dp, end = 16.dp, top = 8.dp, bottom = 6.dp),
+                    .padding(
+                        start = VgmSpacing.Sm,
+                        end = VgmSpacing.ScreenHorizontal,
+                        top = VgmSpacing.Sm,
+                        bottom = VgmSpacing.Xs
+                    ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(VgmIconSize.TouchTarget)
                         .clip(CircleShape)
-                        .clickable(onClick = onOpenDrawer)
+                        .vgmPressClickable(onClick = onOpenDrawer)
                         .testTag("search_drawer_button"),
                     contentAlignment = Alignment.Center
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(32.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
+                            .background(colors.surfaceElevated),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = "V",
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.ExtraBold
-                            ),
-                            color = MaterialTheme.colorScheme.onPrimary
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.textPrimary
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(VgmSpacing.Xs))
 
                 Text(
                     text = stringResource(R.string.search_screen_title),
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onBackground
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.textPrimary
                 )
             }
 
@@ -151,13 +158,13 @@ fun SearchScreen(
                 onValueChange = onSearchQueryChange,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .padding(horizontal = VgmSpacing.ScreenHorizontal, vertical = VgmSpacing.Sm)
                     .testTag("dedicated_search_input"),
                 placeholder = {
                     Text(
                         text = stringResource(R.string.search_songs_placeholder),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = colors.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -166,7 +173,8 @@ fun SearchScreen(
                     Icon(
                         imageVector = Icons.Rounded.Search,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(VgmIconSize.Small)
                     )
                 },
                 trailingIcon = {
@@ -176,9 +184,10 @@ fun SearchScreen(
                             modifier = Modifier.testTag("dedicated_clear_search_button")
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Clear,
+                                imageVector = Icons.Rounded.Close,
                                 contentDescription = stringResource(R.string.clear_search_desc),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(VgmIconSize.Small)
                             )
                         }
                     }
@@ -191,14 +200,14 @@ fun SearchScreen(
                     }
                 ),
                 singleLine = true,
-                shape = RoundedCornerShape(10.dp),
+                shape = VgmShapes.Pill,
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    focusedContainerColor = colors.surfaceElevated,
+                    unfocusedContainerColor = colors.surfaceElevated,
                     focusedBorderColor = Color.Transparent,
                     unfocusedBorderColor = Color.Transparent,
-                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface
+                    focusedTextColor = colors.textPrimary,
+                    unfocusedTextColor = colors.textPrimary
                 ),
                 textStyle = MaterialTheme.typography.bodyMedium
             )
@@ -208,35 +217,14 @@ fun SearchScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(horizontal = 32.dp)
                             .padding(bottom = bottomOverlayPadding),
                         contentAlignment = Alignment.Center
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Search,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(44.dp)
-                            )
-                            Text(
-                                text = stringResource(R.string.search_empty_prompt_title),
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.SemiBold
-                                ),
-                                color = MaterialTheme.colorScheme.onBackground,
-                                textAlign = TextAlign.Center
-                            )
-                            Text(
-                                text = stringResource(R.string.search_empty_prompt_body),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center
-                            )
-                        }
+                        VgmQuietEmptyState(
+                            icon = Icons.Rounded.Search,
+                            message = stringResource(R.string.search_empty_prompt_title),
+                            supportingText = stringResource(R.string.search_empty_prompt_body)
+                        )
                     }
                 } else {
                     LazyColumn(
@@ -244,35 +232,16 @@ fun SearchScreen(
                             .fillMaxSize()
                             .testTag("recent_searches_list"),
                         contentPadding = PaddingValues(
-                            top = 8.dp,
-                            bottom = bottomOverlayPadding + 16.dp
+                            top = VgmSpacing.Sm,
+                            bottom = bottomOverlayPadding + VgmSpacing.Lg
                         )
                     ) {
                         item(key = "recent_searches_header", contentType = "section_header") {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.search_recent_title),
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.Bold
-                                    ),
-                                    color = MaterialTheme.colorScheme.onBackground
-                                )
-                                TextButton(
-                                    onClick = onClearRecentSearches,
-                                    modifier = Modifier.testTag("clear_recent_searches_button")
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.search_clear_recent),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
+                            VgmSectionHeader(
+                                title = stringResource(R.string.search_recent_title),
+                                actionLabel = stringResource(R.string.search_clear_recent),
+                                onActionClick = onClearRecentSearches
+                            )
                         }
 
                         items(
@@ -283,41 +252,39 @@ fun SearchScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable {
+                                    .vgmQuietRowClickable {
                                         onSearchQueryChange(recentQuery)
                                         onCommitRecentSearch(recentQuery)
                                     }
-                                    .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
+                                    .padding(
+                                        start = VgmSpacing.ScreenHorizontal,
+                                        end = VgmSpacing.Xs,
+                                        top = VgmSpacing.Xs,
+                                        bottom = VgmSpacing.Xs
+                                    )
                                     .testTag("recent_search_item_$recentQuery"),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.History,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.width(14.dp))
                                 Text(
                                     text = recentQuery,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.textPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
                                 )
                                 IconButton(
                                     onClick = { onRemoveRecentSearch(recentQuery) },
-                                    modifier = Modifier.size(48.dp)
+                                    modifier = Modifier.size(VgmIconSize.TouchTarget)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.Close,
+                                        imageVector = Icons.Rounded.Close,
                                         contentDescription = stringResource(
                                             R.string.search_remove_recent_desc,
                                             recentQuery
                                         ),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp)
+                                        tint = colors.textTertiary,
+                                        modifier = Modifier.size(VgmIconSize.Compact)
                                     )
                                 }
                             }
@@ -328,29 +295,14 @@ fun SearchScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 32.dp)
                         .padding(bottom = bottomOverlayPadding),
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.no_results_title),
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            color = MaterialTheme.colorScheme.onBackground,
-                            textAlign = TextAlign.Center
-                        )
-                        Text(
-                            text = stringResource(R.string.no_results_body),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
-                    }
+                    VgmQuietEmptyState(
+                        icon = Icons.Rounded.Search,
+                        message = stringResource(R.string.no_results_title),
+                        supportingText = stringResource(R.string.no_results_body)
+                    )
                 }
             } else {
                 LazyColumn(
@@ -358,14 +310,15 @@ fun SearchScreen(
                         .fillMaxSize()
                         .testTag("search_results_list"),
                     contentPadding = PaddingValues(
-                        top = 6.dp,
-                        bottom = bottomOverlayPadding + 16.dp
+                        top = VgmSpacing.Sm,
+                        bottom = bottomOverlayPadding + VgmSpacing.Lg
                     )
                 ) {
                     if (songs.isNotEmpty()) {
                         item(key = "search_header_songs", contentType = "section_header") {
-                            SearchSectionHeader(
-                                title = stringResource(R.string.search_section_songs)
+                            VgmSectionHeader(
+                                title = stringResource(R.string.search_section_songs),
+                                modifier = Modifier.padding(top = VgmSpacing.Sm)
                             )
                         }
                         items(
@@ -394,8 +347,9 @@ fun SearchScreen(
 
                     if (albums.isNotEmpty()) {
                         item(key = "search_header_albums", contentType = "section_header") {
-                            SearchSectionHeader(
-                                title = stringResource(R.string.search_section_albums)
+                            VgmSectionHeader(
+                                title = stringResource(R.string.search_section_albums),
+                                modifier = Modifier.padding(top = VgmSpacing.Lg)
                             )
                         }
                         items(
@@ -415,8 +369,9 @@ fun SearchScreen(
 
                     if (artists.isNotEmpty()) {
                         item(key = "search_header_artists", contentType = "section_header") {
-                            SearchSectionHeader(
-                                title = stringResource(R.string.search_section_artists)
+                            VgmSectionHeader(
+                                title = stringResource(R.string.search_section_artists),
+                                modifier = Modifier.padding(top = VgmSpacing.Lg)
                             )
                         }
                         items(
@@ -440,21 +395,12 @@ fun SearchScreen(
 }
 
 @Composable
-private fun SearchSectionHeader(title: String) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-        color = MaterialTheme.colorScheme.onBackground,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp)
-    )
-}
-
-@Composable
 private fun SearchAlbumRow(
     album: Album,
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
+    val colors = VgmTheme.colors
     val placeholderPainter = painterResource(id = R.drawable.ic_music_note_placeholder)
     val imageRequest = remember(album.albumArtUri) {
         ImageRequest.Builder(context)
@@ -473,16 +419,16 @@ private fun SearchAlbumRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .vgmQuietRowClickable(onClick = onClick)
+            .padding(horizontal = VgmSpacing.ScreenHorizontal, vertical = VgmSpacing.Sm)
             .testTag("search_album_row_${album.key}"),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(50.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .size(56.dp)
+                .clip(VgmShapes.Small)
+                .background(colors.surfaceElevated)
         ) {
             AsyncImage(
                 model = imageRequest,
@@ -495,31 +441,31 @@ private fun SearchAlbumRow(
             )
         }
 
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(VgmSpacing.Md))
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = album.name,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.onSurface,
+                style = VgmTextStyles.SongTitle,
+                color = colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.height(2.dp))
+            Spacer(modifier = Modifier.height(3.dp))
             Text(
-                text = "${album.artist} • $songCountLabel",
+                text = "${album.artist} · $songCountLabel",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = colors.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
 
         Icon(
-            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(22.dp)
+            tint = colors.textTertiary,
+            modifier = Modifier.size(VgmIconSize.Small)
         )
     }
 }
@@ -530,6 +476,7 @@ private fun SearchArtistRow(
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
+    val colors = VgmTheme.colors
     val placeholderPainter = painterResource(id = R.drawable.ic_music_note_placeholder)
     val imageRequest = remember(artist.avatarUri) {
         ImageRequest.Builder(context)
@@ -553,16 +500,16 @@ private fun SearchArtistRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .vgmQuietRowClickable(onClick = onClick)
+            .padding(horizontal = VgmSpacing.ScreenHorizontal, vertical = VgmSpacing.Sm)
             .testTag("search_artist_row_${artist.key}"),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(50.dp)
+                .size(56.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .background(colors.surfaceElevated)
         ) {
             AsyncImage(
                 model = imageRequest,
@@ -575,31 +522,31 @@ private fun SearchArtistRow(
             )
         }
 
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(VgmSpacing.Md))
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = artist.name,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.onSurface,
+                style = VgmTextStyles.SongTitle,
+                color = colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.height(2.dp))
+            Spacer(modifier = Modifier.height(3.dp))
             Text(
                 text = stringResource(R.string.artist_meta_format, songsPart, albumsPart),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = colors.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
 
         Icon(
-            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(22.dp)
+            tint = colors.textTertiary,
+            modifier = Modifier.size(VgmIconSize.Small)
         )
     }
 }

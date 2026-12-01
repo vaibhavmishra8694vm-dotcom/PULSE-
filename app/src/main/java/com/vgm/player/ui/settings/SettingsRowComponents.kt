@@ -1,13 +1,12 @@
 package com.vgm.player.ui.settings
 
+import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,16 +17,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.BrightnessMedium
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -43,15 +40,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.vgm.player.R
 import com.vgm.player.domain.model.AppThemeMode
+import com.vgm.player.ui.components.vgmPressClickable
+import com.vgm.player.ui.components.vgmQuietRowClickable
+import com.vgm.player.ui.theme.VgmIconSize
+import com.vgm.player.ui.theme.VgmMotion
+import com.vgm.player.ui.theme.VgmShapes
+import com.vgm.player.ui.theme.VgmSpacing
+import com.vgm.player.ui.theme.VgmTheme
 
 @Composable
 internal fun SettingsTopBar(
@@ -62,32 +70,38 @@ internal fun SettingsTopBar(
     onCloseSearch: () -> Unit,
     onBack: () -> Unit
 ) {
+    val colors = VgmTheme.colors
+    val reduceMotion = VgmTheme.reduceMotion
+
     AnimatedContent(
         targetState = isSearchActive,
-        transitionSpec = { fadeIn() togetherWith fadeOut() },
+        transitionSpec = {
+            fadeIn(VgmMotion.standardTween(reduceMotion)) togetherWith
+                fadeOut(VgmMotion.fastTween(reduceMotion))
+        },
         label = "settings_topbar_anim"
     ) { searching ->
         if (searching) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = VgmSpacing.Sm, vertical = VgmSpacing.Sm),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(
                     onClick = onCloseSearch,
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(VgmIconSize.TouchTarget)
                         .testTag("settings_search_close")
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = stringResource(R.string.search_close_desc),
-                        tint = MaterialTheme.colorScheme.onSurface
+                        tint = colors.textPrimary
                     )
                 }
 
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(VgmSpacing.Xs))
 
                 OutlinedTextField(
                     value = searchQuery,
@@ -96,29 +110,34 @@ internal fun SettingsTopBar(
                         Text(
                             text = stringResource(R.string.settings_search_placeholder),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = colors.textSecondary
                         )
                     },
                     singleLine = true,
-                    shape = CircleShape,
+                    shape = VgmShapes.Pill,
                     trailingIcon = {
                         if (searchQuery.isNotEmpty()) {
                             IconButton(onClick = { onSearchQueryChange("") }) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
-                                    contentDescription = stringResource(R.string.clear_search_desc)
+                                    contentDescription = stringResource(R.string.clear_search_desc),
+                                    tint = colors.textSecondary
                                 )
                             }
                         }
                     },
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        focusedContainerColor = colors.surfaceElevated,
+                        unfocusedContainerColor = colors.surface,
                         focusedBorderColor = Color.Transparent,
-                        unfocusedBorderColor = Color.Transparent
+                        unfocusedBorderColor = Color.Transparent,
+                        focusedTextColor = colors.textPrimary,
+                        unfocusedTextColor = colors.textPrimary,
+                        cursorColor = colors.accent
                     ),
                     modifier = Modifier
                         .weight(1f)
+                        .padding(end = VgmSpacing.Sm)
                         .testTag("settings_search_input")
                 )
             }
@@ -126,26 +145,26 @@ internal fun SettingsTopBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                    .padding(horizontal = VgmSpacing.Sm, vertical = VgmSpacing.Sm),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(
                     onClick = onBack,
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(VgmIconSize.TouchTarget)
                         .testTag("settings_back_button")
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = stringResource(R.string.back_button_desc),
-                        tint = MaterialTheme.colorScheme.onSurface
+                        tint = colors.textPrimary
                     )
                 }
 
                 Text(
                     text = stringResource(R.string.settings_title),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.textPrimary,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f)
                 )
@@ -153,13 +172,13 @@ internal fun SettingsTopBar(
                 IconButton(
                     onClick = onOpenSearch,
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(VgmIconSize.TouchTarget)
                         .testTag("settings_search_button")
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Search,
                         contentDescription = stringResource(R.string.settings_search_desc),
-                        tint = MaterialTheme.colorScheme.onSurface
+                        tint = colors.textPrimary
                     )
                 }
             }
@@ -177,23 +196,31 @@ internal fun QuickToggleTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val bgColor = if (isActive) {
-        MaterialTheme.colorScheme.primaryContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceContainer
-    }
-    val fgTint = if (isActive) {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
+    val colors = VgmTheme.colors
+    val reduceMotion = VgmTheme.reduceMotion
+    val view = LocalView.current
+
+    val bgColor by animateColorAsState(
+        targetValue = if (isActive) {
+            activeColor.copy(alpha = if (colors.isDark) 0.16f else 0.12f)
+        } else {
+            colors.surface
+        },
+        animationSpec = VgmMotion.fastTween(reduceMotion),
+        label = "quick_toggle_bg"
+    )
 
     Column(
         modifier = modifier
-            .defaultMinSize(minHeight = 84.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .defaultMinSize(minHeight = 82.dp)
+            .clip(VgmShapes.Medium)
             .background(bgColor)
-            .clickable(onClick = onClick)
+            .vgmPressClickable(
+                onClick = {
+                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    onClick()
+                }
+            )
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
@@ -205,23 +232,23 @@ internal fun QuickToggleTile(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (isActive) activeColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp)
+                tint = if (isActive) activeColor else colors.textSecondary,
+                modifier = Modifier.size(VgmIconSize.Small)
             )
             Text(
                 text = statusText,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                color = if (isActive) activeColor else fgTint,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = if (isActive) activeColor else colors.textSecondary,
                 maxLines = 1
             )
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(VgmSpacing.Md))
 
         Text(
             text = title,
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.titleSmall,
+            color = colors.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -229,57 +256,65 @@ internal fun QuickToggleTile(
 }
 
 @Composable
-internal fun FlatSettingsSection(
-    group: SettingGroupSpec,
-    showTopDivider: Boolean
+internal fun SettingsGroupCardSection(
+    group: SettingGroupSpec
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        if (showTopDivider) {
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-            )
-        }
+    val colors = VgmTheme.colors
 
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = VgmSpacing.ScreenHorizontal)
+    ) {
         Text(
             text = group.title,
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = colors.textSecondary,
+            modifier = Modifier.padding(start = VgmSpacing.Xs, bottom = VgmSpacing.Sm)
         )
 
         if (group.subGroups.isNotEmpty()) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(VgmSpacing.Md)
             ) {
                 group.subGroups.forEach { subGroup ->
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainer)
-                            .padding(vertical = 8.dp)
+                            .clip(VgmShapes.Medium)
+                            .background(colors.surface)
+                            .padding(vertical = VgmSpacing.Xs)
                             .testTag("video_settings_card_${subGroup.title}")
                     ) {
                         Text(
                             text = subGroup.title,
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.textSecondary,
+                            modifier = Modifier.padding(
+                                start = VgmSpacing.Lg,
+                                end = VgmSpacing.Lg,
+                                top = VgmSpacing.Sm,
+                                bottom = VgmSpacing.Xs
+                            )
                         )
                         subGroup.rows.forEach { row ->
-                            SettingRowItem(row = row, horizontalPadding = 16.dp)
+                            SettingRowItem(row = row)
                         }
                     }
                 }
             }
         } else {
-            group.rows.forEach { row ->
-                SettingRowItem(row = row, horizontalPadding = 20.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(VgmShapes.Medium)
+                    .background(colors.surface)
+                    .padding(vertical = VgmSpacing.Xs)
+            ) {
+                group.rows.forEach { row ->
+                    SettingRowItem(row = row)
+                }
             }
         }
     }
@@ -287,9 +322,11 @@ internal fun FlatSettingsSection(
 
 @Composable
 internal fun SettingRowItem(
-    row: SettingRowSpec,
-    horizontalPadding: Dp
+    row: SettingRowSpec
 ) {
+    val colors = VgmTheme.colors
+    val view = LocalView.current
+
     if (row.themeMode != null && row.onSelectThemeMode != null) {
         ThemeSelectorSettingRow(
             row = row,
@@ -301,10 +338,11 @@ internal fun SettingRowItem(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = 60.dp)
-                .clickable(
+                .defaultMinSize(minHeight = 56.dp)
+                .vgmQuietRowClickable(
                     enabled = row.enabled,
                     onClick = {
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                         if (isSwitch) {
                             row.onCheckedChange?.invoke(!(row.checked ?: false))
                         } else {
@@ -312,33 +350,29 @@ internal fun SettingRowItem(
                         }
                     }
                 )
-                .padding(horizontal = horizontalPadding, vertical = 12.dp)
+                .padding(horizontal = VgmSpacing.Lg, vertical = VgmSpacing.Md)
                 .testTag("setting_row_${row.id}"),
             verticalAlignment = Alignment.CenterVertically
         ) {
             val effectiveIconTint = if (row.enabled) {
                 row.iconTint
             } else {
-                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                colors.textTertiary
             }
             Icon(
                 imageVector = row.icon,
                 contentDescription = null,
                 tint = effectiveIconTint,
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(VgmIconSize.Small)
             )
 
-            Spacer(modifier = Modifier.width(16.dp))
+            Spacer(modifier = Modifier.width(VgmSpacing.Lg))
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = row.title,
-                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                    color = if (row.enabled) {
-                        MaterialTheme.colorScheme.onSurface
-                    } else {
-                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
-                    },
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (row.enabled) colors.textPrimary else colors.textTertiary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -346,21 +380,30 @@ internal fun SettingRowItem(
                 Text(
                     text = row.subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (row.enabled) colors.textSecondary else colors.textTertiary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
             if (isSwitch) {
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(VgmSpacing.Md))
                 Switch(
                     checked = row.checked == true,
                     enabled = row.enabled,
-                    onCheckedChange = row.onCheckedChange,
+                    onCheckedChange = { checked ->
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        row.onCheckedChange?.invoke(checked)
+                    },
                     colors = SwitchDefaults.colors(
-                        checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                        checkedTrackColor = MaterialTheme.colorScheme.primary
+                        checkedThumbColor = colors.onAccent,
+                        checkedTrackColor = colors.accent,
+                        uncheckedThumbColor = colors.textSecondary,
+                        uncheckedTrackColor = colors.surfaceElevated,
+                        uncheckedBorderColor = Color.Transparent,
+                        disabledCheckedTrackColor = colors.accent.copy(alpha = 0.35f),
+                        disabledUncheckedTrackColor = colors.surfaceElevated.copy(alpha = 0.5f),
+                        disabledUncheckedBorderColor = Color.Transparent
                     ),
                     modifier = Modifier.testTag("setting_switch_${row.id}")
                 )
@@ -375,10 +418,14 @@ private fun ThemeSelectorSettingRow(
     selectedMode: AppThemeMode,
     onSelectMode: (AppThemeMode) -> Unit
 ) {
+    val colors = VgmTheme.colors
+    val reduceMotion = VgmTheme.reduceMotion
+    val view = LocalView.current
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 12.dp)
+            .padding(horizontal = VgmSpacing.Lg, vertical = VgmSpacing.Md)
             .testTag("setting_row_${row.id}")
     ) {
         Row(
@@ -389,16 +436,16 @@ private fun ThemeSelectorSettingRow(
                 imageVector = row.icon,
                 contentDescription = null,
                 tint = row.iconTint,
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(VgmIconSize.Small)
             )
 
-            Spacer(modifier = Modifier.width(16.dp))
+            Spacer(modifier = Modifier.width(VgmSpacing.Lg))
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = row.title,
-                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -406,75 +453,85 @@ private fun ThemeSelectorSettingRow(
                 Text(
                     text = selectedMode.displayName,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = colors.accent,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(VgmSpacing.Md))
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainer)
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        val options = listOf(
+            Triple(AppThemeMode.DARK, stringResource(R.string.settings_theme_black), Icons.Rounded.DarkMode),
+            Triple(AppThemeMode.DARK_GRAY, stringResource(R.string.settings_theme_dark_gray), Icons.Rounded.Contrast),
+            Triple(AppThemeMode.LIGHT, stringResource(R.string.settings_theme_light), Icons.Rounded.LightMode),
+            Triple(AppThemeMode.SYSTEM, stringResource(R.string.settings_theme_system), Icons.Rounded.BrightnessMedium)
+        )
+
+        // Two clean rows of 2 pills guarantee >= 48 dp touch targets and zero text truncation at 1.3x font scale.
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(VgmSpacing.Sm)
         ) {
-            val options = listOf(
-                Triple(AppThemeMode.SYSTEM, stringResource(R.string.settings_theme_system), Icons.Rounded.BrightnessMedium),
-                Triple(AppThemeMode.LIGHT, stringResource(R.string.settings_theme_light), Icons.Rounded.LightMode),
-                Triple(AppThemeMode.DARK, stringResource(R.string.settings_theme_dark), Icons.Rounded.DarkMode)
-            )
-
-            options.forEach { (mode, label, icon) ->
-                val isSelected = selectedMode == mode
-                val pillBg by animateColorAsState(
-                    targetValue = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                    animationSpec = tween(180),
-                    label = "theme_pill_bg"
-                )
-                val pillContentColor by animateColorAsState(
-                    targetValue = if (isSelected) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    animationSpec = tween(180),
-                    label = "theme_pill_fg"
-                )
-                val tagSuffix = mode.name.lowercase()
-
+            options.chunked(2).forEach { pair ->
                 Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 42.dp)
-                        .clip(CircleShape)
-                        .background(pillBg)
-                        .clickable { onSelectMode(mode) }
-                        .padding(horizontal = 8.dp, vertical = 10.dp)
-                        .testTag("theme_option_$tagSuffix"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(VgmSpacing.Sm)
                 ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = pillContentColor,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                        ),
-                        color = pillContentColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    pair.forEach { (mode, label, icon) ->
+                        val isSelected = selectedMode == mode
+                        val pillBg by animateColorAsState(
+                            targetValue = if (isSelected) colors.accent else colors.surfaceElevated,
+                            animationSpec = VgmMotion.fastTween(reduceMotion),
+                            label = "theme_pill_bg_${mode.name}"
+                        )
+                        val pillFg by animateColorAsState(
+                            targetValue = if (isSelected) colors.onAccent else colors.textSecondary,
+                            animationSpec = VgmMotion.fastTween(reduceMotion),
+                            label = "theme_pill_fg_${mode.name}"
+                        )
+                        val tagSuffix = mode.name.lowercase()
+
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = VgmIconSize.TouchTarget)
+                                .clip(VgmShapes.Small)
+                                .background(pillBg)
+                                .vgmPressClickable(
+                                    onClick = {
+                                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                        onSelectMode(mode)
+                                    }
+                                )
+                                .semantics {
+                                    role = Role.RadioButton
+                                    selected = isSelected
+                                }
+                                .padding(horizontal = VgmSpacing.Md, vertical = VgmSpacing.Sm)
+                                .testTag("theme_option_$tagSuffix"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = pillFg,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                                ),
+                                color = pillFg,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
         }

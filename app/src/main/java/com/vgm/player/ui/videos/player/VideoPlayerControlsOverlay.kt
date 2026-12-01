@@ -1,12 +1,15 @@
 package com.vgm.player.ui.videos.player
 
+import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,11 +49,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,8 +64,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -77,6 +87,13 @@ import com.vgm.player.domain.model.VideoOrientationMode
 import com.vgm.player.domain.model.VideoRepeatMode
 import com.vgm.player.domain.model.formatVideoSpeed
 import com.vgm.player.domain.model.formatVideoTimestamp
+import com.vgm.player.ui.components.vgmPressClickable
+import com.vgm.player.ui.theme.VgmIconSize
+import com.vgm.player.ui.theme.VgmMotion
+import com.vgm.player.ui.theme.VgmSpacing
+import com.vgm.player.ui.theme.VgmTextStyles
+import com.vgm.player.ui.theme.VgmTheme
+import kotlin.math.roundToLong
 
 @Composable
 fun VideoPlayerControlsOverlay(
@@ -120,27 +137,28 @@ fun VideoPlayerControlsOverlay(
     onUserInteraction: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val primaryColor = MaterialTheme.colorScheme.primary
+    val colors = VgmTheme.colors
+    val reduceMotion = VgmTheme.reduceMotion
+    val view = LocalView.current
+    val primaryColor = colors.accent
 
     Box(modifier = modifier.fillMaxSize()) {
-        // Center buffering spinner (visible even when controls are hidden)
         if (isBuffering) {
             CircularProgressIndicator(
                 color = primaryColor,
                 strokeWidth = 3.dp,
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .size(44.dp)
+                    .size(42.dp)
                     .testTag("video_player_buffering_indicator")
             )
         }
 
-        // Locked state: show ONLY a single small unlock button when tapped
         if (isLocked) {
             AnimatedVisibility(
                 visible = showUnlockButton,
-                enter = fadeIn(animationSpec = tween(150)),
-                exit = fadeOut(animationSpec = tween(180)),
+                enter = fadeIn(animationSpec = VgmMotion.standardTween(reduceMotion)),
+                exit = fadeOut(animationSpec = VgmMotion.standardTween(reduceMotion)),
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .navigationBarsPadding()
@@ -155,7 +173,7 @@ fun VideoPlayerControlsOverlay(
                         modifier = Modifier
                             .size(52.dp)
                             .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.72f))
+                            .background(Color.Black.copy(alpha = 0.68f))
                             .clickable(onClick = onUnlock)
                             .testTag("video_player_unlock_button"),
                         contentAlignment = Alignment.Center
@@ -164,14 +182,14 @@ fun VideoPlayerControlsOverlay(
                             imageVector = Icons.Rounded.Lock,
                             contentDescription = stringResource(R.string.video_player_unlock_desc),
                             tint = primaryColor,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(VgmIconSize.Standard)
                         )
                     }
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.65f))
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .background(Color.Black.copy(alpha = 0.60f))
+                            .padding(horizontal = VgmSpacing.Md, vertical = 6.dp)
                     ) {
                         Text(
                             text = stringResource(R.string.video_player_locked_hint),
@@ -184,15 +202,14 @@ fun VideoPlayerControlsOverlay(
             return
         }
 
-        // Unlocked controls overlay
+        // Unlocked controls overlay — fades cleanly in 200ms; draws nothing when hidden
         AnimatedVisibility(
             visible = controlsVisible,
-            enter = fadeIn(animationSpec = tween(160)),
-            exit = fadeOut(animationSpec = tween(220)),
+            enter = fadeIn(animationSpec = VgmMotion.standardTween(reduceMotion)),
+            exit = fadeOut(animationSpec = VgmMotion.standardTween(reduceMotion)),
             modifier = Modifier.fillMaxSize()
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                // Top scrim + single clean title bar (back, title, orientation icon, 3-dot menu)
                 Column(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
@@ -200,49 +217,48 @@ fun VideoPlayerControlsOverlay(
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
-                                    Color.Black.copy(alpha = 0.80f),
-                                    Color.Black.copy(alpha = 0.35f),
+                                    Color.Black.copy(alpha = 0.72f),
+                                    Color.Black.copy(alpha = 0.24f),
                                     Color.Transparent
                                 )
                             )
                         )
                         .statusBarsPadding()
                         .displayCutoutPadding()
-                        .padding(top = 6.dp, bottom = 14.dp)
+                        .padding(top = VgmSpacing.Xs, bottom = VgmSpacing.Lg)
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 8.dp),
+                            .padding(horizontal = VgmSpacing.Sm),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(
                             onClick = onBack,
                             modifier = Modifier
-                                .size(48.dp)
+                                .size(VgmIconSize.TouchTarget)
                                 .testTag("video_player_back_button")
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                                 contentDescription = stringResource(R.string.back_button_desc),
-                                tint = Color.White
+                                tint = Color.White,
+                                modifier = Modifier.size(VgmIconSize.Standard)
                             )
                         }
 
                         Text(
                             text = fileName,
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
                             color = Color.White,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
                                 .weight(1f)
-                                .padding(horizontal = 6.dp)
+                                .padding(horizontal = VgmSpacing.Xs)
                                 .testTag("video_player_title")
                         )
 
-                        // Active Sleep Timer countdown chip
                         if (sleepTimerState.isActive) {
                             val chipLabel = when (sleepTimerState.mode) {
                                 SleepTimerMode.DURATION -> formatVideoTimestamp(sleepTimerState.remainingMs)
@@ -251,9 +267,9 @@ fun VideoPlayerControlsOverlay(
                             }
                             Row(
                                 modifier = Modifier
-                                    .padding(end = 4.dp)
+                                    .padding(end = VgmSpacing.Xs)
                                     .clip(CircleShape)
-                                    .background(primaryColor.copy(alpha = 0.25f))
+                                    .background(primaryColor.copy(alpha = 0.24f))
                                     .clickable {
                                         onUserInteraction()
                                         onOpenTimerSheet()
@@ -261,7 +277,7 @@ fun VideoPlayerControlsOverlay(
                                     .padding(horizontal = 10.dp, vertical = 6.dp)
                                     .testTag("video_player_timer_chip"),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(VgmSpacing.Xs)
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Timer,
@@ -271,8 +287,8 @@ fun VideoPlayerControlsOverlay(
                                 )
                                 Text(
                                     text = chipLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
+                                    style = VgmTextStyles.TabularBadge,
+                                    fontWeight = FontWeight.SemiBold,
                                     color = primaryColor
                                 )
                             }
@@ -289,7 +305,7 @@ fun VideoPlayerControlsOverlay(
                                 onCycleOrientation()
                             },
                             modifier = Modifier
-                                .size(48.dp)
+                                .size(VgmIconSize.TouchTarget)
                                 .testTag("video_player_orientation_button")
                         ) {
                             Icon(
@@ -306,19 +322,19 @@ fun VideoPlayerControlsOverlay(
                                 onOpenToolsDrawer()
                             },
                             modifier = Modifier
-                                .size(48.dp)
+                                .size(VgmIconSize.TouchTarget)
                                 .testTag("video_player_more_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.MoreVert,
                                 contentDescription = stringResource(R.string.videos_menu_desc),
-                                tint = Color.White
+                                tint = Color.White,
+                                modifier = Modifier.size(VgmIconSize.Standard)
                             )
                         }
                     }
                 }
 
-                // Bottom scrim + seek bar (with A/B markers) + transport + bottom bar
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -327,13 +343,14 @@ fun VideoPlayerControlsOverlay(
                             Brush.verticalGradient(
                                 colors = listOf(
                                     Color.Transparent,
-                                    Color.Black.copy(alpha = 0.86f)
+                                    Color.Black.copy(alpha = 0.34f),
+                                    Color.Black.copy(alpha = 0.78f)
                                 )
                             )
                         )
                         .navigationBarsPadding()
                         .displayCutoutPadding()
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                        .padding(horizontal = VgmSpacing.ScreenHorizontal, vertical = VgmSpacing.Sm)
                 ) {
                     VideoPlayerSeekSection(
                         isLiveStream = isLiveStream,
@@ -346,9 +363,8 @@ fun VideoPlayerControlsOverlay(
                         onUserInteraction = onUserInteraction
                     )
 
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(VgmSpacing.Xs))
 
-                    // Center transport controls: Previous, -10s, Play/Pause, +10s, Next
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.Center,
@@ -357,53 +373,60 @@ fun VideoPlayerControlsOverlay(
                         IconButton(
                             onClick = {
                                 onUserInteraction()
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                 onPrevious()
                             },
                             enabled = hasPrevious,
                             modifier = Modifier
-                                .size(48.dp)
+                                .size(VgmIconSize.TouchTarget)
                                 .testTag("video_player_previous_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.SkipPrevious,
                                 contentDescription = stringResource(R.string.video_player_previous_desc),
-                                tint = if (hasPrevious) Color.White else Color.White.copy(alpha = 0.38f),
-                                modifier = Modifier.size(30.dp)
+                                tint = if (hasPrevious) Color.White else Color.White.copy(alpha = 0.36f),
+                                modifier = Modifier.size(VgmIconSize.Large)
                             )
                         }
 
                         if (!isLiveStream) {
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(VgmSpacing.Sm))
 
                             IconButton(
                                 onClick = {
                                     onUserInteraction()
+                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                     onRewind10s()
                                 },
                                 modifier = Modifier
-                                    .size(48.dp)
+                                    .size(VgmIconSize.TouchTarget)
                                     .testTag("video_player_rewind_10s_button")
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Replay10,
                                     contentDescription = stringResource(R.string.video_player_rewind_10s_desc),
                                     tint = Color.White,
-                                    modifier = Modifier.size(30.dp)
+                                    modifier = Modifier.size(VgmIconSize.Large)
                                 )
                             }
                         }
 
-                        Spacer(modifier = Modifier.width(14.dp))
+                        Spacer(modifier = Modifier.width(VgmSpacing.Lg))
 
                         Box(
                             modifier = Modifier
-                                .size(58.dp)
+                                .size(56.dp)
                                 .clip(CircleShape)
                                 .background(primaryColor)
-                                .clickable {
-                                    onUserInteraction()
-                                    onTogglePlayPause()
-                                }
+                                .vgmPressClickable(
+                                    pressedScale = 0.94f,
+                                    role = Role.Button,
+                                    onClick = {
+                                        onUserInteraction()
+                                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                        onTogglePlayPause()
+                                    }
+                                )
                                 .testTag("video_player_play_pause_button"),
                             contentAlignment = Alignment.Center
                         ) {
@@ -417,56 +440,57 @@ fun VideoPlayerControlsOverlay(
                                     if (isPlaying) R.string.video_player_pause_desc
                                     else R.string.video_player_play_desc
                                 ),
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(34.dp)
+                                tint = colors.onAccent,
+                                modifier = Modifier.size(32.dp)
                             )
                         }
 
-                        Spacer(modifier = Modifier.width(14.dp))
+                        Spacer(modifier = Modifier.width(VgmSpacing.Lg))
 
                         if (!isLiveStream) {
                             IconButton(
                                 onClick = {
                                     onUserInteraction()
+                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                     onForward10s()
                                 },
                                 modifier = Modifier
-                                    .size(48.dp)
+                                    .size(VgmIconSize.TouchTarget)
                                     .testTag("video_player_forward_10s_button")
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Forward10,
                                     contentDescription = stringResource(R.string.video_player_forward_10s_desc),
                                     tint = Color.White,
-                                    modifier = Modifier.size(30.dp)
+                                    modifier = Modifier.size(VgmIconSize.Large)
                                 )
                             }
 
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(VgmSpacing.Sm))
                         }
 
                         IconButton(
                             onClick = {
                                 onUserInteraction()
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                 onNext()
                             },
                             enabled = hasNext,
                             modifier = Modifier
-                                .size(48.dp)
+                                .size(VgmIconSize.TouchTarget)
                                 .testTag("video_player_next_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.SkipNext,
                                 contentDescription = stringResource(R.string.video_player_next_desc),
-                                tint = if (hasNext) Color.White else Color.White.copy(alpha = 0.38f),
-                                modifier = Modifier.size(30.dp)
+                                tint = if (hasNext) Color.White else Color.White.copy(alpha = 0.36f),
+                                modifier = Modifier.size(VgmIconSize.Large)
                             )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(VgmSpacing.Xs))
 
-                    // Bottom utility row: Lock, Repeat, CC, Bookmark | Decoder, Speed, Aspect Ratio
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -479,14 +503,14 @@ fun VideoPlayerControlsOverlay(
                             IconButton(
                                 onClick = onLock,
                                 modifier = Modifier
-                                    .size(48.dp)
+                                    .size(VgmIconSize.TouchTarget)
                                     .testTag("video_player_lock_button")
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.LockOpen,
                                     contentDescription = stringResource(R.string.video_player_lock_desc),
-                                    tint = Color.White,
-                                    modifier = Modifier.size(22.dp)
+                                    tint = Color.White.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(VgmIconSize.Small)
                                 )
                             }
 
@@ -496,7 +520,7 @@ fun VideoPlayerControlsOverlay(
                                     onOpenRepeatModeSheet()
                                 },
                                 modifier = Modifier
-                                    .size(48.dp)
+                                    .size(VgmIconSize.TouchTarget)
                                     .testTag("video_player_repeat_button")
                             ) {
                                 Icon(
@@ -505,9 +529,9 @@ fun VideoPlayerControlsOverlay(
                                     tint = if (repeatMode != VideoRepeatMode.ORDER) {
                                         primaryColor
                                     } else {
-                                        Color.White
+                                        Color.White.copy(alpha = 0.85f)
                                     },
-                                    modifier = Modifier.size(22.dp)
+                                    modifier = Modifier.size(VgmIconSize.Small)
                                 )
                             }
 
@@ -517,14 +541,14 @@ fun VideoPlayerControlsOverlay(
                                     onOpenSubtitlesSheet()
                                 },
                                 modifier = Modifier
-                                    .size(48.dp)
+                                    .size(VgmIconSize.TouchTarget)
                                     .testTag("video_player_cc_button")
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.ClosedCaption,
                                     contentDescription = stringResource(R.string.video_subtitles_cc_desc),
-                                    tint = if (hasActiveSubtitles) primaryColor else Color.White,
-                                    modifier = Modifier.size(22.dp)
+                                    tint = if (hasActiveSubtitles) primaryColor else Color.White.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(VgmIconSize.Small)
                                 )
                             }
                         }
@@ -537,6 +561,7 @@ fun VideoPlayerControlsOverlay(
                             PlayerControlPillButton(
                                 label = stringResource(decoderShortLabelRes(decoderMode)),
                                 isHighlighted = decoderMode == VideoDecoderMode.SW,
+                                primaryColor = primaryColor,
                                 onClick = {
                                     onUserInteraction()
                                     onOpenDecoderSheet()
@@ -547,6 +572,7 @@ fun VideoPlayerControlsOverlay(
                             PlayerControlPillButton(
                                 label = formatVideoSpeed(playbackSpeed),
                                 isHighlighted = playbackSpeed != 1.0f,
+                                primaryColor = primaryColor,
                                 onClick = {
                                     onUserInteraction()
                                     onOpenSpeedSheet()
@@ -558,6 +584,7 @@ fun VideoPlayerControlsOverlay(
                                 label = stringResource(aspectRatioLabelRes(aspectRatioMode)),
                                 leadingIcon = Icons.Rounded.AspectRatio,
                                 isHighlighted = aspectRatioMode != VideoAspectRatioMode.FIT,
+                                primaryColor = primaryColor,
                                 onClick = {
                                     onUserInteraction()
                                     onOpenAspectRatioSheet()
@@ -576,13 +603,14 @@ fun VideoPlayerControlsOverlay(
 private fun PlayerControlPillButton(
     label: String,
     isHighlighted: Boolean,
+    primaryColor: Color,
     onClick: () -> Unit,
     leadingIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     modifier: Modifier = Modifier
 ) {
     Row(
         modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
+            .defaultMinSize(minHeight = VgmIconSize.TouchTarget)
             .clickable(onClick = onClick)
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -592,12 +620,12 @@ private fun PlayerControlPillButton(
                 .clip(CircleShape)
                 .background(
                     if (isHighlighted) {
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+                        primaryColor.copy(alpha = 0.24f)
                     } else {
                         Color.White.copy(alpha = 0.14f)
                     }
                 )
-                .padding(horizontal = 10.dp, vertical = 7.dp),
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
@@ -605,15 +633,15 @@ private fun PlayerControlPillButton(
                 Icon(
                     imageVector = leadingIcon,
                     contentDescription = null,
-                    tint = if (isHighlighted) MaterialTheme.colorScheme.primary else Color.White,
-                    modifier = Modifier.size(16.dp)
+                    tint = if (isHighlighted) primaryColor else Color.White,
+                    modifier = Modifier.size(15.dp)
                 )
             }
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = if (isHighlighted) MaterialTheme.colorScheme.primary else Color.White,
+                fontWeight = FontWeight.SemiBold,
+                color = if (isHighlighted) primaryColor else Color.White,
                 maxLines = 1
             )
         }
@@ -631,18 +659,21 @@ private fun VideoPlayerSeekSection(
     onSeekToCommit: (Long) -> Unit,
     onUserInteraction: () -> Unit
 ) {
+    val reduceMotion = VgmTheme.reduceMotion
+    val view = LocalView.current
+
     if (isLiveStream) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(40.dp),
+                .height(36.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(Color(0xFFD32F2F).copy(alpha = 0.90f))
+                    .background(VgmTheme.colors.destructive)
                     .padding(horizontal = 10.dp, vertical = 4.dp)
                     .testTag("video_player_live_chip"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -650,14 +681,14 @@ private fun VideoPlayerSeekSection(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(7.dp)
+                        .size(6.dp)
                         .clip(CircleShape)
                         .background(Color.White)
                 )
                 Text(
                     text = stringResource(R.string.videos_player_live_badge),
                     style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontWeight = FontWeight.Bold,
                     color = Color.White
                 )
             }
@@ -675,6 +706,7 @@ private fun VideoPlayerSeekSection(
 
     var isDraggingSeekBar by remember { mutableStateOf(false) }
     var seekDragPositionMs by remember { mutableLongStateOf(0L) }
+    var trackWidthPx by remember { mutableFloatStateOf(1f) }
     val durationMs = durationMsProvider()
     val positionMs = positionMsProvider()
     val safeDuration = durationMs.coerceAtLeast(1L)
@@ -683,6 +715,18 @@ private fun VideoPlayerSeekSection(
     } else {
         positionMs.coerceIn(0L, safeDuration)
     }
+    val fraction = (displayedPositionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
+
+    val thumbRadius by animateDpAsState(
+        targetValue = if (isDraggingSeekBar) 8.dp else 5.dp,
+        animationSpec = VgmMotion.fastTween(reduceMotion),
+        label = "video_seek_thumb"
+    )
+    val trackHeight by animateDpAsState(
+        targetValue = if (isDraggingSeekBar) 4.dp else 3.dp,
+        animationSpec = VgmMotion.fastTween(reduceMotion),
+        label = "video_seek_track"
+    )
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -690,21 +734,20 @@ private fun VideoPlayerSeekSection(
     ) {
         AnimatedVisibility(
             visible = isDraggingSeekBar,
-            enter = fadeIn(animationSpec = tween(100)),
-            exit = fadeOut(animationSpec = tween(120))
+            enter = fadeIn(animationSpec = VgmMotion.fastTween(reduceMotion)),
+            exit = fadeOut(animationSpec = VgmMotion.fastTween(reduceMotion))
         ) {
             Box(
                 modifier = Modifier
                     .padding(bottom = 6.dp)
                     .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.85f))
+                    .background(Color.Black.copy(alpha = 0.80f))
                     .padding(horizontal = 14.dp, vertical = 6.dp)
                     .testTag("video_player_seek_bubble")
             ) {
                 Text(
                     text = "${formatVideoTimestamp(seekDragPositionMs)} / ${formatVideoTimestamp(durationMs)}",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
+                    style = VgmTextStyles.TabularTimer,
                     color = Color.White
                 )
             }
@@ -717,94 +760,141 @@ private fun VideoPlayerSeekSection(
         ) {
             Text(
                 text = formatVideoTimestamp(displayedPositionMs),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = Color.White,
+                style = VgmTextStyles.TabularTimer,
+                color = if (isDraggingSeekBar) primaryColor else Color.White,
                 modifier = Modifier.testTag("video_player_current_time")
             )
 
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(40.dp),
+                    .height(36.dp)
+                    .onSizeChanged { trackWidthPx = it.width.toFloat().coerceAtLeast(1f) }
+                    .pointerInput(safeDuration) {
+                        detectTapGestures { offset ->
+                            val ratio = (offset.x / trackWidthPx).coerceIn(0f, 1f)
+                            val targetMs = (ratio * safeDuration).roundToLong().coerceIn(0L, safeDuration)
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            onSeekToCommit(targetMs)
+                            onUserInteraction()
+                        }
+                    }
+                    .pointerInput(safeDuration) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { offset ->
+                                isDraggingSeekBar = true
+                                onSeekBarDragActive(true)
+                                val ratio = (offset.x / trackWidthPx).coerceIn(0f, 1f)
+                                seekDragPositionMs = (ratio * safeDuration).roundToLong().coerceIn(0L, safeDuration)
+                                onUserInteraction()
+                            },
+                            onHorizontalDrag = { change, _ ->
+                                change.consume()
+                                val ratio = (change.position.x / trackWidthPx).coerceIn(0f, 1f)
+                                seekDragPositionMs = (ratio * safeDuration).roundToLong().coerceIn(0L, safeDuration)
+                                onUserInteraction()
+                            },
+                            onDragEnd = {
+                                val commitPos = seekDragPositionMs
+                                isDraggingSeekBar = false
+                                onSeekBarDragActive(false)
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                onSeekToCommit(commitPos)
+                                onUserInteraction()
+                            },
+                            onDragCancel = {
+                                isDraggingSeekBar = false
+                                onSeekBarDragActive(false)
+                            }
+                        )
+                    }
+                    .semantics {
+                        progressBarRangeInfo = ProgressBarRangeInfo(
+                            current = displayedPositionMs.toFloat(),
+                            range = 0f..safeDuration.toFloat()
+                        )
+                        setProgress { target ->
+                            val clamped = target.roundToLong().coerceIn(0L, safeDuration)
+                            onSeekToCommit(clamped)
+                            true
+                        }
+                    }
+                    .testTag("video_player_seek_slider"),
                 contentAlignment = Alignment.Center
             ) {
-                Slider(
-                    value = displayedPositionMs.toFloat().coerceIn(0f, safeDuration.toFloat()),
-                    onValueChange = { newVal ->
-                        if (!isDraggingSeekBar) {
-                            isDraggingSeekBar = true
-                            onSeekBarDragActive(true)
-                        }
-                        seekDragPositionMs = newVal.toLong().coerceIn(0L, safeDuration)
-                        onUserInteraction()
-                    },
-                    onValueChangeFinished = {
-                        val commitPos = seekDragPositionMs
-                        isDraggingSeekBar = false
-                        onSeekBarDragActive(false)
-                        onSeekToCommit(commitPos)
-                        onUserInteraction()
-                    },
-                    valueRange = 0f..safeDuration.toFloat(),
-                    colors = SliderDefaults.colors(
-                        thumbColor = primaryColor,
-                        activeTrackColor = primaryColor,
-                        inactiveTrackColor = Color.White.copy(alpha = 0.30f)
-                    ),
+                Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("video_player_seek_slider")
-                )
+                        .height(24.dp)
+                        .let { if (durationMs > 0L && abRepeatState.hasPointA) it.testTag("video_player_seek_markers") else it }
+                ) {
+                    val centerY = size.height / 2f
+                    val strokePx = trackHeight.toPx()
+                    val radiusPx = thumbRadius.toPx()
+                    val startX = radiusPx
+                    val endX = (size.width - radiusPx).coerceAtLeast(startX)
+                    val span = (endX - startX).coerceAtLeast(1f)
+                    val activeX = startX + span * fraction
 
-                if (durationMs > 0L && abRepeatState.hasPointA) {
-                    Canvas(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(34.dp)
-                            .padding(horizontal = 10.dp)
-                            .testTag("video_player_seek_markers")
-                    ) {
-                        val w = size.width
-                        val centerY = size.height / 2f
+                    drawLine(
+                        color = Color.White.copy(alpha = 0.28f),
+                        start = Offset(startX, centerY),
+                        end = Offset(endX, centerY),
+                        strokeWidth = strokePx,
+                        cap = StrokeCap.Round
+                    )
+                    drawLine(
+                        color = primaryColor,
+                        start = Offset(startX, centerY),
+                        end = Offset(activeX, centerY),
+                        strokeWidth = strokePx,
+                        cap = StrokeCap.Round
+                    )
 
+                    if (durationMs > 0L && abRepeatState.hasPointA) {
                         val pointA = abRepeatState.pointAMs
                         val pointB = abRepeatState.pointBMs
                         if (pointA != null) {
-                            val ax = w * (pointA.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+                            val ax = startX + span * (pointA.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
                             if (pointB != null && pointB > pointA) {
-                                val bx = w * (pointB.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+                                val bx = startX + span * (pointB.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
                                 drawLine(
-                                    color = Color(0xFF00E676),
+                                    color = primaryColor,
                                     start = Offset(ax, centerY),
                                     end = Offset(bx, centerY),
                                     strokeWidth = 5.dp.toPx(),
                                     cap = StrokeCap.Round
                                 )
                                 drawLine(
-                                    color = Color(0xFF00E676),
-                                    start = Offset(bx, centerY - 10.dp.toPx()),
-                                    end = Offset(bx, centerY + 10.dp.toPx()),
-                                    strokeWidth = 2.5.dp.toPx(),
+                                    color = primaryColor,
+                                    start = Offset(bx, centerY - 8.dp.toPx()),
+                                    end = Offset(bx, centerY + 8.dp.toPx()),
+                                    strokeWidth = 2.dp.toPx(),
                                     cap = StrokeCap.Round
                                 )
                             }
                             drawLine(
-                                color = Color(0xFF00E676),
-                                start = Offset(ax, centerY - 10.dp.toPx()),
-                                end = Offset(ax, centerY + 10.dp.toPx()),
-                                strokeWidth = 2.5.dp.toPx(),
+                                color = primaryColor,
+                                start = Offset(ax, centerY - 8.dp.toPx()),
+                                end = Offset(ax, centerY + 8.dp.toPx()),
+                                strokeWidth = 2.dp.toPx(),
                                 cap = StrokeCap.Round
                             )
                         }
                     }
+
+                    drawCircle(
+                        color = Color.White,
+                        radius = radiusPx,
+                        center = Offset(activeX, centerY)
+                    )
                 }
             }
 
             Text(
                 text = formatVideoTimestamp(durationMs),
-                style = MaterialTheme.typography.labelMedium,
-                color = Color.White.copy(alpha = 0.85f),
+                style = VgmTextStyles.TabularTimer,
+                color = Color.White.copy(alpha = 0.72f),
                 modifier = Modifier.testTag("video_player_total_time")
             )
         }

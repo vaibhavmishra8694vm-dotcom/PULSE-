@@ -1,6 +1,10 @@
 package com.vgm.player.ui.library
 
 import android.util.Base64
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -12,6 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.navigation.NavHostController
+import com.vgm.player.ui.theme.VgmMotion
+import com.vgm.player.ui.theme.VgmTheme
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -175,8 +181,17 @@ internal fun LibraryNavHost(
             .padding(top = innerPadding.calculateTopPadding())
     ) {
         composable(ROUTE_LIBRARY) {
-            when (selectedBottomTab) {
-                VgmBottomTab.HOME -> when (selectedPill) {
+            val reduceMotion = VgmTheme.reduceMotion
+            AnimatedContent(
+                targetState = Pair(selectedBottomTab, if (selectedBottomTab == VgmBottomTab.HOME) selectedPill else null),
+                transitionSpec = {
+                    fadeIn(VgmMotion.standardTween(reduceMotion)) togetherWith
+                        fadeOut(VgmMotion.fastTween(reduceMotion))
+                },
+                label = "library_tab_crossfade"
+            ) { (activeTab, activePill) ->
+            when (activeTab) {
+                VgmBottomTab.HOME -> when (activePill ?: selectedPill) {
                     LibraryFilterPill.ALL -> SongsTab(
                         songs = uiState.songs,
                         totalCachedSongsCount = uiState.totalCachedSongsCount,
@@ -411,6 +426,7 @@ internal fun LibraryNavHost(
                     onRequestRenameVideo = onRequestRenameVideo,
                     onRequestDeleteVideos = onRequestDeleteVideos
                 )
+            }
             }
         }
 

@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AspectRatio
@@ -63,6 +62,12 @@ import com.vgm.player.domain.model.VideoDecoderMode
 import com.vgm.player.domain.model.VideoOrientationMode
 import com.vgm.player.domain.model.VideoRepeatMode
 import com.vgm.player.domain.model.formatVideoSpeed
+import com.vgm.player.ui.components.VgmSheetDragHandle
+import com.vgm.player.ui.theme.VgmIconSize
+import com.vgm.player.ui.theme.VgmShapes
+import com.vgm.player.ui.theme.VgmSpacing
+import com.vgm.player.ui.theme.VgmTextStyles
+import com.vgm.player.ui.theme.VgmTheme
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -115,11 +120,13 @@ fun VideoSpeedBottomSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val colors = VgmTheme.colors
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        containerColor = colors.surfaceElevated,
+        shape = VgmShapes.SheetTop,
+        dragHandle = { VgmSheetDragHandle() },
         modifier = Modifier.testTag("video_speed_bottom_sheet")
     ) {
         Column(
@@ -127,8 +134,8 @@ fun VideoSpeedBottomSheet(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(horizontal = VgmSpacing.Lg, vertical = VgmSpacing.Sm),
+            verticalArrangement = Arrangement.spacedBy(VgmSpacing.Md)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -137,25 +144,24 @@ fun VideoSpeedBottomSheet(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(VgmSpacing.Sm)
                 ) {
                     Text(
                         text = stringResource(R.string.video_player_speed_sheet_title),
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = colors.textPrimary
                     )
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
+                            .background(colors.accent.copy(alpha = 0.16f))
                             .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
                         Text(
                             text = formatVideoSpeed(currentSpeed),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                            style = VgmTextStyles.TabularTimer,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.accent
                         )
                     }
                 }
@@ -163,18 +169,19 @@ fun VideoSpeedBottomSheet(
                 TextButton(
                     onClick = onResetTo1x,
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
+                        .defaultMinSize(minHeight = VgmIconSize.TouchTarget)
                         .testTag("video_speed_reset_button")
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.RestartAlt,
                         contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(VgmIconSize.Compact)
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(VgmSpacing.Xs))
                     Text(
                         text = stringResource(R.string.video_player_speed_reset),
-                        fontWeight = FontWeight.SemiBold
+                        color = colors.textSecondary
                     )
                 }
             }
@@ -188,9 +195,9 @@ fun VideoSpeedBottomSheet(
                     },
                     valueRange = 0.25f..8.0f,
                     colors = SliderDefaults.colors(
-                        thumbColor = MaterialTheme.colorScheme.primary,
-                        activeTrackColor = MaterialTheme.colorScheme.primary,
-                        inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant
+                        thumbColor = colors.accent,
+                        activeTrackColor = colors.accent,
+                        inactiveTrackColor = colors.surface
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -200,60 +207,41 @@ fun VideoSpeedBottomSheet(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
-                        text = "0.25x",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = "1x",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = "8x",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Text(text = "0.25x", style = VgmTextStyles.TabularBadge, color = colors.textSecondary)
+                    Text(text = "1x", style = VgmTextStyles.TabularBadge, color = colors.textSecondary)
+                    Text(text = "8x", style = VgmTextStyles.TabularBadge, color = colors.textSecondary)
                 }
             }
 
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(VgmSpacing.Sm),
+                verticalArrangement = Arrangement.spacedBy(VgmSpacing.Sm)
             ) {
                 VIDEO_SPEED_PRESETS.forEach { preset ->
                     val isSelected = abs(currentSpeed - preset) < 0.02f
                     val label = formatVideoSpeed(preset)
                     Box(
                         modifier = Modifier
-                            .defaultMinSize(minWidth = 58.dp, minHeight = 44.dp)
+                            .defaultMinSize(minWidth = 56.dp, minHeight = 40.dp)
                             .clip(CircleShape)
-                            .background(
-                                if (isSelected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.secondaryContainer
-                            )
+                            .background(if (isSelected) colors.accent else colors.pillUnselected)
                             .clickable { onSpeedChange(preset) }
-                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                            .padding(horizontal = VgmSpacing.Md, vertical = VgmSpacing.Sm)
                             .testTag("video_speed_preset_$label"),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = label,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) {
-                                MaterialTheme.colorScheme.onPrimary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            }
+                            style = VgmTextStyles.TabularTimer,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (isSelected) colors.onAccent else colors.pillUnselectedContent
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(VgmSpacing.Md))
         }
     }
 }
@@ -266,11 +254,13 @@ fun VideoAspectRatioBottomSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val colors = VgmTheme.colors
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        containerColor = colors.surfaceElevated,
+        shape = VgmShapes.SheetTop,
+        dragHandle = { VgmSheetDragHandle() },
         modifier = Modifier.testTag("video_aspect_ratio_bottom_sheet")
     ) {
         Column(
@@ -278,14 +268,13 @@ fun VideoAspectRatioBottomSheet(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
-                .padding(bottom = 16.dp)
+                .padding(bottom = VgmSpacing.Lg)
         ) {
             Text(
                 text = stringResource(R.string.video_player_aspect_ratio_label),
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+                color = colors.textPrimary,
+                modifier = Modifier.padding(horizontal = VgmSpacing.Lg, vertical = VgmSpacing.Sm)
             )
 
             VideoAspectRatioMode.entries.forEach { mode ->
@@ -321,11 +310,13 @@ fun VideoRepeatModeBottomSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val colors = VgmTheme.colors
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        containerColor = colors.surfaceElevated,
+        shape = VgmShapes.SheetTop,
+        dragHandle = { VgmSheetDragHandle() },
         modifier = Modifier.testTag("video_repeat_mode_bottom_sheet")
     ) {
         Column(
@@ -333,14 +324,13 @@ fun VideoRepeatModeBottomSheet(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
-                .padding(bottom = 16.dp)
+                .padding(bottom = VgmSpacing.Lg)
         ) {
             Text(
                 text = stringResource(R.string.video_player_repeat_label),
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+                color = colors.textPrimary,
+                modifier = Modifier.padding(horizontal = VgmSpacing.Lg, vertical = VgmSpacing.Sm)
             )
 
             VideoRepeatMode.entries.forEach { mode ->
@@ -368,11 +358,13 @@ fun VideoDecoderBottomSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val colors = VgmTheme.colors
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        containerColor = colors.surfaceElevated,
+        shape = VgmShapes.SheetTop,
+        dragHandle = { VgmSheetDragHandle() },
         modifier = Modifier.testTag("video_decoder_bottom_sheet")
     ) {
         Column(
@@ -380,14 +372,13 @@ fun VideoDecoderBottomSheet(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
-                .padding(bottom = 16.dp)
+                .padding(bottom = VgmSpacing.Lg)
         ) {
             Text(
                 text = stringResource(R.string.video_player_decoder_label),
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+                color = colors.textPrimary,
+                modifier = Modifier.padding(horizontal = VgmSpacing.Lg, vertical = VgmSpacing.Sm)
             )
 
             VideoSheetOptionRow(
@@ -426,27 +417,28 @@ private fun VideoSheetOptionRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = VgmTheme.colors
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 56.dp)
+            .defaultMinSize(minHeight = 54.dp)
             .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(horizontal = VgmSpacing.Lg, vertical = VgmSpacing.Md),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = if (selected) colors.accent else colors.textSecondary,
             modifier = Modifier.size(22.dp)
         )
-        Spacer(modifier = Modifier.width(16.dp))
+        Spacer(modifier = Modifier.width(VgmSpacing.Lg))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (selected) colors.accent else colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -455,19 +447,19 @@ private fun VideoSheetOptionRow(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.textSecondary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
         }
         if (selected) {
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(VgmSpacing.Md))
             Icon(
                 imageVector = Icons.Rounded.Check,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp)
+                tint = colors.accent,
+                modifier = Modifier.size(VgmIconSize.Small)
             )
         }
     }

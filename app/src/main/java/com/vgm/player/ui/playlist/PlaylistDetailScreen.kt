@@ -16,16 +16,14 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -50,8 +48,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -59,6 +55,11 @@ import com.vgm.player.R
 import com.vgm.player.domain.model.Playlist
 import com.vgm.player.domain.model.RemovedPlaylistSong
 import com.vgm.player.domain.model.Song
+import com.vgm.player.ui.components.VgmQuietEmptyState
+import com.vgm.player.ui.theme.VgmIconSize
+import com.vgm.player.ui.theme.VgmShapes
+import com.vgm.player.ui.theme.VgmSpacing
+import com.vgm.player.ui.theme.VgmTheme
 import kotlinx.coroutines.launch
 
 @Composable
@@ -84,6 +85,7 @@ fun PlaylistDetailScreen(
     onDeleteSong: (Song) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val colors = VgmTheme.colors
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -148,28 +150,28 @@ fun PlaylistDetailScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 720.dp)
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                        .padding(horizontal = VgmSpacing.Sm, vertical = VgmSpacing.Sm),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
                         onClick = onBack,
                         modifier = Modifier
-                            .size(48.dp)
+                            .size(VgmIconSize.TouchTarget)
                             .testTag("playlist_detail_back_button")
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = stringResource(R.string.back_button_desc),
-                            tint = MaterialTheme.colorScheme.onSurface
+                            tint = colors.textPrimary
                         )
                     }
 
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(VgmSpacing.Xs))
 
                     Text(
                         text = playlist?.name ?: stringResource(R.string.library_playlists_section),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onBackground,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -180,32 +182,37 @@ fun PlaylistDetailScreen(
                             IconButton(
                                 onClick = { topMenuExpanded = true },
                                 modifier = Modifier
-                                    .size(48.dp)
+                                    .size(VgmIconSize.TouchTarget)
                                     .testTag("playlist_detail_menu_button")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.MoreVert,
+                                    imageVector = Icons.Rounded.MoreVert,
                                     contentDescription = stringResource(
                                         R.string.playlist_options_desc,
                                         playlist.name
                                     ),
-                                    tint = MaterialTheme.colorScheme.onSurface
+                                    tint = colors.textPrimary
                                 )
                             }
 
                             DropdownMenu(
                                 expanded = topMenuExpanded,
                                 onDismissRequest = { topMenuExpanded = false },
-                                shape = RoundedCornerShape(16.dp),
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                                shape = VgmShapes.Medium,
+                                containerColor = colors.surfaceElevated
                             ) {
                                 DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.menu_rename_playlist)) },
+                                    text = {
+                                        Text(
+                                            text = stringResource(R.string.menu_rename_playlist),
+                                            color = colors.textPrimary
+                                        )
+                                    },
                                     leadingIcon = {
                                         Icon(
-                                            imageVector = Icons.Default.Edit,
+                                            imageVector = Icons.Rounded.Edit,
                                             contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary
+                                            tint = colors.textSecondary
                                         )
                                     },
                                     onClick = {
@@ -218,14 +225,14 @@ fun PlaylistDetailScreen(
                                     text = {
                                         Text(
                                             text = stringResource(R.string.menu_delete_playlist),
-                                            color = MaterialTheme.colorScheme.error
+                                            color = colors.destructive
                                         )
                                     },
                                     leadingIcon = {
                                         Icon(
-                                            imageVector = Icons.Default.Delete,
+                                            imageVector = Icons.Rounded.Delete,
                                             contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.error
+                                            tint = colors.destructive
                                         )
                                     },
                                     onClick = {
@@ -238,11 +245,6 @@ fun PlaylistDetailScreen(
                         }
                     }
                 }
-
-                HorizontalDivider(
-                    thickness = 0.5.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-                )
             }
 
             if (playlist == null) {
@@ -255,7 +257,7 @@ fun PlaylistDetailScreen(
                     Text(
                         text = stringResource(R.string.playlist_empty_title),
                         style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = colors.textSecondary
                     )
                 }
             } else {
@@ -270,10 +272,10 @@ fun PlaylistDetailScreen(
                             .widthIn(max = 720.dp)
                             .testTag("playlist_detail_songs_list"),
                         contentPadding = PaddingValues(
-                            start = 8.dp,
-                            end = 8.dp,
-                            top = 8.dp,
-                            bottom = bottomOverlayPadding + 24.dp
+                            start = VgmSpacing.Sm,
+                            end = VgmSpacing.Sm,
+                            top = VgmSpacing.Sm,
+                            bottom = bottomOverlayPadding + VgmSpacing.Xl
                         ),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
@@ -288,35 +290,14 @@ fun PlaylistDetailScreen(
 
                         if (localSongs.isEmpty()) {
                             item(key = "playlist_empty_state", contentType = "playlist_empty") {
-                                Column(
+                                VgmQuietEmptyState(
+                                    icon = Icons.AutoMirrored.Rounded.QueueMusic,
+                                    message = stringResource(R.string.playlist_empty_title),
+                                    supportingText = stringResource(R.string.playlist_empty_body),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 28.dp, vertical = 32.dp)
-                                        .testTag("playlist_empty_state"),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.QueueMusic,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(40.dp)
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.playlist_empty_title),
-                                        style = MaterialTheme.typography.titleMedium.copy(
-                                            fontWeight = FontWeight.SemiBold
-                                        ),
-                                        color = MaterialTheme.colorScheme.onBackground,
-                                        textAlign = TextAlign.Center
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.playlist_empty_body),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        textAlign = TextAlign.Center
-                                    )
-                                }
+                                        .testTag("playlist_empty_state")
+                                )
                             }
                         } else {
                             itemsIndexed(
@@ -396,14 +377,14 @@ fun PlaylistDetailScreen(
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(start = 16.dp, end = 16.dp, bottom = bottomOverlayPadding + 8.dp)
+                .padding(start = VgmSpacing.Lg, end = VgmSpacing.Lg, bottom = bottomOverlayPadding + VgmSpacing.Sm)
         ) { data ->
             Snackbar(
                 snackbarData = data,
-                shape = RoundedCornerShape(12.dp),
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                actionColor = MaterialTheme.colorScheme.primary
+                shape = VgmShapes.Medium,
+                containerColor = colors.snackbarBackground,
+                contentColor = colors.snackbarContent,
+                actionColor = colors.accent
             )
         }
     }

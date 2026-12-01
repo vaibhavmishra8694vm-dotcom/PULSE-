@@ -1,6 +1,12 @@
 package com.vgm.player.ui.player
 
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,26 +19,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
-import androidx.compose.material.icons.filled.AddCircleOutline
-import androidx.compose.material.icons.filled.Bedtime
-import androidx.compose.material.icons.filled.BluetoothAudio
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Headphones
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.filled.SpeakerGroup
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.AddCircleOutline
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.BluetoothAudio
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.SpeakerGroup
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,20 +48,37 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vgm.player.R
 import com.vgm.player.domain.model.PlayerState
 import com.vgm.player.domain.model.SleepTimerState
 import com.vgm.player.domain.model.Song
 import com.vgm.player.player.AudioOutputCategory
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.vgm.player.ui.components.GlassIconButton
+import com.vgm.player.ui.components.vgmPressClickable
+import com.vgm.player.ui.theme.VgmIconSize
+import com.vgm.player.ui.theme.VgmMotion
+import com.vgm.player.ui.theme.VgmSpacing
+import com.vgm.player.ui.theme.VgmTextStyles
+import com.vgm.player.ui.theme.VgmTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.abs
@@ -72,10 +93,13 @@ internal fun NowPlayingTrackInfoRow(
     onExcludeTrack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = VgmTheme.colors
+    val view = LocalView.current
+
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(VgmSpacing.Xs)
     ) {
         Column(
             modifier = Modifier.weight(1f),
@@ -83,8 +107,8 @@ internal fun NowPlayingTrackInfoRow(
         ) {
             Text(
                 text = song.title,
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface,
+                style = VgmTextStyles.NowPlayingTitle,
+                color = colors.textPrimary,
                 maxLines = 1,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -92,12 +116,12 @@ internal fun NowPlayingTrackInfoRow(
                     .testTag("now_playing_song_title")
             )
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(VgmSpacing.Xs))
 
             Text(
                 text = song.artist,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = VgmTextStyles.NowPlayingArtist,
+                color = colors.textSecondary,
                 maxLines = 1,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -106,37 +130,40 @@ internal fun NowPlayingTrackInfoRow(
             )
         }
 
-        GlassIconButton(
-            onClick = onToggleLike,
-            isActive = isLiked,
-            activeColor = accentColor,
-            size = 42.dp,
-            modifier = Modifier.testTag("now_playing_like_button")
+        IconButton(
+            onClick = {
+                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                onToggleLike()
+            },
+            modifier = Modifier
+                .size(VgmIconSize.TouchTarget)
+                .testTag("now_playing_like_button")
         ) {
             Icon(
                 imageVector = if (isLiked) {
-                    Icons.Filled.CheckCircle
+                    Icons.Rounded.CheckCircle
                 } else {
-                    Icons.Filled.AddCircleOutline
+                    Icons.Rounded.AddCircleOutline
                 },
                 contentDescription = stringResource(
                     if (isLiked) R.string.unlike_song_desc else R.string.like_song_desc
                 ),
-                tint = if (isLiked) accentColor else MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(23.dp)
+                tint = if (isLiked) accentColor else colors.textSecondary,
+                modifier = Modifier.size(VgmIconSize.Standard)
             )
         }
 
-        GlassIconButton(
+        IconButton(
             onClick = onExcludeTrack,
-            size = 42.dp,
-            modifier = Modifier.testTag("now_playing_exclude_button")
+            modifier = Modifier
+                .size(VgmIconSize.TouchTarget)
+                .testTag("now_playing_exclude_button")
         ) {
             Icon(
-                imageVector = Icons.Default.Close,
+                imageVector = Icons.Rounded.Close,
                 contentDescription = stringResource(R.string.exclude_song_desc),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(21.dp)
+                tint = colors.textSecondary,
+                modifier = Modifier.size(22.dp)
             )
         }
     }
@@ -165,8 +192,8 @@ internal fun NowPlayingControlDeck(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(vertical = VgmSpacing.Xs),
+        verticalArrangement = Arrangement.spacedBy(VgmSpacing.Md)
     ) {
         NowPlayingSeekBar(
             song = song,
@@ -216,6 +243,10 @@ private fun NowPlayingSeekBar(
     onSeekTo: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = VgmTheme.colors
+    val reduceMotion = VgmTheme.reduceMotion
+    val view = LocalView.current
+
     val livePositionMs = playbackPositionMsFlow?.collectAsStateWithLifecycle()?.value ?: fallbackPositionMs
     val durationMs = remember(song.id, durationMsInput, song.durationMs) {
         maxOf(durationMsInput, song.durationMs, 1L)
@@ -223,6 +254,7 @@ private fun NowPlayingSeekBar(
     var isDragging by remember(song.id) { mutableStateOf(false) }
     var dragPositionMs by remember(song.id) { mutableFloatStateOf(0f) }
     var pendingSeekTargetMs by remember(song.id) { mutableStateOf<Long?>(null) }
+    var trackWidthPx by remember { mutableFloatStateOf(1f) }
 
     LaunchedEffect(livePositionMs, pendingSeekTargetMs) {
         val target = pendingSeekTargetMs ?: return@LaunchedEffect
@@ -243,48 +275,127 @@ private fun NowPlayingSeekBar(
         pendingSeekTargetMs != null -> pendingSeekTargetMs!!.coerceIn(0L, durationMs)
         else -> livePositionMs.coerceIn(0L, durationMs)
     }
+    val fraction = (displayedPositionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+
+    val thumbRadius by animateDpAsState(
+        targetValue = if (isDragging) 8.dp else 5.dp,
+        animationSpec = VgmMotion.fastTween(reduceMotion),
+        label = "seek_thumb_radius"
+    )
+    val trackHeight by animateDpAsState(
+        targetValue = if (isDragging) 4.dp else 3.dp,
+        animationSpec = VgmMotion.fastTween(reduceMotion),
+        label = "seek_track_height"
+    )
+    val inactiveTrackColor = colors.textPrimary.copy(alpha = 0.18f)
+    val thumbColor = if (colors.isDark) Color.White else accentColor
 
     Column(modifier = modifier) {
-        Slider(
-            value = displayedPositionMs.toFloat(),
-            onValueChange = { newValue ->
-                isDragging = true
-                dragPositionMs = newValue
-            },
-            onValueChangeFinished = {
-                val targetMs = dragPositionMs.roundToLong().coerceIn(0L, durationMs)
-                pendingSeekTargetMs = targetMs
-                isDragging = false
-                onSeekTo(targetMs)
-            },
-            valueRange = 0f..durationMs.toFloat(),
-            colors = SliderDefaults.colors(
-                thumbColor = accentColor,
-                activeTrackColor = accentColor,
-                inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)
-            ),
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("now_playing_seek_slider")
-        )
+                .height(36.dp)
+                .onSizeChanged { trackWidthPx = it.width.toFloat().coerceAtLeast(1f) }
+                .pointerInput(song.id, durationMs) {
+                    detectTapGestures { offset ->
+                        val ratio = (offset.x / trackWidthPx).coerceIn(0f, 1f)
+                        val targetMs = (ratio * durationMs).roundToLong().coerceIn(0L, durationMs)
+                        pendingSeekTargetMs = targetMs
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        onSeekTo(targetMs)
+                    }
+                }
+                .pointerInput(song.id, durationMs) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { offset ->
+                            isDragging = true
+                            val ratio = (offset.x / trackWidthPx).coerceIn(0f, 1f)
+                            dragPositionMs = ratio * durationMs
+                        },
+                        onHorizontalDrag = { change, _ ->
+                            change.consume()
+                            val ratio = (change.position.x / trackWidthPx).coerceIn(0f, 1f)
+                            dragPositionMs = ratio * durationMs
+                        },
+                        onDragEnd = {
+                            val targetMs = dragPositionMs.roundToLong().coerceIn(0L, durationMs)
+                            pendingSeekTargetMs = targetMs
+                            isDragging = false
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            onSeekTo(targetMs)
+                        },
+                        onDragCancel = {
+                            isDragging = false
+                        }
+                    )
+                }
+                .semantics {
+                    contentDescription = "${Song.formatDuration(displayedPositionMs)} / ${Song.formatDuration(durationMs)}"
+                    progressBarRangeInfo = ProgressBarRangeInfo(
+                        current = displayedPositionMs.toFloat(),
+                        range = 0f..durationMs.toFloat()
+                    )
+                    setProgress { target ->
+                        val clamped = target.roundToLong().coerceIn(0L, durationMs)
+                        pendingSeekTargetMs = clamped
+                        onSeekTo(clamped)
+                        true
+                    }
+                }
+                .testTag("now_playing_seek_slider"),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(24.dp)
+            ) {
+                val centerY = size.height / 2f
+                val strokePx = trackHeight.toPx()
+                val radiusPx = thumbRadius.toPx()
+                val startX = radiusPx
+                val endX = (size.width - radiusPx).coerceAtLeast(startX)
+                val activeX = startX + (endX - startX) * fraction
+
+                drawLine(
+                    color = inactiveTrackColor,
+                    start = Offset(startX, centerY),
+                    end = Offset(endX, centerY),
+                    strokeWidth = strokePx,
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = accentColor,
+                    start = Offset(startX, centerY),
+                    end = Offset(activeX, centerY),
+                    strokeWidth = strokePx,
+                    cap = StrokeCap.Round
+                )
+                drawCircle(
+                    color = thumbColor,
+                    radius = radiusPx,
+                    center = Offset(activeX, centerY)
+                )
+            }
+        }
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp),
+                .padding(horizontal = 2.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = Song.formatDuration(displayedPositionMs),
-                style = MaterialTheme.typography.labelMedium,
-                color = if (isDragging) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                style = VgmTextStyles.TabularTimer,
+                color = if (isDragging) accentColor else colors.textSecondary,
                 modifier = Modifier.testTag("now_playing_current_time")
             )
             Text(
                 text = Song.formatDuration(durationMs),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = VgmTextStyles.TabularTimer,
+                color = colors.textSecondary,
                 modifier = Modifier.testTag("now_playing_total_time")
             )
         }
@@ -307,20 +418,25 @@ private fun NowPlayingControls(
     onNext: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = VgmTheme.colors
+    val view = LocalView.current
+
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        GlassIconButton(
-            onClick = onToggleShuffle,
-            isActive = shuffleEnabled,
-            activeColor = accentColor,
-            size = 44.dp,
-            modifier = Modifier.testTag("now_playing_shuffle_button")
+        IconButton(
+            onClick = {
+                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                onToggleShuffle()
+            },
+            modifier = Modifier
+                .size(VgmIconSize.TouchTarget)
+                .testTag("now_playing_shuffle_button")
         ) {
             Icon(
-                imageVector = Icons.Default.Shuffle,
+                imageVector = Icons.Rounded.Shuffle,
                 contentDescription = stringResource(
                     if (shuffleEnabled) {
                         R.string.now_playing_shuffle_on_desc
@@ -328,86 +444,91 @@ private fun NowPlayingControls(
                         R.string.now_playing_shuffle_off_desc
                     }
                 ),
-                tint = if (shuffleEnabled) {
-                    accentColor
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
+                tint = if (shuffleEnabled) accentColor else colors.textSecondary,
                 modifier = Modifier.size(22.dp)
             )
         }
 
         IconButton(
-            onClick = onPrevious,
+            onClick = {
+                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                onPrevious()
+            },
             modifier = Modifier
                 .size(54.dp)
                 .testTag("now_playing_previous_button")
         ) {
             Icon(
-                imageVector = Icons.Default.SkipPrevious,
+                imageVector = Icons.Rounded.SkipPrevious,
                 contentDescription = stringResource(R.string.now_playing_previous_desc),
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(36.dp)
+                tint = colors.textPrimary,
+                modifier = Modifier.size(34.dp)
             )
         }
 
-        Surface(
-            modifier = Modifier.size(playButtonSize),
-            shape = CircleShape,
-            color = accentColor
+        Box(
+            modifier = Modifier
+                .size(playButtonSize)
+                .clip(CircleShape)
+                .background(accentColor)
+                .vgmPressClickable(
+                    pressedScale = 0.94f,
+                    role = Role.Button,
+                    onClick = {
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        onTogglePlayPause()
+                    }
+                )
+                .testTag("now_playing_play_pause_button"),
+            contentAlignment = Alignment.Center
         ) {
-            IconButton(
-                onClick = onTogglePlayPause,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .testTag("now_playing_play_pause_button")
-            ) {
-                if (isBuffering) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(28.dp),
-                        strokeWidth = 2.5.dp,
-                        color = onAccentColor
-                    )
-                } else {
-                    Icon(
-                        imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = stringResource(
-                            if (isPlaying) R.string.mini_player_pause_desc else R.string.mini_player_play_desc
-                        ),
-                        tint = onAccentColor,
-                        modifier = Modifier.size(36.dp)
-                    )
-                }
+            if (isBuffering) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(28.dp),
+                    strokeWidth = 2.5.dp,
+                    color = onAccentColor
+                )
+            } else {
+                Icon(
+                    imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = stringResource(
+                        if (isPlaying) R.string.mini_player_pause_desc else R.string.mini_player_play_desc
+                    ),
+                    tint = onAccentColor,
+                    modifier = Modifier.size(34.dp)
+                )
             }
         }
 
         IconButton(
-            onClick = onNext,
+            onClick = {
+                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                onNext()
+            },
             modifier = Modifier
                 .size(54.dp)
                 .testTag("now_playing_next_button")
         ) {
             Icon(
-                imageVector = Icons.Default.SkipNext,
+                imageVector = Icons.Rounded.SkipNext,
                 contentDescription = stringResource(R.string.mini_player_next_desc),
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(36.dp)
+                tint = colors.textPrimary,
+                modifier = Modifier.size(34.dp)
             )
         }
 
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.size(48.dp)
+            modifier = Modifier.size(VgmIconSize.TouchTarget)
         ) {
-            GlassIconButton(
+            IconButton(
                 onClick = onOpenSleepTimer,
-                isActive = sleepTimer.isActive,
-                activeColor = accentColor,
-                size = 44.dp,
-                modifier = Modifier.testTag("now_playing_sleep_timer_button")
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("now_playing_sleep_timer_button")
             ) {
                 Icon(
-                    imageVector = Icons.Default.Bedtime,
+                    imageVector = Icons.Rounded.Bedtime,
                     contentDescription = stringResource(
                         if (sleepTimer.isActive) {
                             R.string.sleep_timer_active_desc
@@ -415,11 +536,7 @@ private fun NowPlayingControls(
                             R.string.sleep_timer_desc
                         }
                     ),
-                    tint = if (sleepTimer.isActive) {
-                        accentColor
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                    tint = if (sleepTimer.isActive) accentColor else colors.textSecondary,
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -435,7 +552,7 @@ private fun NowPlayingControls(
                 ) {
                     Text(
                         text = badgeLabel,
-                        style = MaterialTheme.typography.labelSmall.copy(
+                        style = VgmTextStyles.TabularBadge.copy(
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold
                         ),
@@ -458,10 +575,11 @@ private fun NowPlayingUtilityRow(
     onOpenQueue: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = VgmTheme.colors
     val deviceIcon = when (activeCategory) {
-        AudioOutputCategory.BLUETOOTH -> Icons.Default.BluetoothAudio
-        AudioOutputCategory.WIRED -> Icons.Default.Headphones
-        else -> Icons.Default.SpeakerGroup
+        AudioOutputCategory.BLUETOOTH -> Icons.Rounded.BluetoothAudio
+        AudioOutputCategory.WIRED -> Icons.Rounded.Headphones
+        else -> Icons.Rounded.SpeakerGroup
     }
 
     Row(
@@ -469,52 +587,49 @@ private fun NowPlayingUtilityRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        GlassIconButton(
+        IconButton(
             onClick = onOpenAudioOutput,
-            isActive = hasCustomDevice,
-            activeColor = accentColor,
-            size = 40.dp,
-            modifier = Modifier.testTag("now_playing_audio_output_button")
+            modifier = Modifier
+                .size(VgmIconSize.TouchTarget)
+                .testTag("now_playing_audio_output_button")
         ) {
             Icon(
                 imageVector = deviceIcon,
                 contentDescription = stringResource(R.string.audio_output_desc),
-                tint = if (hasCustomDevice) {
-                    accentColor
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                modifier = Modifier.size(20.dp)
+                tint = if (hasCustomDevice) accentColor else colors.textSecondary,
+                modifier = Modifier.size(VgmIconSize.Small)
             )
         }
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(VgmSpacing.Xs)
         ) {
-            GlassIconButton(
+            IconButton(
                 onClick = onShare,
-                size = 40.dp,
-                modifier = Modifier.testTag("now_playing_share_button")
+                modifier = Modifier
+                    .size(VgmIconSize.TouchTarget)
+                    .testTag("now_playing_share_button")
             ) {
                 Icon(
-                    imageVector = Icons.Default.Share,
+                    imageVector = Icons.Rounded.Share,
                     contentDescription = stringResource(R.string.menu_share),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(19.dp)
+                    tint = colors.textSecondary,
+                    modifier = Modifier.size(VgmIconSize.Small)
                 )
             }
 
-            GlassIconButton(
+            IconButton(
                 onClick = onOpenQueue,
-                size = 40.dp,
-                modifier = Modifier.testTag("now_playing_queue_button")
+                modifier = Modifier
+                    .size(VgmIconSize.TouchTarget)
+                    .testTag("now_playing_queue_button")
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                    imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
                     contentDescription = stringResource(R.string.now_playing_queue_desc),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(21.dp)
+                    tint = colors.textSecondary,
+                    modifier = Modifier.size(22.dp)
                 )
             }
         }

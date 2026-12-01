@@ -1,5 +1,6 @@
 package com.vgm.player.ui.player
 
+import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,21 +8,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
-import androidx.compose.material.icons.filled.Album
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.RepeatOn
-import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PersonOutline
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOn
+import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -40,7 +42,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vgm.player.R
 import com.vgm.player.domain.model.RepeatMode
-import com.vgm.player.ui.components.GlassIconButton
+import com.vgm.player.ui.theme.VgmIconSize
+import com.vgm.player.ui.theme.VgmShapes
+import com.vgm.player.ui.theme.VgmSpacing
+import com.vgm.player.ui.theme.VgmTheme
 
 @Composable
 internal fun NowPlayingTopBar(
@@ -55,13 +60,15 @@ internal fun NowPlayingTopBar(
     onAddToPlaylist: () -> Unit = {},
     onDelete: () -> Unit = {}
 ) {
+    val colors = VgmTheme.colors
+    val view = LocalView.current
     var menuExpanded by remember { mutableStateOf(false) }
 
     val repeatActive = repeatMode != RepeatMode.OFF
     val repeatIcon = when (repeatMode) {
-        RepeatMode.OFF -> Icons.Default.Repeat
-        RepeatMode.ALL -> Icons.Default.RepeatOn
-        RepeatMode.ONE -> Icons.Default.RepeatOne
+        RepeatMode.OFF -> Icons.Rounded.Repeat
+        RepeatMode.ALL -> Icons.Rounded.RepeatOn
+        RepeatMode.ONE -> Icons.Rounded.RepeatOne
     }
     val repeatDescRes = when (repeatMode) {
         RepeatMode.OFF -> R.string.now_playing_repeat_off_desc
@@ -72,88 +79,94 @@ internal fun NowPlayingTopBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(56.dp),
+            .height(52.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        GlassIconButton(
+        IconButton(
             onClick = onClose,
-            size = 42.dp,
-            modifier = Modifier.testTag("now_playing_collapse_button")
+            modifier = Modifier
+                .size(VgmIconSize.TouchTarget)
+                .testTag("now_playing_collapse_button")
         ) {
             Icon(
-                imageVector = Icons.Default.KeyboardArrowDown,
+                imageVector = Icons.Rounded.KeyboardArrowDown,
                 contentDescription = stringResource(R.string.now_playing_collapse_desc),
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(28.dp)
+                tint = colors.textPrimary,
+                modifier = Modifier.size(VgmIconSize.Large)
             )
         }
 
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(horizontal = 8.dp),
+                .padding(horizontal = VgmSpacing.Sm),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
                 text = stringResource(R.string.playing_from_overline),
                 style = MaterialTheme.typography.labelSmall.copy(
-                    letterSpacing = 1.2.sp,
+                    letterSpacing = 0.8.sp,
                     fontSize = 10.sp
                 ),
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.80f),
+                color = colors.textSecondary,
                 maxLines = 1
             )
             Text(
                 text = playbackSource.ifBlank { stringResource(R.string.playback_source_library) },
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTag("now_playing_header_title")
             )
         }
 
-        GlassIconButton(
-            onClick = onCycleRepeatMode,
-            isActive = repeatActive,
-            activeColor = accentColor,
-            size = 42.dp,
-            modifier = Modifier.testTag("now_playing_repeat_button")
+        IconButton(
+            onClick = {
+                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                onCycleRepeatMode()
+            },
+            modifier = Modifier
+                .size(VgmIconSize.TouchTarget)
+                .testTag("now_playing_repeat_button")
         ) {
             Icon(
                 imageVector = repeatIcon,
                 contentDescription = stringResource(repeatDescRes),
-                tint = if (repeatActive) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(21.dp)
+                tint = if (repeatActive) accentColor else colors.textSecondary,
+                modifier = Modifier.size(22.dp)
             )
         }
 
         Box {
-            GlassIconButton(
+            IconButton(
                 onClick = { menuExpanded = true },
-                size = 42.dp,
-                modifier = Modifier.testTag("now_playing_more_button")
+                modifier = Modifier
+                    .size(VgmIconSize.TouchTarget)
+                    .testTag("now_playing_more_button")
             ) {
                 Icon(
-                    imageVector = Icons.Default.MoreVert,
+                    imageVector = Icons.Rounded.MoreVert,
                     contentDescription = stringResource(R.string.now_playing_menu_desc),
-                    tint = MaterialTheme.colorScheme.onSurface
+                    tint = colors.textPrimary,
+                    modifier = Modifier.size(VgmIconSize.Standard)
                 )
             }
 
             DropdownMenu(
                 expanded = menuExpanded,
                 onDismissRequest = { menuExpanded = false },
-                shape = RoundedCornerShape(16.dp),
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                shape = VgmShapes.Medium,
+                containerColor = colors.surfaceElevated
             ) {
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.menu_song_info)) },
+                    text = { Text(stringResource(R.string.menu_song_info), color = colors.textPrimary) },
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Default.Info,
+                            imageVector = Icons.Rounded.Info,
                             contentDescription = null,
-                            tint = accentColor
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(VgmIconSize.Small)
                         )
                     },
                     onClick = {
@@ -164,12 +177,13 @@ internal fun NowPlayingTopBar(
                 )
 
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.menu_add_to_playlist)) },
+                    text = { Text(stringResource(R.string.menu_add_to_playlist), color = colors.textPrimary) },
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                            imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
                             contentDescription = null,
-                            tint = accentColor
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(VgmIconSize.Small)
                         )
                     },
                     onClick = {
@@ -180,11 +194,13 @@ internal fun NowPlayingTopBar(
                 )
 
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.menu_go_to_album)) },
+                    text = { Text(stringResource(R.string.menu_go_to_album), color = colors.textPrimary) },
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Default.Album,
-                            contentDescription = null
+                            imageVector = Icons.Rounded.Album,
+                            contentDescription = null,
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(VgmIconSize.Small)
                         )
                     },
                     onClick = {
@@ -195,11 +211,13 @@ internal fun NowPlayingTopBar(
                 )
 
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.menu_go_to_artist)) },
+                    text = { Text(stringResource(R.string.menu_go_to_artist), color = colors.textPrimary) },
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Default.Person,
-                            contentDescription = null
+                            imageVector = Icons.Rounded.PersonOutline,
+                            contentDescription = null,
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(VgmIconSize.Small)
                         )
                     },
                     onClick = {
@@ -213,14 +231,15 @@ internal fun NowPlayingTopBar(
                     text = {
                         Text(
                             text = stringResource(R.string.menu_delete),
-                            color = MaterialTheme.colorScheme.error
+                            color = colors.destructive
                         )
                     },
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Default.Delete,
+                            imageVector = Icons.Rounded.DeleteOutline,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error
+                            tint = colors.destructive,
+                            modifier = Modifier.size(VgmIconSize.Small)
                         )
                     },
                     onClick = {

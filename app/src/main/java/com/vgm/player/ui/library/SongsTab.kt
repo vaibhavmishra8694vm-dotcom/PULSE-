@@ -1,8 +1,8 @@
 package com.vgm.player.ui.library
 
 import android.graphics.Bitmap
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,11 +21,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.MusicOff
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.MusicOff
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -35,18 +32,25 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -63,6 +67,13 @@ import com.vgm.player.ui.components.AlphabetFastScroller
 import com.vgm.player.ui.components.LibraryEmptyStateView
 import com.vgm.player.ui.components.LibrarySkeletonPlaceholder
 import com.vgm.player.ui.components.SongListItemCard
+import com.vgm.player.ui.components.vgmPressClickable
+import com.vgm.player.ui.theme.VgmIconSize
+import com.vgm.player.ui.theme.VgmMotion
+import com.vgm.player.ui.theme.VgmShapes
+import com.vgm.player.ui.theme.VgmSpacing
+import com.vgm.player.ui.theme.VgmTextStyles
+import com.vgm.player.ui.theme.VgmTheme
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -100,6 +111,21 @@ fun SongsTab(
     modifier: Modifier = Modifier
 ) {
     val coroutineScope = rememberCoroutineScope()
+    val reduceMotion = VgmTheme.reduceMotion
+
+    // Fade list in once on initial load only (never while scrolling)
+    var hasRevealedContent by rememberSaveable { mutableStateOf(songs.isNotEmpty()) }
+    LaunchedEffect(hasCompletedInitialLoad, songs.isNotEmpty()) {
+        if (hasCompletedInitialLoad && songs.isNotEmpty()) {
+            hasRevealedContent = true
+        }
+    }
+    val listRevealAlpha by animateFloatAsState(
+        targetValue = if (hasRevealedContent) 1f else 0f,
+        animationSpec = VgmMotion.standardTween(reduceMotion),
+        label = "songs_first_load_fade"
+    )
+
     val showAlphabetIndex = hasCompletedInitialLoad &&
         showAlphabetScroller &&
         sortOption.isTitleSort &&
@@ -154,9 +180,8 @@ fun SongsTab(
                         isRefreshing = isRefreshing,
                         emptyTitle = stringResource(R.string.empty_favorites_title),
                         emptyBody = stringResource(R.string.empty_favorites_body),
-                        emptyIcon = Icons.Default.FavoriteBorder,
+                        emptyIcon = Icons.Outlined.FavoriteBorder,
                         actionLabel = stringResource(R.string.filter_all_songs),
-                        actionIcon = Icons.Default.Favorite,
                         onRescan = onSwitchToAllSongs,
                         onClearSearch = onClearSearch,
                         modifier = Modifier.padding(bottom = bottomOverlayPadding)
@@ -167,7 +192,7 @@ fun SongsTab(
                         isRefreshing = isRefreshing,
                         emptyTitle = stringResource(R.string.empty_library_title),
                         emptyBody = stringResource(R.string.empty_library_body),
-                        emptyIcon = Icons.Default.MusicOff,
+                        emptyIcon = Icons.Outlined.MusicOff,
                         onRescan = onRefresh,
                         onClearSearch = onClearSearch,
                         modifier = Modifier.padding(bottom = bottomOverlayPadding)
@@ -179,10 +204,11 @@ fun SongsTab(
                     modifier = Modifier
                         .fillMaxSize()
                         .widthIn(max = 720.dp)
+                        .graphicsLayer { alpha = listRevealAlpha }
                         .testTag("songs_lazy_column"),
                     contentPadding = PaddingValues(
-                        top = 6.dp,
-                        bottom = bottomOverlayPadding + 16.dp
+                        top = VgmSpacing.Sm,
+                        bottom = bottomOverlayPadding + VgmSpacing.Lg
                     ),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
@@ -200,11 +226,11 @@ fun SongsTab(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(
-                                        start = 16.dp,
-                                        end = if (showAlphabetIndex) 34.dp else 16.dp,
-                                        bottom = 6.dp
+                                        start = VgmSpacing.ScreenHorizontal,
+                                        end = if (showAlphabetIndex) 34.dp else VgmSpacing.ScreenHorizontal,
+                                        bottom = VgmSpacing.Sm
                                     ),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(VgmSpacing.Sm)
                             ) {
                                 QuickAccessCard(
                                     song = rowPair[0],
@@ -277,9 +303,9 @@ fun SongsTab(
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
                             .padding(
-                                end = 4.dp,
-                                top = 8.dp,
-                                bottom = bottomOverlayPadding + 12.dp
+                                end = VgmSpacing.Xs,
+                                top = VgmSpacing.Sm,
+                                bottom = bottomOverlayPadding + VgmSpacing.Md
                             )
                     )
                 }
@@ -296,6 +322,7 @@ private fun SongsListHeader(
     onShuffleAll: () -> Unit,
     endExtraPadding: Dp = 0.dp
 ) {
+    val colors = VgmTheme.colors
     val countLabel = when (songCount) {
         1 -> stringResource(R.string.song_count_single)
         else -> stringResource(R.string.song_count_header, songCount)
@@ -305,10 +332,10 @@ private fun SongsListHeader(
         modifier = Modifier
             .fillMaxWidth()
             .padding(
-                start = 16.dp,
-                end = 16.dp + endExtraPadding,
-                top = 8.dp,
-                bottom = 8.dp
+                start = VgmSpacing.ScreenHorizontal,
+                end = VgmSpacing.ScreenHorizontal + endExtraPadding,
+                top = VgmSpacing.Sm,
+                bottom = VgmSpacing.Sm
             )
             .testTag("songs_list_header"),
         verticalAlignment = Alignment.CenterVertically,
@@ -317,45 +344,40 @@ private fun SongsListHeader(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontWeight = FontWeight.Bold
-                ),
-                color = MaterialTheme.colorScheme.onBackground,
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.textPrimary,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { heading() }
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = "$countLabel • $totalDurationFormatted",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = "$countLabel · $totalDurationFormatted",
+                style = VgmTextStyles.TabularDuration,
+                color = colors.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTag("song_count_header")
             )
         }
 
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(VgmSpacing.Md))
 
         Box(
             modifier = Modifier
-                .size(48.dp)
+                .size(VgmIconSize.TouchTarget)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary)
+                .background(colors.accent)
+                .vgmPressClickable(onClick = onShuffleAll)
                 .testTag("shuffle_all_button"),
             contentAlignment = Alignment.Center
         ) {
-            IconButton(
-                onClick = onShuffleAll,
-                modifier = Modifier.fillMaxSize()
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Shuffle,
-                    contentDescription = stringResource(R.string.shuffle_all),
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
+            Icon(
+                imageVector = Icons.Rounded.Shuffle,
+                contentDescription = stringResource(R.string.shuffle_all),
+                tint = colors.onAccent,
+                modifier = Modifier.size(VgmIconSize.Standard)
+            )
         }
     }
 }
@@ -367,22 +389,23 @@ private fun QuickAccessCard(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val colors = VgmTheme.colors
     val placeholderPainter = painterResource(id = R.drawable.ic_music_note_placeholder)
     val imageRequest = remember(song.albumArtUri) {
         ImageRequest.Builder(context)
             .data(song.albumArtUri)
             .crossfade(false)
             .bitmapConfig(Bitmap.Config.RGB_565)
-            .size(168)
+            .size(160)
             .build()
     }
 
     Row(
         modifier = modifier
-            .defaultMinSize(minHeight = 56.dp)
-            .clip(RoundedCornerShape(6.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .clickable(onClick = onClick)
+            .defaultMinSize(minHeight = 52.dp)
+            .clip(VgmShapes.Small)
+            .background(colors.quickCardSurface)
+            .vgmPressClickable(pressedScale = 0.97f, onClick = onClick)
             .testTag("quick_access_card_${song.id}"),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -394,8 +417,8 @@ private fun QuickAccessCard(
             fallback = placeholderPainter,
             contentScale = ContentScale.Crop,
             modifier = Modifier
-                .size(56.dp)
-                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .size(52.dp)
+                .background(colors.surfaceElevated)
         )
 
         Box(
@@ -406,12 +429,12 @@ private fun QuickAccessCard(
         ) {
             Text(
                 text = song.title,
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = FontWeight.Medium,
                     fontSize = 12.5.sp,
                     lineHeight = 16.sp
                 ),
-                color = MaterialTheme.colorScheme.onSurface,
+                color = colors.textPrimary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )

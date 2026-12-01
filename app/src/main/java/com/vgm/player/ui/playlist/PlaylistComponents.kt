@@ -2,7 +2,6 @@ package com.vgm.player.ui.playlist
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,23 +20,23 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -52,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -69,28 +69,35 @@ import com.vgm.player.R
 import com.vgm.player.domain.model.Playlist
 import com.vgm.player.domain.model.Song
 import com.vgm.player.security.FilenameSanitizer
+import com.vgm.player.ui.components.VgmSheetDragHandle
+import com.vgm.player.ui.components.vgmQuietRowClickable
+import com.vgm.player.ui.theme.VgmIconSize
+import com.vgm.player.ui.theme.VgmShapes
+import com.vgm.player.ui.theme.VgmSpacing
+import com.vgm.player.ui.theme.VgmTheme
 
 @Composable
 fun PlaylistCollageCover(
     artUris: List<String>,
     contentDescription: String?,
-    cornerRadius: Dp = 6.dp,
+    cornerRadius: Dp = 8.dp,
     imageSizePx: Int = 256,
     modifier: Modifier = Modifier
 ) {
+    val colors = VgmTheme.colors
     val shape = RoundedCornerShape(cornerRadius)
     Box(
         modifier = modifier
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            .background(colors.surfaceElevated),
         contentAlignment = Alignment.Center
     ) {
         when {
             artUris.isEmpty() -> {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                    imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
                     contentDescription = contentDescription,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = colors.textTertiary,
                     modifier = Modifier.fillMaxSize(0.46f)
                 )
             }
@@ -163,15 +170,16 @@ private fun CollageTileSlot(
     imageSizePx: Int,
     modifier: Modifier = Modifier
 ) {
+    val colors = VgmTheme.colors
     if (artUri.isNullOrBlank()) {
         Box(
-            modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainer),
+            modifier = modifier.background(colors.surface),
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Default.MusicNote,
+                imageVector = Icons.Rounded.MusicNote,
                 contentDescription = contentDescription,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                tint = colors.textTertiary,
                 modifier = Modifier.fillMaxSize(0.42f)
             )
         }
@@ -221,6 +229,7 @@ fun PlaylistNameDialog(
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val colors = VgmTheme.colors
     var nameInput by remember(initialName) { mutableStateOf(initialName) }
     var hasEdited by remember { mutableStateOf(false) }
     val sanitizedName = FilenameSanitizer.sanitize(nameInput)
@@ -233,67 +242,74 @@ fun PlaylistNameDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(24.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = VgmShapes.Dialog,
+        containerColor = colors.surfaceElevated,
         title = {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                style = MaterialTheme.typography.titleLarge,
+                color = colors.textPrimary
             )
         },
         text = {
-            Column {
-                OutlinedTextField(
-                    value = nameInput,
-                    onValueChange = {
-                        nameInput = it
-                        hasEdited = true
-                    },
-                    label = { Text(stringResource(R.string.playlist_name_label)) },
-                    placeholder = { Text(stringResource(R.string.playlist_name_placeholder)) },
-                    singleLine = true,
-                    isError = hasEdited && !isValid,
-                    supportingText = if (hasEdited && !isValid) {
-                        { Text(stringResource(R.string.playlist_name_empty_error)) }
-                    } else {
-                        null
-                    },
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Sentences,
-                        imeAction = ImeAction.Done
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onDone = {
-                            if (sanitizedName != null) {
-                                onConfirm(sanitizedName)
-                            }
+            OutlinedTextField(
+                value = nameInput,
+                onValueChange = {
+                    nameInput = it
+                    hasEdited = true
+                },
+                label = { Text(stringResource(R.string.playlist_name_label)) },
+                placeholder = { Text(stringResource(R.string.playlist_name_placeholder)) },
+                singleLine = true,
+                shape = VgmShapes.Medium,
+                isError = hasEdited && !isValid,
+                supportingText = if (hasEdited && !isValid) {
+                    { Text(stringResource(R.string.playlist_name_empty_error)) }
+                } else {
+                    null
+                },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = colors.surface,
+                    unfocusedContainerColor = colors.surface,
+                    focusedBorderColor = colors.accent,
+                    unfocusedBorderColor = Color.Transparent,
+                    focusedTextColor = colors.textPrimary,
+                    unfocusedTextColor = colors.textPrimary,
+                    cursorColor = colors.accent
+                ),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Sentences,
+                    imeAction = ImeAction.Done
+                ),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        if (sanitizedName != null) {
+                            onConfirm(sanitizedName)
                         }
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(focusRequester)
-                        .testTag("playlist_name_input")
-                )
-            }
+                    }
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(focusRequester)
+                    .testTag("playlist_name_input")
+            )
         },
         confirmButton = {
-            TextButton(
+            Button(
                 onClick = {
                     if (sanitizedName != null) {
                         onConfirm(sanitizedName)
                     }
                 },
                 enabled = isValid,
+                shape = VgmShapes.Pill,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.accent,
+                    contentColor = colors.onAccent
+                ),
                 modifier = Modifier.testTag("playlist_name_confirm_button")
             ) {
-                Text(
-                    text = confirmLabel,
-                    color = if (isValid) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    }
-                )
+                Text(text = confirmLabel, fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
@@ -301,7 +317,7 @@ fun PlaylistNameDialog(
                 onClick = onDismiss,
                 modifier = Modifier.testTag("playlist_name_cancel_button")
             ) {
-                Text(stringResource(R.string.cancel_button))
+                Text(stringResource(R.string.cancel_button), color = colors.textSecondary)
             }
         }
     )
@@ -313,32 +329,36 @@ fun DeletePlaylistDialog(
     onConfirmDelete: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val colors = VgmTheme.colors
     AlertDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(24.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = VgmShapes.Dialog,
+        containerColor = colors.surfaceElevated,
         title = {
             Text(
                 text = stringResource(R.string.playlist_delete_title),
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                style = MaterialTheme.typography.titleLarge,
+                color = colors.textPrimary
             )
         },
         text = {
             Text(
                 text = stringResource(R.string.playlist_delete_body, playlist.name),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = colors.textSecondary
             )
         },
         confirmButton = {
-            TextButton(
+            Button(
                 onClick = onConfirmDelete,
-                colors = ButtonDefaults.textButtonColors(
-                    contentColor = MaterialTheme.colorScheme.error
+                shape = VgmShapes.Pill,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.destructive,
+                    contentColor = colors.onAccent
                 ),
                 modifier = Modifier.testTag("playlist_delete_confirm_button")
             ) {
-                Text(stringResource(R.string.delete_button))
+                Text(stringResource(R.string.delete_button), fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
@@ -346,7 +366,7 @@ fun DeletePlaylistDialog(
                 onClick = onDismiss,
                 modifier = Modifier.testTag("playlist_delete_cancel_button")
             ) {
-                Text(stringResource(R.string.cancel_button))
+                Text(stringResource(R.string.cancel_button), color = colors.textSecondary)
             }
         }
     )
@@ -361,95 +381,94 @@ fun AddToPlaylistBottomSheet(
     onNewPlaylistClick: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val colors = VgmTheme.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        contentColor = MaterialTheme.colorScheme.onSurface
+        shape = VgmShapes.SheetTop,
+        containerColor = colors.surfaceElevated,
+        contentColor = colors.textPrimary,
+        dragHandle = { VgmSheetDragHandle() }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(bottom = 16.dp)
+                .padding(bottom = VgmSpacing.Lg)
                 .testTag("add_to_playlist_sheet")
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 4.dp)
+                    .padding(horizontal = VgmSpacing.Xl, vertical = VgmSpacing.Xs)
             ) {
                 Text(
                     text = stringResource(R.string.add_to_playlist_title),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.textPrimary
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = "${song.title} • ${song.artist}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(VgmSpacing.Md))
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 56.dp)
-                    .clickable(onClick = onNewPlaylistClick)
-                    .padding(horizontal = 20.dp, vertical = 10.dp)
+                    .vgmQuietRowClickable(onClick = onNewPlaylistClick)
+                    .padding(horizontal = VgmSpacing.Xl, vertical = 10.dp)
                     .testTag("add_to_playlist_new_button"),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                        .clip(VgmShapes.Small)
+                        .background(colors.accent.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Add,
+                        imageVector = Icons.Rounded.Add,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(24.dp)
+                        tint = colors.accent,
+                        modifier = Modifier.size(VgmIconSize.Standard)
                     )
                 }
 
-                Spacer(modifier = Modifier.width(14.dp))
+                Spacer(modifier = Modifier.width(VgmSpacing.Md))
 
                 Text(
                     text = stringResource(R.string.playlist_new_button),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.primary
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.accent
                 )
             }
 
-            HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-            )
+            Spacer(modifier = Modifier.height(VgmSpacing.Xs))
 
             if (playlists.isEmpty()) {
                 Text(
                     text = stringResource(R.string.add_to_playlist_empty),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp)
+                    color = colors.textSecondary,
+                    modifier = Modifier.padding(horizontal = VgmSpacing.Xl, vertical = VgmSpacing.Lg)
                 )
             } else {
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 360.dp),
-                    contentPadding = PaddingValues(vertical = 4.dp)
+                    contentPadding = PaddingValues(vertical = VgmSpacing.Xs)
                 ) {
                     items(
                         items = playlists,
@@ -467,46 +486,44 @@ fun AddToPlaylistBottomSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 56.dp)
-                                .clickable { onSelectPlaylist(playlist) }
-                                .padding(horizontal = 20.dp, vertical = 8.dp)
+                                .vgmQuietRowClickable { onSelectPlaylist(playlist) }
+                                .padding(horizontal = VgmSpacing.Xl, vertical = VgmSpacing.Sm)
                                 .testTag("add_to_playlist_row_${playlist.id}"),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             PlaylistCollageCover(
                                 artUris = playlist.collageArtUris,
                                 contentDescription = null,
-                                cornerRadius = 6.dp,
+                                cornerRadius = 8.dp,
                                 imageSizePx = 140,
                                 modifier = Modifier.size(44.dp)
                             )
 
-                            Spacer(modifier = Modifier.width(14.dp))
+                            Spacer(modifier = Modifier.width(VgmSpacing.Md))
 
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = playlist.name,
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.Medium
-                                    ),
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.textPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = countLabel,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = colors.textSecondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
 
                             if (alreadyAdded) {
-                                Spacer(modifier = Modifier.width(8.dp))
+                                Spacer(modifier = Modifier.width(VgmSpacing.Sm))
                                 Box(
                                     modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                                        .clip(VgmShapes.Pill)
+                                        .background(colors.accent.copy(alpha = 0.14f))
                                         .padding(horizontal = 8.dp, vertical = 4.dp)
                                 ) {
                                     Row(
@@ -514,15 +531,15 @@ fun AddToPlaylistBottomSheet(
                                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Default.CheckCircle,
+                                            imageVector = Icons.Rounded.CheckCircle,
                                             contentDescription = stringResource(R.string.playlist_in_playlist_badge),
-                                            tint = MaterialTheme.colorScheme.primary,
+                                            tint = colors.accent,
                                             modifier = Modifier.size(14.dp)
                                         )
                                         Text(
                                             text = stringResource(R.string.playlist_in_playlist_badge),
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.primary
+                                            color = colors.accent
                                         )
                                     }
                                 }

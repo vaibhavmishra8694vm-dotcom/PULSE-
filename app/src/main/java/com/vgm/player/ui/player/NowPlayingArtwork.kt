@@ -1,10 +1,8 @@
 package com.vgm.player.ui.player
 
+import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -17,11 +15,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,12 +28,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -45,12 +44,16 @@ import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 import com.vgm.player.R
 import com.vgm.player.domain.model.Song
+import com.vgm.player.ui.theme.VgmMotion
+import com.vgm.player.ui.theme.VgmShapes
+import com.vgm.player.ui.theme.VgmTheme
 import kotlin.math.abs
 
 @Composable
 internal fun NowPlayingArtwork(
     song: Song,
     accentColor: Color,
+    glowColor: Color = Color.Transparent,
     slideDirection: Int,
     onSwipeNext: () -> Unit,
     onSwipePrevious: () -> Unit,
@@ -58,40 +61,62 @@ internal fun NowPlayingArtwork(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val view = LocalView.current
+    val colors = VgmTheme.colors
+    val reduceMotion = VgmTheme.reduceMotion
+
     var dragOffsetX by remember(song.id) { mutableFloatStateOf(0f) }
-    var isPressedOrPulsing by remember(song.id) { mutableStateOf(false) }
+    var isPressed by remember(song.id) { mutableStateOf(false) }
 
     val animatedDragX by animateFloatAsState(
         targetValue = dragOffsetX,
-        animationSpec = tween(durationMillis = 160),
+        animationSpec = VgmMotion.fastTween(reduceMotion),
         label = "artwork_drag_x"
     )
     val pressScale by animateFloatAsState(
-        targetValue = if (isPressedOrPulsing) 0.96f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
+        targetValue = if (isPressed && !reduceMotion) 0.97f else 1f,
+        animationSpec = VgmMotion.pressSpring(reduceMotion),
         label = "artwork_press_scale"
     )
 
     Box(
         modifier = modifier
+            .drawBehind {
+                if (glowColor.alpha > 0.01f) {
+                    val radius = size.maxDimension * 0.72f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                glowColor,
+                                glowColor.copy(alpha = glowColor.alpha * 0.35f),
+                                Color.Transparent
+                            ),
+                            center = Offset(size.width / 2f, size.height / 2f),
+                            radius = radius
+                        ),
+                        radius = radius,
+                        center = Offset(size.width / 2f, size.height / 2f)
+                    )
+                }
+            }
             .graphicsLayer {
                 translationX = animatedDragX
                 scaleX = pressScale
                 scaleY = pressScale
-                rotationZ = (animatedDragX / 36f).coerceIn(-4f, 4f)
-                alpha = (1f - (abs(animatedDragX) / 420f)).coerceIn(0.65f, 1f)
+                rotationZ = if (reduceMotion) 0f else (animatedDragX / 44f).coerceIn(-3f, 3f)
+                alpha = (1f - (abs(animatedDragX) / 420f)).coerceIn(0.68f, 1f)
             }
             .pointerInput(song.id) {
                 detectTapGestures(
                     onPress = {
-                        isPressedOrPulsing = true
+                        isPressed = true
                         tryAwaitRelease()
-                        isPressedOrPulsing = false
+                        isPressed = false
                     },
-                    onDoubleTap = { onDoubleTapPlayPause() }
+                    onDoubleTap = {
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        onDoubleTapPlayPause()
+                    }
                 )
             }
             .pointerInput(song.id) {
@@ -104,10 +129,12 @@ internal fun NowPlayingArtwork(
                         when {
                             dragOffsetX < -72f -> {
                                 dragOffsetX = 0f
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                 onSwipeNext()
                             }
                             dragOffsetX > 72f -> {
                                 dragOffsetX = 0f
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                 onSwipePrevious()
                             }
                             else -> {
@@ -126,34 +153,33 @@ internal fun NowPlayingArtwork(
             targetState = song,
             contentKey = { it.id },
             transitionSpec = {
-                val enterSlide = slideInHorizontally(
-                    animationSpec = tween(durationMillis = 280),
-                    initialOffsetX = { fullWidth ->
-                        if (slideDirection >= 0) fullWidth / 3 else -fullWidth / 3
-                    }
-                ) + fadeIn(animationSpec = tween(240))
+                if (reduceMotion) {
+                    fadeIn(VgmMotion.fastTween(true)).togetherWith(fadeOut(VgmMotion.fastTween(true)))
+                } else {
+                    val enterSlide = slideInHorizontally(
+                        animationSpec = VgmMotion.standardTween(false),
+                        initialOffsetX = { fullWidth ->
+                            if (slideDirection >= 0) fullWidth / 4 else -fullWidth / 4
+                        }
+                    ) + fadeIn(animationSpec = VgmMotion.standardTween(false))
 
-                val exitSlide = slideOutHorizontally(
-                    animationSpec = tween(durationMillis = 240),
-                    targetOffsetX = { fullWidth ->
-                        if (slideDirection >= 0) -fullWidth / 3 else fullWidth / 3
-                    }
-                ) + fadeOut(animationSpec = tween(200))
+                    val exitSlide = slideOutHorizontally(
+                        animationSpec = VgmMotion.standardTween(false),
+                        targetOffsetX = { fullWidth ->
+                            if (slideDirection >= 0) -fullWidth / 4 else fullWidth / 4
+                        }
+                    ) + fadeOut(animationSpec = VgmMotion.fastTween(false))
 
-                enterSlide.togetherWith(exitSlide)
+                    enterSlide.togetherWith(exitSlide)
+                }
             },
             label = "now_playing_artwork_transition",
             modifier = Modifier.fillMaxSize()
         ) { targetSong ->
             Surface(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .shadow(
-                        elevation = 12.dp,
-                        shape = RoundedCornerShape(20.dp)
-                    ),
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer
+                modifier = Modifier.fillMaxSize(),
+                shape = VgmShapes.Large,
+                color = colors.surface
             ) {
                 if (targetSong.albumArtUri.isNullOrBlank()) {
                     DefaultAlbumArtwork(
@@ -163,10 +189,10 @@ internal fun NowPlayingArtwork(
                             .testTag("now_playing_artwork_placeholder")
                     )
                 } else {
-                    val artworkRequest = remember(context, targetSong.albumArtUri) {
+                    val artworkRequest = remember(context, targetSong.albumArtUri, reduceMotion) {
                         ImageRequest.Builder(context)
                             .data(targetSong.albumArtUri)
-                            .crossfade(true)
+                            .crossfade(!reduceMotion)
                             .size(512)
                             .build()
                     }
@@ -185,7 +211,7 @@ internal fun NowPlayingArtwork(
                         },
                         modifier = Modifier
                             .fillMaxSize()
-                            .clip(RoundedCornerShape(20.dp))
+                            .clip(VgmShapes.Large)
                             .testTag("now_playing_artwork_image")
                     )
                 }
@@ -199,26 +225,27 @@ internal fun DefaultAlbumArtwork(
     accentColor: Color,
     modifier: Modifier = Modifier
 ) {
+    val colors = VgmTheme.colors
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surfaceContainer),
+            .background(colors.surface),
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            modifier = Modifier.size(96.dp),
+            modifier = Modifier.size(92.dp),
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceVariant
+            color = colors.surfaceElevated
         ) {
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Default.MusicNote,
+                    imageVector = Icons.Rounded.MusicNote,
                     contentDescription = null,
                     tint = accentColor,
-                    modifier = Modifier.size(46.dp)
+                    modifier = Modifier.size(44.dp)
                 )
             }
         }

@@ -2,7 +2,6 @@ package com.vgm.player.ui.library
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,10 +19,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +47,11 @@ import com.vgm.player.R
 import com.vgm.player.domain.model.Artist
 import com.vgm.player.ui.components.LibraryEmptyStateView
 import com.vgm.player.ui.components.LibrarySkeletonPlaceholder
+import com.vgm.player.ui.components.vgmQuietRowClickable
+import com.vgm.player.ui.theme.VgmIconSize
+import com.vgm.player.ui.theme.VgmSpacing
+import com.vgm.player.ui.theme.VgmTextStyles
+import com.vgm.player.ui.theme.VgmTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -90,7 +93,7 @@ fun ArtistsTab(
                     isRefreshing = isRefreshing,
                     emptyTitle = stringResource(R.string.empty_artists_title),
                     emptyBody = stringResource(R.string.empty_library_body),
-                    emptyIcon = Icons.Default.Person,
+                    emptyIcon = Icons.Outlined.Person,
                     onRescan = onRefresh,
                     onClearSearch = onClearSearch,
                     modifier = Modifier.padding(bottom = bottomOverlayPadding)
@@ -103,12 +106,10 @@ fun ArtistsTab(
                         .widthIn(max = 720.dp)
                         .testTag("artists_lazy_column"),
                     contentPadding = PaddingValues(
-                        start = 8.dp,
-                        end = 8.dp,
-                        top = 6.dp,
-                        bottom = bottomOverlayPadding + 16.dp
+                        top = VgmSpacing.Sm,
+                        bottom = bottomOverlayPadding + VgmSpacing.Lg
                     ),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                    verticalArrangement = Arrangement.spacedBy(VgmSpacing.Xs)
                 ) {
                     items(
                         items = artists,
@@ -132,30 +133,30 @@ private fun ArtistListRowCard(
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
+    val colors = VgmTheme.colors
     val placeholderPainter = painterResource(id = R.drawable.ic_music_note_placeholder)
     val imageRequest = remember(artist.avatarUri) {
         ImageRequest.Builder(context)
             .data(artist.avatarUri)
             .bitmapConfig(Bitmap.Config.RGB_565)
             .crossfade(false)
-            .size(168)
+            .size(180)
             .build()
     }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 10.dp)
+            .vgmQuietRowClickable(onClick = onClick)
+            .padding(horizontal = VgmSpacing.ScreenHorizontal, vertical = VgmSpacing.Sm)
             .testTag("artist_card_${artist.key}"),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(52.dp)
+                .size(60.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .background(colors.surfaceElevated)
         ) {
             AsyncImage(
                 model = imageRequest,
@@ -168,17 +169,17 @@ private fun ArtistListRowCard(
             )
         }
 
-        Spacer(modifier = Modifier.width(14.dp))
+        Spacer(modifier = Modifier.width(VgmSpacing.Lg))
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = artist.name,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.onSurface,
+                style = VgmTextStyles.SongTitle.copy(fontWeight = FontWeight.Medium),
+                color = colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.height(2.dp))
+            Spacer(modifier = Modifier.height(3.dp))
             val songsPart = if (artist.songCount == 1) {
                 stringResource(R.string.song_count_single)
             } else {
@@ -192,17 +193,17 @@ private fun ArtistListRowCard(
             Text(
                 text = stringResource(R.string.artist_meta_format, songsPart, albumsPart),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = colors.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
 
         Icon(
-            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(22.dp)
+            tint = colors.textTertiary,
+            modifier = Modifier.size(VgmIconSize.Small)
         )
     }
 }

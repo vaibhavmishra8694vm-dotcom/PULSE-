@@ -2,7 +2,6 @@ package com.vgm.player.ui.player
 
 import android.graphics.drawable.BitmapDrawable
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -20,6 +19,9 @@ import coil.imageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
 import com.vgm.player.ui.theme.LocalVgmDarkTheme
+import com.vgm.player.ui.theme.VgmColorUtils
+import com.vgm.player.ui.theme.VgmMotion
+import com.vgm.player.ui.theme.VgmTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -29,7 +31,8 @@ data class NowPlayingColors(
     val onAccent: Color,
     val backgroundTop: Color,
     val backgroundMiddle: Color,
-    val backgroundBottom: Color
+    val backgroundBottom: Color,
+    val glowColor: Color = Color.Transparent
 )
 
 internal fun ensureReadableAccent(
@@ -74,35 +77,47 @@ internal fun deriveNowPlayingPalette(
     fallbackAccent: Color,
     isDarkTheme: Boolean = true
 ): NowPlayingColors {
-    val accent = ensureReadableAccent(extractedAccent, fallbackAccent, isDarkTheme)
-    val onAccent = calculateContrastingOnColor(accent)
+    val onFallbackAccent = calculateContrastingOnColor(fallbackAccent)
 
-    // When no album color is extracted (default / disabled), keep the canvas strictly flat pitch-black / pure-white
+    // When no album color is extracted or dynamic album-art colors are disabled, keep a clean flat canvas.
     if (extractedAccent == null) {
         return NowPlayingColors(
-            accent = accent,
-            onAccent = onAccent,
+            accent = fallbackAccent,
+            onAccent = onFallbackAccent,
             backgroundTop = fallbackBackground,
             backgroundMiddle = fallbackBackground,
-            backgroundBottom = fallbackBackground
+            backgroundBottom = fallbackBackground,
+            glowColor = Color.Transparent
         )
     }
 
     return if (isDarkTheme) {
+        val darkenedTop = VgmColorUtils.darkenAndDesaturateForPlayer(
+            source = extractedAccent,
+            targetLightness = 0.17f,
+            maxSaturation = 0.42f
+        )
+        val darkenedMid = VgmColorUtils.darkenAndDesaturateForPlayer(
+            source = extractedAccent,
+            targetLightness = 0.09f,
+            maxSaturation = 0.30f
+        )
         NowPlayingColors(
-            accent = accent,
-            onAccent = onAccent,
-            backgroundTop = lerp(fallbackBackground, extractedAccent, 0.30f),
-            backgroundMiddle = lerp(fallbackBackground, extractedAccent, 0.12f),
-            backgroundBottom = fallbackBackground
+            accent = fallbackAccent,
+            onAccent = onFallbackAccent,
+            backgroundTop = darkenedTop,
+            backgroundMiddle = darkenedMid,
+            backgroundBottom = fallbackBackground,
+            glowColor = VgmColorUtils.softGlowColor(extractedAccent, alpha = 0.30f)
         )
     } else {
         NowPlayingColors(
-            accent = accent,
-            onAccent = onAccent,
-            backgroundTop = lerp(fallbackBackground, extractedAccent, 0.18f),
-            backgroundMiddle = lerp(fallbackBackground, extractedAccent, 0.07f),
-            backgroundBottom = fallbackBackground
+            accent = fallbackAccent,
+            onAccent = onFallbackAccent,
+            backgroundTop = lerp(fallbackBackground, extractedAccent, 0.14f),
+            backgroundMiddle = lerp(fallbackBackground, extractedAccent, 0.05f),
+            backgroundBottom = fallbackBackground,
+            glowColor = VgmColorUtils.softGlowColor(extractedAccent, alpha = 0.18f)
         )
     }
 }
@@ -114,7 +129,8 @@ fun rememberDynamicNowPlayingColors(
 ): NowPlayingColors {
     val context = LocalContext.current
     val isDarkTheme = LocalVgmDarkTheme.current
-    val fallbackAccent = MaterialTheme.colorScheme.primary
+    val reduceMotion = VgmTheme.reduceMotion
+    val fallbackAccent = VgmTheme.colors.accent
     val fallbackBackground = MaterialTheme.colorScheme.background
 
     var extractedColor by remember(albumArtUri, enabled) { mutableStateOf<Color?>(null) }
@@ -130,7 +146,7 @@ fun rememberDynamicNowPlayingColors(
                 val request = ImageRequest.Builder(context)
                     .data(albumArtUri)
                     .allowHardware(false)
-                    .size(256)
+                    .size(200)
                     .build()
                 val result = context.imageLoader.execute(request)
                 val bitmap = ((result as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap
@@ -138,11 +154,11 @@ fun rememberDynamicNowPlayingColors(
 
                 withContext(Dispatchers.Default) {
                     val palette = Palette.from(bitmap).generate()
-                    val rgb = palette.vibrantSwatch?.rgb
-                        ?: palette.lightVibrantSwatch?.rgb
-                        ?: palette.dominantSwatch?.rgb
+                    val rgb = palette.dominantSwatch?.rgb
+                        ?: palette.vibrantSwatch?.rgb
                         ?: palette.mutedSwatch?.rgb
                         ?: palette.darkVibrantSwatch?.rgb
+                        ?: palette.lightVibrantSwatch?.rgb
                     rgb?.let { Color(it) }
                 }
             }.getOrNull()
@@ -159,42 +175,50 @@ fun rememberDynamicNowPlayingColors(
         )
     }
 
-    val animSpec = tween<Color>(durationMillis = 550)
+    val animSpec = VgmMotion.slowTween<Color>(reduceMotion)
     val accent by animateColorAsState(targetPalette.accent, animSpec, label = "np_accent")
     val onAccent by animateColorAsState(targetPalette.onAccent, animSpec, label = "np_on_accent")
     val backgroundTop by animateColorAsState(targetPalette.backgroundTop, animSpec, label = "np_bg_top")
     val backgroundMiddle by animateColorAsState(targetPalette.backgroundMiddle, animSpec, label = "np_bg_mid")
     val backgroundBottom by animateColorAsState(targetPalette.backgroundBottom, animSpec, label = "np_bg_bot")
+    val glowColor by animateColorAsState(targetPalette.glowColor, animSpec, label = "np_glow")
 
     return NowPlayingColors(
         accent = accent,
         onAccent = onAccent,
         backgroundTop = backgroundTop,
         backgroundMiddle = backgroundMiddle,
-        backgroundBottom = backgroundBottom
+        backgroundBottom = backgroundBottom,
+        glowColor = glowColor
     )
 }
 
-internal val MiniPlayerFallbackColor = Color(0xFF282828)
+internal val MiniPlayerFallbackColor = Color(0xFF161616)
 
-internal fun deriveMiniPlayerColor(extractedColor: Color?): Color {
-    if (extractedColor == null) return MiniPlayerFallbackColor
-    val baseDark = Color(0xFF141414)
-    val darkened = lerp(baseDark, extractedColor, 0.36f)
-    return if (darkened.luminance() > 0.16f) {
-        lerp(baseDark, extractedColor, 0.22f)
-    } else {
-        darkened
-    }
+internal fun deriveMiniPlayerColor(
+    extractedColor: Color?,
+    fallbackColor: Color = MiniPlayerFallbackColor
+): Color {
+    if (extractedColor == null) return fallbackColor
+    return VgmColorUtils.darkenAndDesaturateForPlayer(
+        source = extractedColor,
+        targetLightness = 0.15f,
+        maxSaturation = 0.38f
+    )
 }
 
 @Composable
-fun rememberMiniPlayerContainerColor(albumArtUri: String?): Color {
+fun rememberMiniPlayerContainerColor(
+    albumArtUri: String?,
+    enabled: Boolean = true
+): Color {
     val context = LocalContext.current
-    var extractedColor by remember(albumArtUri) { mutableStateOf<Color?>(null) }
+    val fallbackColor = VgmTheme.colors.surfaceElevated
+    val reduceMotion = VgmTheme.reduceMotion
+    var extractedColor by remember(albumArtUri, enabled) { mutableStateOf<Color?>(null) }
 
-    LaunchedEffect(albumArtUri) {
-        if (albumArtUri.isNullOrBlank()) {
+    LaunchedEffect(albumArtUri, enabled) {
+        if (!enabled || albumArtUri.isNullOrBlank()) {
             extractedColor = null
             return@LaunchedEffect
         }
@@ -213,8 +237,8 @@ fun rememberMiniPlayerContainerColor(albumArtUri: String?): Color {
                 withContext(Dispatchers.Default) {
                     val palette = Palette.from(bitmap).generate()
                     val rgb = palette.darkVibrantSwatch?.rgb
-                        ?: palette.darkMutedSwatch?.rgb
                         ?: palette.dominantSwatch?.rgb
+                        ?: palette.darkMutedSwatch?.rgb
                         ?: palette.vibrantSwatch?.rgb
                         ?: palette.mutedSwatch?.rgb
                     rgb?.let { Color(it) }
@@ -224,13 +248,16 @@ fun rememberMiniPlayerContainerColor(albumArtUri: String?): Color {
         extractedColor = resolved
     }
 
-    val targetColor = remember(extractedColor) {
-        deriveMiniPlayerColor(extractedColor)
+    val targetColor = remember(extractedColor, fallbackColor, enabled) {
+        deriveMiniPlayerColor(
+            extractedColor = if (enabled) extractedColor else null,
+            fallbackColor = fallbackColor
+        )
     }
 
     val animatedColor by animateColorAsState(
         targetValue = targetColor,
-        animationSpec = tween(durationMillis = 360),
+        animationSpec = VgmMotion.slowTween(reduceMotion),
         label = "mini_player_tint"
     )
     return animatedColor

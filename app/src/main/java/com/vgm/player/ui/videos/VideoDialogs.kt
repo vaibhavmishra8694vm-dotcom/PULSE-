@@ -13,15 +13,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -45,6 +44,10 @@ import com.vgm.player.domain.model.VideoSortDirection
 import com.vgm.player.domain.model.VideoSortField
 import com.vgm.player.domain.model.VideoSortPreference
 import com.vgm.player.security.FilenameSanitizer
+import com.vgm.player.ui.theme.VgmIconSize
+import com.vgm.player.ui.theme.VgmShapes
+import com.vgm.player.ui.theme.VgmSpacing
+import com.vgm.player.ui.theme.VgmTheme
 import java.text.DateFormat
 import java.util.Date
 
@@ -54,6 +57,7 @@ fun VideoSortDialog(
     onApply: (VideoSortPreference) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val colors = VgmTheme.colors
     var selectedField by remember(currentPreference) { mutableStateOf(currentPreference.field) }
     var selectedDirection by remember(currentPreference) { mutableStateOf(currentPreference.direction) }
 
@@ -66,28 +70,29 @@ fun VideoSortDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(24.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = VgmShapes.Dialog,
+        containerColor = colors.surfaceElevated,
         title = {
             Text(
                 text = stringResource(R.string.videos_sort_dialog_title),
-                style = MaterialTheme.typography.titleLarge
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.textPrimary
             )
         },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(VgmSpacing.Xs)
             ) {
                 fieldLabels.forEach { (field, label) ->
                     val isSelected = field == selectedField
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .defaultMinSize(minHeight = VgmIconSize.TouchTarget)
+                            .clip(VgmShapes.Medium)
                             .clickable { selectedField = field }
-                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .padding(horizontal = VgmSpacing.Md, vertical = 10.dp)
                             .testTag("video_sort_field_${field.key}"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -96,30 +101,24 @@ fun VideoSortDialog(
                             text = label,
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (isSelected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            }
+                            color = if (isSelected) colors.accent else colors.textPrimary
                         )
                         if (isSelected) {
                             Icon(
                                 imageVector = Icons.Rounded.Check,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
+                                tint = colors.accent,
+                                modifier = Modifier.size(VgmIconSize.Small)
                             )
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(6.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(VgmSpacing.Md))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(VgmSpacing.Sm)
                 ) {
                     SortDirectionChip(
                         label = stringResource(R.string.videos_sort_ascending),
@@ -143,11 +142,16 @@ fun VideoSortDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            Button(
                 onClick = {
                     onApply(VideoSortPreference(selectedField, selectedDirection))
                     onDismiss()
                 },
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.accent,
+                    contentColor = colors.onAccent
+                ),
                 modifier = Modifier.testTag("video_sort_apply_button")
             ) {
                 Text(stringResource(R.string.save_button))
@@ -158,7 +162,7 @@ fun VideoSortDialog(
                 onClick = onDismiss,
                 modifier = Modifier.testTag("video_sort_cancel_button")
             ) {
-                Text(stringResource(R.string.cancel_button))
+                Text(stringResource(R.string.cancel_button), color = colors.textSecondary)
             }
         }
     )
@@ -172,15 +176,16 @@ private fun SortDirectionChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val bg = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer
-    val fg = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+    val colors = VgmTheme.colors
+    val bg = if (selected) colors.pillSelected else colors.pillUnselected
+    val fg = if (selected) colors.pillSelectedContent else colors.pillUnselectedContent
     Row(
         modifier = modifier
             .defaultMinSize(minHeight = 44.dp)
             .clip(CircleShape)
             .background(bg)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = VgmSpacing.Md, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -192,8 +197,8 @@ private fun SortDirectionChip(
         )
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             color = fg,
             maxLines = 1
         )
@@ -205,6 +210,7 @@ fun VideoInfoDialog(
     video: Video,
     onDismiss: () -> Unit
 ) {
+    val colors = VgmTheme.colors
     val unknown = stringResource(R.string.unknown_value)
     val formattedDate = remember(video.dateAddedSeconds) {
         if (video.dateAddedSeconds > 0L) {
@@ -223,12 +229,13 @@ fun VideoInfoDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(24.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = VgmShapes.Dialog,
+        containerColor = colors.surfaceElevated,
         title = {
             Text(
                 text = stringResource(R.string.videos_info_dialog_title),
-                style = MaterialTheme.typography.titleLarge
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.textPrimary
             )
         },
         text = {
@@ -236,7 +243,7 @@ fun VideoInfoDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(VgmSpacing.Md)
             ) {
                 VideoInfoRow(stringResource(R.string.song_info_title_label), video.title)
                 VideoInfoRow(stringResource(R.string.videos_info_path_label), displayPath)
@@ -252,7 +259,7 @@ fun VideoInfoDialog(
                 onClick = onDismiss,
                 modifier = Modifier.testTag("video_info_close_button")
             ) {
-                Text(stringResource(R.string.close_button))
+                Text(stringResource(R.string.close_button), color = colors.accent)
             }
         }
     )
@@ -260,16 +267,17 @@ fun VideoInfoDialog(
 
 @Composable
 private fun VideoInfoRow(label: String, value: String) {
+    val colors = VgmTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.textSecondary
         )
         Text(
             text = value,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface
+            color = colors.textPrimary
         )
     }
 }
@@ -280,6 +288,7 @@ fun VideoRenameDialog(
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val colors = VgmTheme.colors
     val initialBaseName = remember(video.id, video.displayName, video.title) {
         video.displayName.substringBeforeLast('.').ifBlank { video.title }
     }
@@ -288,12 +297,13 @@ fun VideoRenameDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(24.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = VgmShapes.Dialog,
+        containerColor = colors.surfaceElevated,
         title = {
             Text(
                 text = stringResource(R.string.videos_rename_dialog_title),
-                style = MaterialTheme.typography.titleLarge
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.textPrimary
             )
         },
         text = {
@@ -312,6 +322,7 @@ fun VideoRenameDialog(
                     } else {
                         null
                     },
+                    shape = VgmShapes.Medium,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("video_rename_input")
@@ -319,7 +330,7 @@ fun VideoRenameDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            Button(
                 onClick = {
                     val sanitized = FilenameSanitizer.sanitize(nameInput)
                     if (sanitized == null) {
@@ -328,6 +339,11 @@ fun VideoRenameDialog(
                         onConfirm(sanitized)
                     }
                 },
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.accent,
+                    contentColor = colors.onAccent
+                ),
                 modifier = Modifier.testTag("video_rename_confirm_button")
             ) {
                 Text(stringResource(R.string.rename_button))
@@ -338,7 +354,7 @@ fun VideoRenameDialog(
                 onClick = onDismiss,
                 modifier = Modifier.testTag("video_rename_cancel_button")
             ) {
-                Text(stringResource(R.string.cancel_button))
+                Text(stringResource(R.string.cancel_button), color = colors.textSecondary)
             }
         }
     )
@@ -352,6 +368,7 @@ fun VideoDeleteConfirmDialog(
     onDismiss: () -> Unit
 ) {
     if (videosToDelete.isEmpty()) return
+    val colors = VgmTheme.colors
     val titleText = if (isTrashMove) {
         stringResource(R.string.videos_trash_dialog_title)
     } else {
@@ -375,26 +392,29 @@ fun VideoDeleteConfirmDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(24.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = VgmShapes.Dialog,
+        containerColor = colors.surfaceElevated,
         title = {
             Text(
                 text = titleText,
-                style = MaterialTheme.typography.titleLarge
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.textPrimary
             )
         },
         text = {
             Text(
                 text = bodyText,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = colors.textSecondary
             )
         },
         confirmButton = {
-            TextButton(
+            Button(
                 onClick = onConfirm,
-                colors = ButtonDefaults.textButtonColors(
-                    contentColor = MaterialTheme.colorScheme.error
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.destructive,
+                    contentColor = colors.onAccent
                 ),
                 modifier = Modifier.testTag("delete_video_confirm_button")
             ) {
@@ -406,7 +426,7 @@ fun VideoDeleteConfirmDialog(
                 onClick = onDismiss,
                 modifier = Modifier.testTag("delete_video_cancel_button")
             ) {
-                Text(stringResource(R.string.cancel_button))
+                Text(stringResource(R.string.cancel_button), color = colors.textSecondary)
             }
         }
     )

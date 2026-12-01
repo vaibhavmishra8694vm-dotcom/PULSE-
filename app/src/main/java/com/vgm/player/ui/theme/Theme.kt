@@ -1,25 +1,45 @@
 package com.vgm.player.ui.theme
 
 import android.app.Activity
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.vgm.player.domain.model.AppThemeMode
 
 val LocalVgmDarkTheme = compositionLocalOf { true }
+val LocalVgmColors = staticCompositionLocalOf { VgmBlackExtendedColors }
+val LocalReduceMotion = compositionLocalOf { false }
 
-private val VgmDarkColorScheme = darkColorScheme(
+/**
+ * Convenience accessor for VGM Player's semantic extended color tokens inside Composables.
+ */
+object VgmTheme {
+    val colors: VgmExtendedColors
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalVgmColors.current
+
+    val isDark: Boolean
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalVgmDarkTheme.current
+
+    val reduceMotion: Boolean
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalReduceMotion.current
+}
+
+private val VgmBlackColorScheme = darkColorScheme(
     primary = VgmPrimaryDark,
     onPrimary = VgmOnPrimaryDark,
     primaryContainer = VgmPrimaryContainerDark,
@@ -41,10 +61,42 @@ private val VgmDarkColorScheme = darkColorScheme(
     surfaceContainerLowest = VgmBackgroundDark,
     surfaceContainerLow = VgmSurfaceContainerLowDark,
     surfaceContainer = VgmSurfaceContainerDark,
-    surfaceContainerHigh = VgmSurfaceHighlightDark,
+    surfaceContainerHigh = VgmSurfaceVariantDark,
     surfaceContainerHighest = VgmSurfaceHighestDark,
     outline = VgmOutlineDark,
     outlineVariant = VgmOutlineVariantDark,
+    error = VgmErrorDark,
+    onError = VgmOnErrorDark,
+    errorContainer = VgmErrorContainerDark,
+    onErrorContainer = VgmOnErrorContainerDark
+)
+
+private val VgmDarkGrayColorScheme = darkColorScheme(
+    primary = VgmPrimaryDark,
+    onPrimary = VgmOnPrimaryDark,
+    primaryContainer = VgmPrimaryContainerDark,
+    onPrimaryContainer = VgmOnPrimaryContainerDark,
+    secondary = VgmSecondaryDark,
+    onSecondary = VgmOnSecondaryDark,
+    secondaryContainer = VgmSurfaceElevatedDarkGray,
+    onSecondaryContainer = VgmTextPrimaryDark,
+    tertiary = VgmTertiaryDark,
+    onTertiary = VgmOnTertiaryDark,
+    tertiaryContainer = VgmTertiaryContainerDark,
+    onTertiaryContainer = VgmOnTertiaryContainerDark,
+    background = VgmBackgroundDarkGray,
+    onBackground = VgmTextPrimaryDark,
+    surface = VgmSurfaceDarkGray,
+    onSurface = VgmTextPrimaryDark,
+    surfaceVariant = VgmSurfaceElevatedDarkGray,
+    onSurfaceVariant = VgmTextSecondaryDark,
+    surfaceContainerLowest = VgmBackgroundDarkGray,
+    surfaceContainerLow = VgmSurfaceDarkGray,
+    surfaceContainer = VgmSurfaceDarkGray,
+    surfaceContainerHigh = VgmSurfaceElevatedDarkGray,
+    surfaceContainerHighest = VgmSurfaceHighestDarkGray,
+    outline = VgmOutlineDarkGray,
+    outlineVariant = VgmOutlineDarkGray,
     error = VgmErrorDark,
     onError = VgmOnErrorDark,
     errorContainer = VgmErrorContainerDark,
@@ -86,40 +138,31 @@ private val VgmLightColorScheme = lightColorScheme(
 @Composable
 fun VgmPlayerTheme(
     themeMode: AppThemeMode = AppThemeMode.SYSTEM,
-    dynamicColor: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val systemDark = isSystemInDarkTheme()
-    val useDarkTheme = when (themeMode) {
-        AppThemeMode.SYSTEM -> systemDark
-        AppThemeMode.LIGHT -> false
-        AppThemeMode.DARK -> true
+    val effectiveMode = when (themeMode) {
+        AppThemeMode.SYSTEM -> if (systemDark) AppThemeMode.DARK else AppThemeMode.LIGHT
+        else -> themeMode
+    }
+    val useDarkTheme = effectiveMode != AppThemeMode.LIGHT
+
+    val colorScheme = when (effectiveMode) {
+        AppThemeMode.DARK -> VgmBlackColorScheme
+        AppThemeMode.DARK_GRAY -> VgmDarkGrayColorScheme
+        AppThemeMode.LIGHT -> VgmLightColorScheme
+        AppThemeMode.SYSTEM -> if (systemDark) VgmBlackColorScheme else VgmLightColorScheme
     }
 
-    val context = LocalContext.current
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (useDarkTheme) {
-                dynamicDarkColorScheme(context).copy(
-                    background = VgmBackgroundDark,
-                    surface = VgmSurfaceDark,
-                    surfaceContainer = VgmSurfaceContainerDark,
-                    surfaceContainerHigh = VgmSurfaceHighlightDark,
-                    surfaceVariant = VgmSurfaceVariantDark
-                )
-            } else {
-                dynamicLightColorScheme(context).copy(
-                    background = VgmBackgroundLight,
-                    surface = VgmSurfaceLight,
-                    surfaceContainer = VgmSurfaceContainerLight,
-                    surfaceContainerHigh = VgmSurfaceHighlightLight,
-                    surfaceVariant = VgmSurfaceVariantLight
-                )
-            }
-        }
-        useDarkTheme -> VgmDarkColorScheme
-        else -> VgmLightColorScheme
+    val extendedColors = when (effectiveMode) {
+        AppThemeMode.DARK -> VgmBlackExtendedColors
+        AppThemeMode.DARK_GRAY -> VgmDarkGrayExtendedColors
+        AppThemeMode.LIGHT -> VgmLightExtendedColors
+        AppThemeMode.SYSTEM -> if (systemDark) VgmBlackExtendedColors else VgmLightExtendedColors
     }
+
+    val reduceMotion = rememberReduceMotion()
 
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -133,10 +176,15 @@ fun VgmPlayerTheme(
         }
     }
 
-    CompositionLocalProvider(LocalVgmDarkTheme provides useDarkTheme) {
+    CompositionLocalProvider(
+        LocalVgmDarkTheme provides useDarkTheme,
+        LocalVgmColors provides extendedColors,
+        LocalReduceMotion provides reduceMotion
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = Typography,
+            shapes = VgmShapes.MaterialShapes,
             content = content
         )
     }

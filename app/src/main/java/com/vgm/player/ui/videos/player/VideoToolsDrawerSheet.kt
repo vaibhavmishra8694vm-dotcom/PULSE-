@@ -1,8 +1,8 @@
 package com.vgm.player.ui.videos.player
 
+import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -49,7 +49,6 @@ import androidx.compose.material.icons.rounded.StayCurrentLandscape
 import androidx.compose.material.icons.rounded.StayCurrentPortrait
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -60,14 +59,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,11 +79,16 @@ import com.vgm.player.domain.model.VideoOrientationMode
 import com.vgm.player.domain.model.VideoRepeatMode
 import com.vgm.player.domain.model.formatVideoSpeed
 import com.vgm.player.domain.model.formatVideoTimestamp
+import com.vgm.player.ui.components.vgmPressClickable
+import com.vgm.player.ui.theme.VgmIconSize
 import com.vgm.player.ui.theme.VgmPrimaryDark
+import com.vgm.player.ui.theme.VgmShapes
+import com.vgm.player.ui.theme.VgmSpacing
+import com.vgm.player.ui.theme.VgmTextStyles
 import com.vgm.player.ui.videos.player.engine.EngineType
 import kotlin.math.roundToInt
 
-private data class CircularToolItem(
+private data class VideoToolTile(
     val icon: ImageVector,
     val label: String,
     val active: Boolean = false,
@@ -95,10 +97,12 @@ private data class CircularToolItem(
     val onClick: () -> Unit
 )
 
+private val TileSurfaceColor = Color(0xD9161616)
+
 /**
- * Minimalist, 100% transparent right-side overlay menu for VideoPlayerScreen.
- * Uses clean circular thin-outline icon buttons arranged in compact 4-column grids
- * with a feather-light right-edge gradient scrim so the playing video stays clearly visible.
+ * Minimalist transparent right-side overlay tools drawer for VideoPlayerScreen.
+ * Zero dividers, clean 12 dp #161616 tiles in compact 4-column grids, 70% white labels,
+ * and accent green strictly for active toggles.
  */
 @Composable
 fun VideoToolsDrawerSheet(
@@ -148,31 +152,24 @@ fun VideoToolsDrawerSheet(
 ) {
     BackHandler(onBack = onDismiss)
 
+    val view = LocalView.current
     val activeGreen = VgmPrimaryDark
     val scrimInteraction = remember { MutableInteractionSource() }
     val panelInteraction = remember { MutableInteractionSource() }
-    val subtleLabelShadow = remember {
-        Shadow(
-            color = Color.Black.copy(alpha = 0.72f),
-            offset = Offset(0f, 1.5f),
-            blurRadius = 4f
-        )
-    }
 
-    // Subtle right-edge-only transparency gradient so white icons/text remain crisp over bright video
     val transparentEdgeGradient = remember {
         Brush.horizontalGradient(
             colorStops = arrayOf(
                 0.0f to Color.Transparent,
-                0.20f to Color.Black.copy(alpha = 0.16f),
-                1.0f to Color.Black.copy(alpha = 0.34f)
+                0.18f to Color.Black.copy(alpha = 0.24f),
+                1.0f to Color.Black.copy(alpha = 0.56f)
             )
         )
     }
 
     val topTools = buildList {
         add(
-            CircularToolItem(
+            VideoToolTile(
                 icon = Icons.Rounded.Audiotrack,
                 label = stringResource(R.string.video_audio_track_title),
                 testTag = "video_tools_audio_track",
@@ -180,7 +177,7 @@ fun VideoToolsDrawerSheet(
             )
         )
         add(
-            CircularToolItem(
+            VideoToolTile(
                 icon = Icons.Rounded.ClosedCaption,
                 label = stringResource(R.string.video_subtitles_title),
                 testTag = "video_tools_subtitles",
@@ -188,7 +185,7 @@ fun VideoToolsDrawerSheet(
             )
         )
         add(
-            CircularToolItem(
+            VideoToolTile(
                 icon = Icons.Rounded.Headphones,
                 label = stringResource(R.string.video_quick_background),
                 enabled = backgroundPlayEnabled,
@@ -197,7 +194,7 @@ fun VideoToolsDrawerSheet(
             )
         )
         add(
-            CircularToolItem(
+            VideoToolTile(
                 icon = Icons.Rounded.PictureInPictureAlt,
                 label = stringResource(R.string.video_quick_popup),
                 testTag = "video_tools_popup",
@@ -206,7 +203,7 @@ fun VideoToolsDrawerSheet(
         )
         if (!isNetworkStream) {
             add(
-                CircularToolItem(
+                VideoToolTile(
                     icon = Icons.Rounded.DeleteOutline,
                     label = stringResource(
                         if (useTrashDeleteLabel) R.string.videos_menu_move_to_trash else R.string.menu_delete
@@ -219,18 +216,21 @@ fun VideoToolsDrawerSheet(
                 )
             )
             add(
-                CircularToolItem(
+                VideoToolTile(
                     icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                     label = stringResource(
                         if (isFavorite) R.string.video_tools_favorited else R.string.video_tools_favorites
                     ),
                     active = isFavorite,
                     testTag = "video_tools_favorite",
-                    onClick = onToggleFavorite
+                    onClick = {
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        onToggleFavorite()
+                    }
                 )
             )
             add(
-                CircularToolItem(
+                VideoToolTile(
                     icon = Icons.Rounded.Share,
                     label = stringResource(R.string.menu_share),
                     testTag = "video_tools_share",
@@ -241,7 +241,7 @@ fun VideoToolsDrawerSheet(
                 )
             )
             add(
-                CircularToolItem(
+                VideoToolTile(
                     icon = Icons.Rounded.Info,
                     label = stringResource(R.string.videos_menu_info),
                     testTag = "video_tools_info",
@@ -286,18 +286,21 @@ fun VideoToolsDrawerSheet(
     val playOptionTools = buildList {
         if (!isLiveStream) {
             add(
-                CircularToolItem(
+                VideoToolTile(
                     icon = Icons.Rounded.Repeat,
                     label = abLabel,
                     active = abRepeatState.hasPointA,
                     testTag = "video_tools_ab_repeat",
-                    onClick = onAbRepeatClick
+                    onClick = {
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        onAbRepeatClick()
+                    }
                 )
             )
         }
         if (supportsEqualizer) {
             add(
-                CircularToolItem(
+                VideoToolTile(
                     icon = Icons.Rounded.Equalizer,
                     label = stringResource(R.string.video_quick_equalizer),
                     active = equalizerEnabled,
@@ -307,7 +310,7 @@ fun VideoToolsDrawerSheet(
             )
         }
         add(
-            CircularToolItem(
+            VideoToolTile(
                 icon = Icons.Rounded.Timer,
                 label = timerLabel,
                 active = sleepTimerState.isActive,
@@ -316,7 +319,7 @@ fun VideoToolsDrawerSheet(
             )
         )
         add(
-            CircularToolItem(
+            VideoToolTile(
                 icon = Icons.Rounded.Bedtime,
                 label = stringResource(R.string.video_quick_night_mode),
                 active = nightModeEnabled,
@@ -325,34 +328,43 @@ fun VideoToolsDrawerSheet(
             )
         )
         add(
-            CircularToolItem(
+            VideoToolTile(
                 icon = Icons.Rounded.Flip,
                 label = stringResource(R.string.video_quick_mirror),
                 active = isMirrored,
                 testTag = "video_tools_mirror",
-                onClick = onToggleMirror
+                onClick = {
+                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    onToggleMirror()
+                }
             )
         )
         add(
-            CircularToolItem(
+            VideoToolTile(
                 icon = orientationIcon,
                 label = orientationLabel,
                 active = orientationMode != VideoOrientationMode.AUTO,
                 testTag = "video_tools_orientation",
-                onClick = onCycleOrientation
+                onClick = {
+                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    onCycleOrientation()
+                }
             )
         )
         add(
-            CircularToolItem(
+            VideoToolTile(
                 icon = if (isMuted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
                 label = stringResource(R.string.video_quick_mute),
                 active = isMuted,
                 testTag = "video_tools_mute",
-                onClick = onToggleMute
+                onClick = {
+                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    onToggleMute()
+                }
             )
         )
         add(
-            CircularToolItem(
+            VideoToolTile(
                 icon = Icons.Rounded.Speed,
                 label = speedLabel,
                 active = playbackSpeed != 1.0f,
@@ -389,42 +401,35 @@ fun VideoToolsDrawerSheet(
                 .navigationBarsPadding()
                 .displayCutoutPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(horizontal = VgmSpacing.Lg, vertical = VgmSpacing.Lg),
+            verticalArrangement = Arrangement.spacedBy(VgmSpacing.Lg)
         ) {
-            // 1. Top 4-column grid: Audio Track, Subtitle, Background, Pop-up, Delete, Favorites, Share, Info
-            FourColumnCircularGrid(
+            FourColumnTileGrid(
                 items = topTools,
-                activeGreen = activeGreen,
-                textShadow = subtleLabelShadow
+                activeGreen = activeGreen
             )
 
-            HorizontalDivider(color = Color.White.copy(alpha = 0.16f), thickness = 0.5.dp)
+            Column(verticalArrangement = Arrangement.spacedBy(VgmSpacing.Sm)) {
+                Text(
+                    text = stringResource(R.string.video_tools_section_play_option),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White.copy(alpha = 0.70f),
+                    modifier = Modifier.padding(horizontal = VgmSpacing.Xs)
+                )
+                FourColumnTileGrid(
+                    items = playOptionTools,
+                    activeGreen = activeGreen
+                )
+            }
 
-            // 2. "Play option" section header + compact 4-column grid
-            Text(
-                text = stringResource(R.string.video_tools_section_play_option),
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    shadow = subtleLabelShadow
-                ),
-                color = Color.White,
-                modifier = Modifier.padding(horizontal = 4.dp)
-            )
-            FourColumnCircularGrid(
-                items = playOptionTools,
-                activeGreen = activeGreen,
-                textShadow = subtleLabelShadow
-            )
-
-            HorizontalDivider(color = Color.White.copy(alpha = 0.16f), thickness = 0.5.dp)
-
-            // 3. Repeat Mode row: label on left, current mode value on right
+            // Repeat mode tile row
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .clickable {
+                    .defaultMinSize(minHeight = VgmIconSize.TouchTarget)
+                    .clip(VgmShapes.Medium)
+                    .background(TileSurfaceColor)
+                    .vgmPressClickable(pressedScale = 0.98f) {
                         if (onOpenRepeatMode != null) {
                             onOpenRepeatMode()
                         } else {
@@ -433,57 +438,54 @@ fun VideoToolsDrawerSheet(
                             onSelectRepeatMode(entries[nextIdx])
                         }
                     }
-                    .padding(horizontal = 4.dp, vertical = 6.dp)
+                    .padding(horizontal = VgmSpacing.Md, vertical = VgmSpacing.Sm)
                     .testTag("video_tools_repeat_row"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
                     text = stringResource(R.string.video_tools_section_repeat),
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontWeight = FontWeight.Medium,
-                        shadow = subtleLabelShadow
-                    ),
+                    style = MaterialTheme.typography.bodyMedium,
                     color = Color.White
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(VgmSpacing.Xs)
                 ) {
                     Text(
                         text = stringResource(repeatModeLabelRes(repeatMode)),
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            shadow = subtleLabelShadow
-                        ),
-                        color = if (repeatMode != VideoRepeatMode.ORDER) activeGreen else Color.White.copy(alpha = 0.85f),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (repeatMode != VideoRepeatMode.ORDER) activeGreen else Color.White.copy(alpha = 0.70f),
                         modifier = Modifier.testTag("video_tools_repeat_${repeatMode.key}")
                     )
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                         contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.72f),
-                        modifier = Modifier.size(18.dp)
+                        tint = Color.White.copy(alpha = 0.60f),
+                        modifier = Modifier.size(VgmIconSize.Compact)
                     )
                 }
             }
 
-            HorizontalDivider(color = Color.White.copy(alpha = 0.14f), thickness = 0.5.dp)
-
-            // 4. Compact Brightness & Volume controls (clean, transparent, zero card background)
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            // Brightness & Volume tile group
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(VgmShapes.Medium)
+                    .background(TileSurfaceColor)
+                    .padding(horizontal = VgmSpacing.Md, vertical = VgmSpacing.Sm),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(VgmSpacing.Sm)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Brightness6,
                         contentDescription = stringResource(R.string.video_tools_brightness),
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp)
+                        tint = Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier.size(VgmIconSize.Compact)
                     )
                     Slider(
                         value = brightnessFraction.coerceIn(0.01f, 1f),
@@ -492,7 +494,7 @@ fun VideoToolsDrawerSheet(
                         colors = SliderDefaults.colors(
                             thumbColor = activeGreen,
                             activeTrackColor = activeGreen,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.28f)
+                            inactiveTrackColor = Color.White.copy(alpha = 0.22f)
                         ),
                         modifier = Modifier
                             .weight(1f)
@@ -500,28 +502,23 @@ fun VideoToolsDrawerSheet(
                     )
                     Text(
                         text = "${(brightnessFraction * 100f).roundToInt().coerceIn(1, 100)}%",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            shadow = subtleLabelShadow
-                        ),
-                        color = Color.White.copy(alpha = 0.88f),
+                        style = VgmTextStyles.TabularBadge,
+                        color = Color.White.copy(alpha = 0.70f),
                         modifier = Modifier.width(34.dp),
                         textAlign = TextAlign.End
                     )
                 }
 
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(VgmSpacing.Sm)
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
                         contentDescription = stringResource(R.string.video_tools_volume),
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp)
+                        tint = Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier.size(VgmIconSize.Compact)
                     )
                     Slider(
                         value = volumeFraction.coerceIn(0f, 1f),
@@ -530,7 +527,7 @@ fun VideoToolsDrawerSheet(
                         colors = SliderDefaults.colors(
                             thumbColor = activeGreen,
                             activeTrackColor = activeGreen,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.28f)
+                            inactiveTrackColor = Color.White.copy(alpha = 0.22f)
                         ),
                         modifier = Modifier
                             .weight(1f)
@@ -538,152 +535,150 @@ fun VideoToolsDrawerSheet(
                     )
                     Text(
                         text = "${(volumeFraction * 100f).roundToInt().coerceIn(0, 100)}%",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            shadow = subtleLabelShadow
-                        ),
-                        color = Color.White.copy(alpha = 0.88f),
+                        style = VgmTextStyles.TabularBadge,
+                        color = Color.White.copy(alpha = 0.70f),
                         modifier = Modifier.width(34.dp),
                         textAlign = TextAlign.End
                     )
                 }
             }
 
-            HorizontalDivider(color = Color.White.copy(alpha = 0.14f), thickness = 0.5.dp)
+            // Decoder & Engine group tile
+            val currentEngineLabel = stringResource(
+                if (activeEngineType == EngineType.VLC) R.string.video_engine_name_vlc
+                else R.string.video_engine_name_exo
+            )
+            val otherEngineLabel = stringResource(
+                if (activeEngineType == EngineType.VLC) R.string.video_engine_name_exo
+                else R.string.video_engine_name_vlc
+            )
 
-            // 5. Decoder (HW / SW) minimalist row
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .clip(VgmShapes.Medium)
+                    .background(TileSurfaceColor)
+                    .padding(horizontal = VgmSpacing.Md, vertical = VgmSpacing.Sm),
+                verticalArrangement = Arrangement.spacedBy(VgmSpacing.Xs)
             ) {
-                Text(
-                    text = stringResource(R.string.video_player_decoder_label),
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontWeight = FontWeight.Medium,
-                        shadow = subtleLabelShadow
-                    ),
-                    color = Color.White
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = VgmIconSize.TouchTarget),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = stringResource(R.string.video_player_decoder_label),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White
+                    )
 
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    VideoDecoderMode.entries.forEach { mode ->
-                        val selected = mode == decoderMode
-                        MinimalOutlineChip(
-                            label = stringResource(decoderShortLabelRes(mode)),
-                            active = selected,
-                            activeGreen = activeGreen,
-                            textShadow = subtleLabelShadow,
-                            onClick = { onSelectDecoder(mode) },
-                            testTag = "video_tools_decoder_${mode.key}"
+                    Row(horizontalArrangement = Arrangement.spacedBy(VgmSpacing.Sm)) {
+                        VideoDecoderMode.entries.forEach { mode ->
+                            val selected = mode == decoderMode
+                            Box(
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 44.dp, minHeight = 32.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (selected) activeGreen else Color.White.copy(alpha = 0.12f)
+                                    )
+                                    .clickable {
+                                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                        onSelectDecoder(mode)
+                                    }
+                                    .padding(horizontal = VgmSpacing.Md, vertical = 6.dp)
+                                    .testTag("video_tools_decoder_${mode.key}"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = stringResource(decoderShortLabelRes(mode)),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (selected) Color(0xFF001A08) else Color.White.copy(alpha = 0.78f),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = VgmIconSize.TouchTarget)
+                        .clickable {
+                            onDismiss()
+                            onSwitchEngine()
+                        }
+                        .testTag("video_tools_switch_engine"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.video_tools_play_with_other_engine),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${stringResource(R.string.video_tools_engine_label)}: $currentEngineLabel",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.65f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(VgmSpacing.Xs)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SwapHoriz,
+                            contentDescription = null,
+                            tint = activeGreen,
+                            modifier = Modifier.size(VgmIconSize.Compact)
+                        )
+                        Text(
+                            text = otherEngineLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = activeGreen
                         )
                     }
                 }
             }
-
-            // 6. Per-video Playback Engine switcher row (minimalist, zero card box)
-            val currentEngineLabel = stringResource(
-                if (activeEngineType == EngineType.VLC) {
-                    R.string.video_engine_name_vlc
-                } else {
-                    R.string.video_engine_name_exo
-                }
-            )
-            val otherEngineLabel = stringResource(
-                if (activeEngineType == EngineType.VLC) {
-                    R.string.video_engine_name_exo
-                } else {
-                    R.string.video_engine_name_vlc
-                }
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .clickable {
-                        onDismiss()
-                        onSwitchEngine()
-                    }
-                    .padding(horizontal = 4.dp, vertical = 4.dp)
-                    .testTag("video_tools_switch_engine"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.video_tools_play_with_other_engine),
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = FontWeight.Medium,
-                            shadow = subtleLabelShadow
-                        ),
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "${stringResource(R.string.video_tools_engine_label)}: $currentEngineLabel",
-                        style = MaterialTheme.typography.labelSmall.copy(shadow = subtleLabelShadow),
-                        color = Color.White.copy(alpha = 0.72f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.SwapHoriz,
-                        contentDescription = null,
-                        tint = activeGreen,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = otherEngineLabel,
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            shadow = subtleLabelShadow
-                        ),
-                        color = activeGreen
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
         }
     }
 }
 
 @Composable
-private fun FourColumnCircularGrid(
-    items: List<CircularToolItem>,
-    activeGreen: Color,
-    textShadow: Shadow
+private fun FourColumnTileGrid(
+    items: List<VideoToolTile>,
+    activeGreen: Color
 ) {
     val rows = items.chunked(4)
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(VgmSpacing.Sm)
     ) {
         rows.forEach { rowItems ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(VgmSpacing.Sm),
                 verticalAlignment = Alignment.Top
             ) {
                 rowItems.forEach { item ->
-                    CircularToolButton(
+                    ToolTileButton(
                         item = item,
                         activeGreen = activeGreen,
-                        textShadow = textShadow,
                         modifier = Modifier.weight(1f)
                     )
                 }
-                val emptySlots = 4 - rowItems.size
-                repeat(emptySlots) {
+                repeat(4 - rowItems.size) {
                     Spacer(modifier = Modifier.weight(1f))
                 }
             }
@@ -692,106 +687,56 @@ private fun FourColumnCircularGrid(
 }
 
 @Composable
-private fun CircularToolButton(
-    item: CircularToolItem,
+private fun ToolTileButton(
+    item: VideoToolTile,
     activeGreen: Color,
-    textShadow: Shadow,
     modifier: Modifier = Modifier
 ) {
-    val borderColor = when {
-        item.active -> activeGreen
-        item.enabled -> Color.White.copy(alpha = 0.52f)
-        else -> Color.White.copy(alpha = 0.25f)
+    val tileBackground = if (item.active) {
+        activeGreen.copy(alpha = 0.22f)
+    } else {
+        TileSurfaceColor
     }
-    val fillColor = if (item.active) activeGreen.copy(alpha = 0.16f) else Color.Transparent
-    val contentColor = when {
+    val iconTint = when {
         item.active -> activeGreen
         item.enabled -> Color.White
-        else -> Color.White.copy(alpha = 0.42f)
+        else -> Color.White.copy(alpha = 0.36f)
+    }
+    val labelTint = when {
+        item.active -> activeGreen
+        item.enabled -> Color.White.copy(alpha = 0.72f)
+        else -> Color.White.copy(alpha = 0.36f)
     }
 
     Column(
         modifier = modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .clickable(onClick = item.onClick)
-            .padding(vertical = 2.dp)
+            .defaultMinSize(minWidth = VgmIconSize.TouchTarget, minHeight = 72.dp)
+            .clip(VgmShapes.Medium)
+            .background(tileBackground)
+            .vgmPressClickable(enabled = item.enabled, pressedScale = 0.96f, onClick = item.onClick)
+            .padding(horizontal = VgmSpacing.Xs, vertical = 10.dp)
             .testTag(item.testTag),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Top
+        verticalArrangement = Arrangement.Center
     ) {
-        Box(
-            modifier = Modifier
-                .size(46.dp)
-                .clip(CircleShape)
-                .background(fillColor)
-                .border(
-                    width = if (item.active) 1.25.dp else 1.dp,
-                    color = borderColor,
-                    shape = CircleShape
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = item.icon,
-                contentDescription = item.label,
-                tint = contentColor,
-                modifier = Modifier.size(21.dp)
-            )
-        }
-        Spacer(modifier = Modifier.height(5.dp))
+        Icon(
+            imageVector = item.icon,
+            contentDescription = item.label,
+            tint = iconTint,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = item.label,
-            style = TextStyle(
+            style = MaterialTheme.typography.labelSmall.copy(
                 fontSize = 11.sp,
                 lineHeight = 13.sp,
-                fontWeight = if (item.active) FontWeight.SemiBold else FontWeight.Normal,
-                shadow = textShadow
+                fontWeight = if (item.active) FontWeight.SemiBold else FontWeight.Normal
             ),
-            color = contentColor,
+            color = labelTint,
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
-    }
-}
-
-@Composable
-private fun MinimalOutlineChip(
-    label: String,
-    active: Boolean,
-    activeGreen: Color,
-    textShadow: Shadow,
-    onClick: () -> Unit,
-    testTag: String
-) {
-    val borderColor = if (active) activeGreen else Color.White.copy(alpha = 0.48f)
-    val contentColor = if (active) activeGreen else Color.White
-    val fillColor = if (active) activeGreen.copy(alpha = 0.16f) else Color.Transparent
-
-    Box(
-        modifier = Modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .clickable(onClick = onClick)
-            .testTag(testTag),
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .clip(CircleShape)
-                .background(fillColor)
-                .border(width = 1.dp, color = borderColor, shape = CircleShape)
-                .padding(horizontal = 14.dp, vertical = 6.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    shadow = textShadow
-                ),
-                color = contentColor,
-                maxLines = 1
-            )
-        }
     }
 }

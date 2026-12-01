@@ -20,11 +20,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -54,6 +53,11 @@ import com.vgm.player.R
 import com.vgm.player.domain.model.Artist
 import com.vgm.player.domain.model.Song
 import com.vgm.player.ui.components.SongListItemCard
+import com.vgm.player.ui.theme.VgmIconSize
+import com.vgm.player.ui.theme.VgmShapes
+import com.vgm.player.ui.theme.VgmSpacing
+import com.vgm.player.ui.theme.VgmTextStyles
+import com.vgm.player.ui.theme.VgmTheme
 
 @Composable
 fun ArtistDetailScreen(
@@ -72,6 +76,7 @@ fun ArtistDetailScreen(
     onDeleteSong: (Song) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val colors = VgmTheme.colors
     var hadArtist by remember { mutableStateOf(artist != null) }
     LaunchedEffect(artist) {
         if (artist != null) {
@@ -84,58 +89,53 @@ fun ArtistDetailScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .background(colors.background)
             .testTag("artist_detail_screen")
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding(),
-            horizontalAlignment = Alignment.CenterHorizontally
+            contentAlignment = Alignment.Center
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 720.dp)
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                    .padding(horizontal = VgmSpacing.Sm, vertical = VgmSpacing.Xs),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(
                     onClick = onBack,
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(VgmIconSize.TouchTarget)
                         .testTag("artist_detail_back_button")
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = stringResource(R.string.back_button_desc),
-                        tint = MaterialTheme.colorScheme.onSurface
+                        tint = colors.textPrimary,
+                        modifier = Modifier.size(VgmIconSize.Standard)
                     )
                 }
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(VgmSpacing.Xs))
                 Text(
                     text = artist?.name ?: stringResource(R.string.unknown_artist),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onBackground,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(end = 12.dp)
+                    modifier = Modifier.padding(end = VgmSpacing.Md)
                 )
             }
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-            )
         }
 
         if (artist == null) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
                     text = stringResource(R.string.empty_library_title),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary
                 )
             }
             return
@@ -162,10 +162,8 @@ fun ArtistDetailScreen(
                     .widthIn(max = 720.dp)
                     .testTag("artist_detail_songs_list"),
                 contentPadding = PaddingValues(
-                    start = 8.dp,
-                    end = 8.dp,
-                    top = 8.dp,
-                    bottom = bottomOverlayPadding + 20.dp
+                    top = VgmSpacing.Sm,
+                    bottom = bottomOverlayPadding + VgmSpacing.Lg
                 ),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
@@ -173,14 +171,14 @@ fun ArtistDetailScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 18.dp),
+                            .padding(horizontal = VgmSpacing.Xl, vertical = VgmSpacing.Lg),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(120.dp)
+                                .size(132.dp)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceContainer)
+                                .background(colors.surface)
                         ) {
                             AsyncImage(
                                 model = avatarRequest,
@@ -193,16 +191,16 @@ fun ArtistDetailScreen(
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(VgmSpacing.Lg))
 
                         Text(
                             text = artist.name,
-                            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onBackground,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = colors.textPrimary,
                             textAlign = TextAlign.Center
                         )
 
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(VgmSpacing.Xs))
 
                         val songsPart = if (artist.songCount == 1) {
                             stringResource(R.string.song_count_single)
@@ -216,34 +214,37 @@ fun ArtistDetailScreen(
                         }
 
                         Text(
-                            text = "${stringResource(R.string.artist_meta_format, songsPart, albumsPart)} • ${artist.formattedTotalDuration}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = "${stringResource(R.string.artist_meta_format, songsPart, albumsPart)} · ${artist.formattedTotalDuration}",
+                            style = VgmTextStyles.TabularDuration,
+                            color = colors.textTertiary,
                             textAlign = TextAlign.Center
                         )
 
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(VgmSpacing.Lg))
 
                         Button(
                             onClick = { onPlayAll(artist.songs) },
                             enabled = artist.songs.isNotEmpty(),
-                            shape = CircleShape,
+                            shape = VgmShapes.Pill,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary
+                                containerColor = colors.accent,
+                                contentColor = colors.onAccent
                             ),
+                            contentPadding = PaddingValues(horizontal = VgmSpacing.Xl, vertical = VgmSpacing.Md),
                             modifier = Modifier
-                                .height(48.dp)
+                                .height(VgmIconSize.TouchTarget)
                                 .testTag("artist_play_all_button")
                         ) {
                             Icon(
-                                imageVector = Icons.Default.PlayArrow,
-                                contentDescription = null
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(VgmIconSize.Small)
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(VgmSpacing.Sm))
                             Text(
                                 text = stringResource(R.string.play_all),
-                                style = MaterialTheme.typography.labelLarge
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
                     }

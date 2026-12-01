@@ -3,7 +3,6 @@ package com.vgm.player.ui.drawer
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +22,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -34,7 +32,6 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -51,7 +48,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
@@ -61,6 +57,14 @@ import com.vgm.player.domain.model.ListeningStats
 import com.vgm.player.domain.model.MostPlayedSongStat
 import com.vgm.player.domain.model.TopArtistStat
 import com.vgm.player.ui.components.AmbientGlassBackground
+import com.vgm.player.ui.components.VgmQuietEmptyState
+import com.vgm.player.ui.components.VgmSectionHeader
+import com.vgm.player.ui.components.vgmQuietRowClickable
+import com.vgm.player.ui.theme.VgmIconSize
+import com.vgm.player.ui.theme.VgmShapes
+import com.vgm.player.ui.theme.VgmSpacing
+import com.vgm.player.ui.theme.VgmTextStyles
+import com.vgm.player.ui.theme.VgmTheme
 import java.util.Locale
 
 @Composable
@@ -72,6 +76,8 @@ fun ListeningStatsScreen(
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
+
+    val colors = VgmTheme.colors
 
     Box(
         modifier = modifier
@@ -90,101 +96,96 @@ fun ListeningStatsScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                    .padding(horizontal = VgmSpacing.Sm, vertical = VgmSpacing.Sm),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(
                     onClick = onBack,
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(VgmIconSize.TouchTarget)
                         .testTag("stats_back_button")
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = stringResource(R.string.back_button_desc),
-                        tint = MaterialTheme.colorScheme.onSurface
+                        tint = colors.textPrimary
                     )
                 }
 
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(VgmSpacing.Xs))
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.stats_title),
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface
+                        style = MaterialTheme.typography.titleLarge,
+                        color = colors.textPrimary
                     )
                     Text(
                         text = "Local offline playback insights",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = colors.textSecondary
                     )
                 }
             }
 
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-            )
-
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                contentPadding = PaddingValues(vertical = VgmSpacing.Sm),
+                verticalArrangement = Arrangement.spacedBy(VgmSpacing.Xs)
             ) {
                 if (isPrivateSession) {
                     item(key = "private_session_notice", contentType = "notice_banner") {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 6.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(MaterialTheme.colorScheme.surfaceContainer)
-                                .padding(14.dp),
+                                .padding(horizontal = VgmSpacing.ScreenHorizontal, vertical = VgmSpacing.Xs)
+                                .clip(VgmShapes.Medium)
+                                .background(colors.surface)
+                                .padding(VgmSpacing.Md),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(VgmSpacing.Md)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Lock,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
+                                tint = colors.accent,
+                                modifier = Modifier.size(VgmIconSize.Small)
                             )
                             Text(
                                 text = stringResource(R.string.stats_private_session_notice),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = colors.textPrimary
                             )
                         }
                     }
                 }
 
-                // KPI Summary Row (borderless neutral tonal pills)
                 item(key = "stats_kpi_row", contentType = "kpi_row") {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            .padding(horizontal = VgmSpacing.ScreenHorizontal, vertical = VgmSpacing.Sm),
+                        horizontalArrangement = Arrangement.spacedBy(VgmSpacing.Sm)
                     ) {
                         StatKpiTile(
                             icon = Icons.Rounded.LibraryMusic,
                             label = stringResource(R.string.stats_total_tracks),
                             value = stats.totalTracksInLibrary.toString(),
-                            accent = MaterialTheme.colorScheme.primary,
+                            accent = colors.textSecondary,
                             modifier = Modifier.weight(1f)
                         )
                         StatKpiTile(
                             icon = Icons.Rounded.Headphones,
                             label = stringResource(R.string.stats_total_time),
                             value = formatListeningDuration(stats.totalListeningMs),
-                            accent = MaterialTheme.colorScheme.primary,
+                            accent = colors.accent,
                             modifier = Modifier.weight(1f)
                         )
                         StatKpiTile(
                             icon = Icons.Rounded.GraphicEq,
                             label = stringResource(R.string.stats_total_plays),
                             value = stats.totalPlays.toString(),
-                            accent = MaterialTheme.colorScheme.primary,
+                            accent = colors.textSecondary,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -192,43 +193,22 @@ fun ListeningStatsScreen(
 
                 if (stats.mostPlayedSongs.isEmpty() && stats.topArtists.isEmpty()) {
                     item(key = "stats_empty", contentType = "empty_state") {
-                        Column(
+                        VgmQuietEmptyState(
+                            icon = Icons.Rounded.Insights,
+                            message = stringResource(R.string.stats_empty_title),
+                            supportingText = stringResource(R.string.stats_empty_body),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 28.dp, vertical = 48.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Insights,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(44.dp)
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text(
-                                text = stringResource(R.string.stats_empty_title),
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                textAlign = TextAlign.Center
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = stringResource(R.string.stats_empty_body),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center
-                            )
-                        }
+                                .padding(top = VgmSpacing.Xl)
+                        )
                     }
                 }
 
                 if (stats.topArtists.isNotEmpty()) {
                     item(key = "stats_top_artists_header", contentType = "section_header") {
-                        Text(
-                            text = stringResource(R.string.stats_top_artists),
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                        VgmSectionHeader(
+                            title = stringResource(R.string.stats_top_artists),
+                            modifier = Modifier.padding(top = VgmSpacing.Sm)
                         )
                     }
                     itemsIndexed(
@@ -242,16 +222,9 @@ fun ListeningStatsScreen(
 
                 if (stats.mostPlayedSongs.isNotEmpty()) {
                     item(key = "stats_most_played_header", contentType = "section_header") {
-                        HorizontalDivider(
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-                        )
-                        Text(
-                            text = stringResource(R.string.stats_most_played),
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                        VgmSectionHeader(
+                            title = stringResource(R.string.stats_most_played),
+                            modifier = Modifier.padding(top = VgmSpacing.Lg)
                         )
                     }
                     itemsIndexed(
@@ -267,7 +240,9 @@ fun ListeningStatsScreen(
                     }
                 }
 
-                item(key = "stats_bottom_spacer", contentType = "spacer") { Spacer(modifier = Modifier.height(24.dp)) }
+                item(key = "stats_bottom_spacer", contentType = "spacer") {
+                    Spacer(modifier = Modifier.height(VgmSpacing.Xl))
+                }
             }
         }
     }
@@ -281,24 +256,28 @@ private fun StatKpiTile(
     accent: Color,
     modifier: Modifier = Modifier
 ) {
+    val colors = VgmTheme.colors
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .padding(horizontal = 12.dp, vertical = 14.dp),
+            .clip(VgmShapes.Medium)
+            .background(colors.surface)
+            .padding(horizontal = VgmSpacing.Md, vertical = 14.dp),
         horizontalAlignment = Alignment.Start
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = accent,
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(VgmIconSize.Compact)
         )
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(VgmSpacing.Sm))
         Text(
             text = value,
-            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontWeight = FontWeight.SemiBold,
+                fontFeatureSettings = "tnum"
+            ),
+            color = colors.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -306,7 +285,7 @@ private fun StatKpiTile(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = colors.textSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -319,16 +298,18 @@ private fun TopArtistStatRow(
     stat: TopArtistStat
 ) {
     val context = LocalContext.current
+    val colors = VgmTheme.colors
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 8.dp),
+            .padding(horizontal = VgmSpacing.ScreenHorizontal, vertical = VgmSpacing.Sm),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = "#$rank",
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-            color = if (rank == 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            style = VgmTextStyles.TabularBadge.copy(fontWeight = FontWeight.SemiBold),
+            color = if (rank == 1) colors.accent else colors.textTertiary,
             modifier = Modifier.width(30.dp)
         )
 
@@ -336,7 +317,7 @@ private fun TopArtistStatRow(
             modifier = Modifier
                 .size(44.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainer),
+                .background(colors.surface),
             contentAlignment = Alignment.Center
         ) {
             if (!stat.sampleArtUri.isNullOrBlank()) {
@@ -353,29 +334,29 @@ private fun TopArtistStatRow(
                     contentDescription = stat.artist,
                     contentScale = ContentScale.Crop,
                     error = {
-                        Icon(Icons.Rounded.Person, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Icon(Icons.Rounded.Person, contentDescription = null, tint = colors.textTertiary)
                     },
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                Icon(Icons.Rounded.Person, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(Icons.Rounded.Person, contentDescription = null, tint = colors.textTertiary)
             }
         }
 
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(VgmSpacing.Md))
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = stat.artist,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = "${stat.playCount} plays • ${formatListeningDuration(stat.totalListenedMs)}",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = colors.textSecondary,
                 maxLines = 1
             )
         }
@@ -389,25 +370,27 @@ private fun MostPlayedSongRow(
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
+    val colors = VgmTheme.colors
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 9.dp),
+            .vgmQuietRowClickable(onClick = onClick)
+            .padding(horizontal = VgmSpacing.ScreenHorizontal, vertical = VgmSpacing.Sm),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = "#$rank",
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-            color = if (rank == 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            style = VgmTextStyles.TabularBadge.copy(fontWeight = FontWeight.SemiBold),
+            color = if (rank == 1) colors.accent else colors.textTertiary,
             modifier = Modifier.width(30.dp)
         )
 
         Box(
             modifier = Modifier
                 .size(46.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainer),
+                .clip(VgmShapes.Small)
+                .background(colors.surface),
             contentAlignment = Alignment.Center
         ) {
             if (!stat.albumArtUri.isNullOrBlank()) {
@@ -424,29 +407,29 @@ private fun MostPlayedSongRow(
                     contentDescription = stat.title,
                     contentScale = ContentScale.Crop,
                     error = {
-                        Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = colors.textTertiary)
                     },
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = colors.textTertiary)
             }
         }
 
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(VgmSpacing.Md))
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = stat.title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = "${stat.artist} • ${stat.playCount} plays",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = colors.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -455,7 +438,8 @@ private fun MostPlayedSongRow(
         Icon(
             imageVector = Icons.Rounded.PlayArrow,
             contentDescription = stringResource(R.string.mini_player_play_desc),
-            tint = MaterialTheme.colorScheme.primary
+            tint = colors.textSecondary,
+            modifier = Modifier.size(VgmIconSize.Small)
         )
     }
 }

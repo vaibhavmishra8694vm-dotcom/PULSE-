@@ -1,7 +1,6 @@
 package com.vgm.player.ui.library
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -28,6 +27,8 @@ import com.vgm.player.ui.equalizer.EqualizerScreen
 import com.vgm.player.ui.player.NowPlayingScreen
 import com.vgm.player.ui.player.QueueScreen
 import com.vgm.player.ui.settings.SettingsScreen
+import com.vgm.player.ui.theme.VgmMotion
+import com.vgm.player.ui.theme.VgmTheme
 import com.vgm.player.ui.videos.VideosUiState
 import com.vgm.player.ui.videos.player.engine.VideoEnginePreference
 import kotlinx.coroutines.flow.StateFlow
@@ -119,16 +120,18 @@ internal fun LibraryOverlays(
     onSetVideoAllowInsecureHttpStreams: (Boolean) -> Unit,
     onUnhideVideoFolder: (HiddenFolderItem) -> Unit
 ) {
+    val reduceMotion = VgmTheme.reduceMotion
+
     AnimatedVisibility(
         visible = isNowPlayingVisible,
         enter = slideInVertically(
-            animationSpec = tween(durationMillis = 320),
+            animationSpec = VgmMotion.sheetSpring(reduceMotion),
             initialOffsetY = { it }
-        ) + fadeIn(animationSpec = tween(durationMillis = 220)),
+        ) + fadeIn(animationSpec = VgmMotion.standardTween(reduceMotion)),
         exit = slideOutVertically(
-            animationSpec = tween(durationMillis = 280),
+            animationSpec = VgmMotion.standardTween(reduceMotion),
             targetOffsetY = { it }
-        ) + fadeOut(animationSpec = tween(durationMillis = 200))
+        ) + fadeOut(animationSpec = VgmMotion.fastTween(reduceMotion))
     ) {
         NowPlayingScreen(
             playerState = playerState,
@@ -171,13 +174,13 @@ internal fun LibraryOverlays(
     AnimatedVisibility(
         visible = isQueueVisible,
         enter = slideInVertically(
-            animationSpec = tween(durationMillis = 300),
+            animationSpec = VgmMotion.sheetSpring(reduceMotion),
             initialOffsetY = { it }
-        ) + fadeIn(animationSpec = tween(durationMillis = 200)),
+        ) + fadeIn(animationSpec = VgmMotion.standardTween(reduceMotion)),
         exit = slideOutVertically(
-            animationSpec = tween(durationMillis = 260),
+            animationSpec = VgmMotion.standardTween(reduceMotion),
             targetOffsetY = { it }
-        ) + fadeOut(animationSpec = tween(durationMillis = 180))
+        ) + fadeOut(animationSpec = VgmMotion.fastTween(reduceMotion))
     ) {
         QueueScreen(
             playerState = playerState,
@@ -196,10 +199,19 @@ internal fun LibraryOverlays(
         )
     }
 
+    val sideEnter = slideInHorizontally(
+        animationSpec = VgmMotion.standardTween(reduceMotion),
+        initialOffsetX = { it / 3 }
+    ) + fadeIn(animationSpec = VgmMotion.standardTween(reduceMotion))
+    val sideExit = slideOutHorizontally(
+        animationSpec = VgmMotion.standardTween(reduceMotion),
+        targetOffsetX = { it / 3 }
+    ) + fadeOut(animationSpec = VgmMotion.fastTween(reduceMotion))
+
     AnimatedVisibility(
         visible = activeOverlay == DrawerOverlayDestination.STATS,
-        enter = slideInHorizontally(initialOffsetX = { it / 2 }) + fadeIn(),
-        exit = slideOutHorizontally(targetOffsetX = { it / 2 }) + fadeOut()
+        enter = sideEnter,
+        exit = sideExit
     ) {
         ListeningStatsScreen(
             stats = uiState.listeningStats,
@@ -214,8 +226,8 @@ internal fun LibraryOverlays(
 
     AnimatedVisibility(
         visible = activeOverlay == DrawerOverlayDestination.RECENTS,
-        enter = slideInHorizontally(initialOffsetX = { it / 2 }) + fadeIn(),
-        exit = slideOutHorizontally(targetOffsetX = { it / 2 }) + fadeOut()
+        enter = sideEnter,
+        exit = sideExit
     ) {
         RecentsScreen(
             recentPlays = uiState.recentPlays,
@@ -230,8 +242,8 @@ internal fun LibraryOverlays(
 
     AnimatedVisibility(
         visible = activeOverlay == DrawerOverlayDestination.EQUALIZER,
-        enter = slideInHorizontally(initialOffsetX = { it / 2 }) + fadeIn(),
-        exit = slideOutHorizontally(targetOffsetX = { it / 2 }) + fadeOut()
+        enter = sideEnter,
+        exit = sideExit
     ) {
         EqualizerScreen(
             settings = uiState.settings,
@@ -245,8 +257,8 @@ internal fun LibraryOverlays(
 
     AnimatedVisibility(
         visible = activeOverlay == DrawerOverlayDestination.SETTINGS,
-        enter = slideInHorizontally(initialOffsetX = { it / 2 }) + fadeIn(),
-        exit = slideOutHorizontally(targetOffsetX = { it / 2 }) + fadeOut()
+        enter = sideEnter,
+        exit = sideExit
     ) {
         SettingsScreen(
             settings = uiState.settings,

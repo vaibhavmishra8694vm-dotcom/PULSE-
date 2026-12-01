@@ -15,14 +15,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,11 +35,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.vgm.player.R
+import com.vgm.player.ui.theme.VgmIconSize
+import com.vgm.player.ui.theme.VgmTheme
 
 enum class VgmBottomTab(val tag: String) {
     HOME("home"),
@@ -56,14 +60,16 @@ fun VgmBottomDock(
     snackbarContent: @Composable () -> Unit = {},
     miniPlayerContent: @Composable () -> Unit = {}
 ) {
-    val dockColor = MaterialTheme.colorScheme.background
-    val topGradientFade = Brush.verticalGradient(
-        colorStops = arrayOf(
-            0.0f to Color.Transparent,
-            0.35f to dockColor.copy(alpha = 0.86f),
-            1.0f to dockColor
+    val dockColor = VgmTheme.colors.background
+    val topGradientFade = remember(dockColor) {
+        Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.0f to Color.Transparent,
+                0.32f to dockColor.copy(alpha = 0.88f),
+                1.0f to dockColor
+            )
         )
-    )
+    }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -93,13 +99,14 @@ fun VgmBottomNavigationBar(
     onSelectTab: (VgmBottomTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val activeColor = MaterialTheme.colorScheme.onBackground
-    val inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val colors = VgmTheme.colors
+    val activeColor = colors.textPrimary
+    val inactiveColor = colors.textSecondary
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
+            .background(colors.background)
             .navigationBarsPadding(),
         contentAlignment = Alignment.Center
     ) {
@@ -113,7 +120,7 @@ fun VgmBottomNavigationBar(
         ) {
             BottomNavItem(
                 label = stringResource(R.string.nav_home),
-                selectedIcon = Icons.Filled.Home,
+                selectedIcon = Icons.Rounded.Home,
                 unselectedIcon = Icons.Outlined.Home,
                 selected = selectedTab == VgmBottomTab.HOME,
                 activeColor = activeColor,
@@ -126,7 +133,7 @@ fun VgmBottomNavigationBar(
 
             BottomNavItem(
                 label = stringResource(R.string.nav_search),
-                selectedIcon = Icons.Filled.Search,
+                selectedIcon = Icons.Rounded.Search,
                 unselectedIcon = Icons.Outlined.Search,
                 selected = selectedTab == VgmBottomTab.SEARCH,
                 activeColor = activeColor,
@@ -139,7 +146,7 @@ fun VgmBottomNavigationBar(
 
             BottomNavItem(
                 label = stringResource(R.string.nav_library),
-                selectedIcon = Icons.Filled.LibraryMusic,
+                selectedIcon = Icons.Rounded.LibraryMusic,
                 unselectedIcon = Icons.Outlined.LibraryMusic,
                 selected = selectedTab == VgmBottomTab.LIBRARY,
                 activeColor = activeColor,
@@ -152,7 +159,7 @@ fun VgmBottomNavigationBar(
 
             BottomNavItem(
                 label = stringResource(R.string.nav_videos),
-                selectedIcon = Icons.Filled.VideoLibrary,
+                selectedIcon = Icons.Rounded.VideoLibrary,
                 unselectedIcon = Icons.Outlined.VideoLibrary,
                 selected = selectedTab == VgmBottomTab.VIDEOS,
                 activeColor = activeColor,
@@ -180,10 +187,12 @@ private fun BottomNavItem(
     val tint = if (selected) activeColor else inactiveColor
     Column(
         modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
+            .defaultMinSize(minHeight = VgmIconSize.TouchTarget)
+            .semantics { this.selected = selected }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
+                role = Role.Tab,
                 onClick = onClick
             )
             .padding(vertical = 6.dp),
@@ -194,13 +203,12 @@ private fun BottomNavItem(
             imageVector = if (selected) selectedIcon else unselectedIcon,
             contentDescription = label,
             tint = tint,
-            modifier = Modifier.size(24.dp)
+            modifier = Modifier.size(VgmIconSize.Standard)
         )
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                fontSize = 11.sp
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
             ),
             color = tint,
             maxLines = 1,
