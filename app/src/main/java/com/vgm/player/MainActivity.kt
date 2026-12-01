@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
@@ -199,8 +200,15 @@ fun VgmPlayerRoot(
     val videosUiState by (videosViewModel?.uiState?.collectAsStateWithLifecycle()
         ?: remember { mutableStateOf(VideosUiState()) })
 
-    LaunchedEffect(uiState.hasCompletedInitialLoad) {
-        onInitialLoadCompleteChanged(uiState.hasCompletedInitialLoad)
+    LaunchedEffect(uiState.hasCompletedInitialLoad, uiState.songs.isNotEmpty()) {
+        onInitialLoadCompleteChanged(uiState.hasCompletedInitialLoad || uiState.songs.isNotEmpty())
+    }
+
+    var hasDrawnFirstFrame by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        hasDrawnFirstFrame = true
+        viewModel.startDeferredStartupWorkIfNeeded()
     }
 
     var hasRequestedNotificationPermission by rememberSaveable { mutableStateOf(false) }
@@ -374,11 +382,11 @@ fun VgmPlayerRoot(
         viewModel.persistPlaybackState()
     }
 
-    // Permission-aware, debounced MediaStore ContentObserver while UI is foregrounded
+    // Permission-aware, debounced MediaStore ContentObserver registered after first frame
     val observerScope = rememberCoroutineScope()
     val isAudioPermissionGranted = uiState.permissionState == PermissionState.GRANTED
-    DisposableEffect(lifecycleOwner, isAudioPermissionGranted) {
-        if (!isAudioPermissionGranted) {
+    DisposableEffect(lifecycleOwner, isAudioPermissionGranted, hasDrawnFirstFrame) {
+        if (!isAudioPermissionGranted || !hasDrawnFirstFrame) {
             onDispose { }
         } else {
             val mediaObserver = MediaStoreAudioObserver(
@@ -406,10 +414,10 @@ fun VgmPlayerRoot(
         }
     }
 
-    // Permission-aware, debounced MediaStore Video ContentObserver for auto-refresh
+    // Permission-aware, debounced MediaStore Video ContentObserver registered after first frame
     val isVideoPermissionGranted = videosUiState.permissionState == VideoPermissionState.GRANTED
-    DisposableEffect(lifecycleOwner, isVideoPermissionGranted, videosViewModel) {
-        if (!isVideoPermissionGranted || videosViewModel == null) {
+    DisposableEffect(lifecycleOwner, isVideoPermissionGranted, videosViewModel, hasDrawnFirstFrame) {
+        if (!isVideoPermissionGranted || videosViewModel == null || !hasDrawnFirstFrame) {
             onDispose { }
         } else {
             val videoObserver = MediaStoreVideoObserver(
@@ -483,6 +491,7 @@ fun VgmPlayerRoot(
                     LibraryScreen(
                         uiState = uiState,
                         playerState = playerState,
+                        playbackPositionMsFlow = viewModel.playbackPositionMs,
                         onRefresh = { viewModel.rescanLibrary(showFeedbackSnackbar = false) },
                         onRefreshWithFeedback = { viewModel.rescanLibrary(showFeedbackSnackbar = true) },
                         onOpenSearch = viewModel::onOpenSearch,

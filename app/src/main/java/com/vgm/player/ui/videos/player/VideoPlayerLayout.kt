@@ -111,8 +111,8 @@ internal fun VideoPlayerLayout(
             VideoGestureSurface(
                 isLocked = state.isLocked,
                 isSeekEnabled = !state.isLiveOrUnseekable,
-                currentPositionMs = state.positionMs,
-                durationMs = state.durationMs,
+                currentPositionMsProvider = { state.positionMs },
+                durationMsProvider = { state.durationMs },
                 onSingleTap = {
                     state.controlsVisible = !state.controlsVisible
                     if (state.controlsVisible) state.interactionNonce++
@@ -168,8 +168,8 @@ internal fun VideoPlayerLayout(
                 fileName = state.currentVideo?.displayName?.ifBlank { state.currentVideo?.title.orEmpty() } ?: "",
                 isPlaying = state.isPlaying,
                 isBuffering = state.isBuffering,
-                positionMs = state.positionMs,
-                durationMs = state.durationMs,
+                positionMsProvider = { state.positionMs },
+                durationMsProvider = { state.durationMs },
                 hasPrevious = state.canGoPrevious,
                 hasNext = state.canGoNext,
                 isLiveStream = state.isLiveOrUnseekable,

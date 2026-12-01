@@ -19,6 +19,16 @@ class MediaStoreAudioScanner(
             Uri.parse("content://media/external/audio/albumart")
         }
 
+        fun getExternalMediaGeneration(context: android.content.Context): Long? {
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                runCatching {
+                    MediaStore.getGeneration(context, MediaStore.VOLUME_EXTERNAL)
+                }.getOrNull()
+            } else {
+                null
+            }
+        }
+
         fun extractFolderPath(
             dataPath: String?,
             relativePath: String?
@@ -77,8 +87,10 @@ class MediaStoreAudioScanner(
             MediaStore.Audio.Media.ARTIST,
             MediaStore.Audio.Media.ALBUM,
             MediaStore.Audio.Media.ALBUM_ID,
+            MediaStore.Audio.Media.ARTIST_ID,
             MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.DATE_ADDED,
+            MediaStore.Audio.Media.DATE_MODIFIED,
             MediaStore.Audio.Media.IS_RINGTONE,
             MediaStore.Audio.Media.IS_NOTIFICATION,
             MediaStore.Audio.Media.IS_ALARM,
@@ -119,8 +131,10 @@ class MediaStoreAudioScanner(
             val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
             val albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
             val albumIdCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
+            val artistIdCol = cursor.getColumnIndex(MediaStore.Audio.Media.ARTIST_ID)
             val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
             val dateAddedCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
+            val dateModifiedCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATE_MODIFIED)
             val isRingtoneCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.IS_RINGTONE)
             val isNotificationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.IS_NOTIFICATION)
             val isAlarmCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.IS_ALARM)
@@ -181,7 +195,9 @@ class MediaStoreAudioScanner(
                 }
 
                 val albumId = cursor.getLong(albumIdCol)
+                val artistId = if (artistIdCol >= 0) cursor.getLong(artistIdCol) else 0L
                 val dateAdded = cursor.getLong(dateAddedCol)
+                val dateModified = if (dateModifiedCol >= 0) cursor.getLong(dateModifiedCol).coerceAtLeast(0L) else 0L
                 val sizeBytes = if (sizeCol >= 0) cursor.getLong(sizeCol) else 0L
                 val mimeType = if (mimeTypeCol >= 0) cursor.getString(mimeTypeCol)?.trim() else null
 
@@ -218,7 +234,11 @@ class MediaStoreAudioScanner(
                         sizeBytes = sizeBytes,
                         mimeType = mimeType,
                         bitrateBps = bitrateBps,
-                        filePath = resolvedPath
+                        filePath = resolvedPath,
+                        albumId = albumId,
+                        artistId = artistId,
+                        folderPath = folderPath.orEmpty(),
+                        dateModifiedSeconds = dateModified
                     )
                 )
             }

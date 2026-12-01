@@ -59,7 +59,8 @@ data class LibraryUiState(
     val listeningStats: ListeningStats = ListeningStats(),
     val deviceFolders: List<DeviceFolder> = emptyList(),
     val isLoadingFolders: Boolean = false,
-    val statusSnackbarMessage: String? = null
+    val statusSnackbarMessage: String? = null,
+    val alphabetIndexMap: Map<Char, Int> = emptyMap()
 ) {
     val totalDurationFormatted: String
         get() {

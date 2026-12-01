@@ -1,5 +1,6 @@
 package com.vgm.player.data.repository
 
+import android.content.Context
 import com.vgm.player.data.local.NetworkStreamEntity
 import com.vgm.player.data.local.VideoBookmarkEntity
 import com.vgm.player.data.local.VideoDao
@@ -8,7 +9,10 @@ import com.vgm.player.data.local.VideoHistoryEntity
 import com.vgm.player.data.local.VideoProgressEntity
 import com.vgm.player.data.local.toDomain
 import com.vgm.player.data.local.toEntity
+import com.vgm.player.data.scanner.MediaStoreAudioScanner
 import com.vgm.player.data.scanner.MediaStoreVideoScanner
+import com.vgm.player.data.scanner.ScanFingerprint
+import com.vgm.player.data.scanner.computeIncrementalScanDiff
 import com.vgm.player.domain.model.NetworkStreamItem
 import com.vgm.player.domain.model.TrashedVideoItem
 import com.vgm.player.domain.model.Video
@@ -26,8 +30,15 @@ import kotlinx.coroutines.withContext
 
 class VideoRepositoryImpl(
     private val videoDao: VideoDao,
-    private val mediaStoreVideoScanner: MediaStoreVideoScanner
+    private val mediaStoreVideoScanner: MediaStoreVideoScanner,
+    private val appContext: Context? = null
 ) : VideoRepository {
+
+    @Volatile
+    private var lastSyncedGeneration: Long? = null
+
+    @Volatile
+    private var hasCleanedOrphansOnce: Boolean = false
 
     override fun observeVideos(): Flow<List<Video>> {
         return combine(
@@ -46,42 +57,75 @@ class VideoRepositoryImpl(
     }
 
     override suspend fun rescanDeviceVideos(): Int = withContext(Dispatchers.IO) {
+        val currentGeneration = appContext?.let { MediaStoreAudioScanner.getExternalMediaGeneration(it) }
+        if (currentGeneration != null && currentGeneration == lastSyncedGeneration) {
+            val cachedCount = videoDao.getVideoCount()
+            if (cachedCount > 0) {
+                return@withContext cachedCount
+            }
+        }
+
         val scanned = mediaStoreVideoScanner.scanDeviceVideos()
-        videoDao.replaceAllVideos(scanned.map { it.toEntity() })
+        val existingMeta = videoDao.getAllScanMeta().associate { meta ->
+            meta.id to ScanFingerprint(
+                dateModifiedSeconds = meta.dateModifiedSeconds,
+                sizeBytes = meta.sizeBytes
+            )
+        }
+        val diff = computeIncrementalScanDiff(
+            existing = existingMeta,
+            scanned = scanned,
+            idSelector = { it.id },
+            dateModifiedSelector = { it.dateModifiedSeconds },
+            sizeBytesSelector = { it.sizeBytes }
+        )
+
+        if (diff.hasChanges) {
+            videoDao.applyIncrementalSync(
+                toUpsert = diff.toUpsert.map { it.toEntity() },
+                toDeleteIds = diff.toDeleteIds
+            )
+        }
 
         // Clean up favorites and history for videos permanently deleted outside the app,
         // while preserving metadata for videos still in system Trash.
-        val visibleIds = scanned.map { it.id }.toSet()
-        val trashedIds = runCatching {
-            mediaStoreVideoScanner.scanTrashedVideos().map { it.id }.toSet()
-        }.getOrDefault(emptySet())
+        // Only perform the extra trash query when deletions occurred or on initial sync.
+        if (!hasCleanedOrphansOnce || diff.toDeleteIds.isNotEmpty()) {
+            hasCleanedOrphansOnce = true
+            val visibleIds = scanned.map { it.id }.toSet()
+            val trashedIds = runCatching {
+                mediaStoreVideoScanner.scanTrashedVideos().map { it.id }.toSet()
+            }.getOrDefault(emptySet())
 
-        val storedFavoriteIds = videoDao.getAllFavoriteVideoIds()
-        val orphanFavoriteIds = findOrphanVideoMetadataIds(
-            storedIds = storedFavoriteIds,
-            visibleVideoIds = visibleIds,
-            trashedVideoIds = trashedIds
-        )
-        if (orphanFavoriteIds.isNotEmpty()) {
-            videoDao.deleteFavoritesByVideoIds(orphanFavoriteIds)
+            val storedFavoriteIds = videoDao.getAllFavoriteVideoIds()
+            val orphanFavoriteIds = findOrphanVideoMetadataIds(
+                storedIds = storedFavoriteIds,
+                visibleVideoIds = visibleIds,
+                trashedVideoIds = trashedIds
+            )
+            if (orphanFavoriteIds.isNotEmpty()) {
+                videoDao.deleteFavoritesByVideoIds(orphanFavoriteIds)
+            }
+
+            val storedHistoryIds = videoDao.getAllHistoryVideoIds()
+            val orphanHistoryIds = findOrphanVideoMetadataIds(
+                storedIds = storedHistoryIds,
+                visibleVideoIds = visibleIds,
+                trashedVideoIds = trashedIds
+            )
+            if (orphanHistoryIds.isNotEmpty()) {
+                videoDao.deleteHistoryByVideoIds(orphanHistoryIds)
+            }
         }
 
-        val storedHistoryIds = videoDao.getAllHistoryVideoIds()
-        val orphanHistoryIds = findOrphanVideoMetadataIds(
-            storedIds = storedHistoryIds,
-            visibleVideoIds = visibleIds,
-            trashedVideoIds = trashedIds
-        )
-        if (orphanHistoryIds.isNotEmpty()) {
-            videoDao.deleteHistoryByVideoIds(orphanHistoryIds)
-        }
-
+        lastSyncedGeneration = currentGeneration
         scanned.size
     }
 
     override suspend fun purgeDeletedVideos(videoIds: List<Long>) {
         if (videoIds.isEmpty()) return
         withContext(Dispatchers.IO) {
+            lastSyncedGeneration = null
             videoDao.purgeDeletedVideos(videoIds)
         }
     }
@@ -89,6 +133,7 @@ class VideoRepositoryImpl(
     override suspend fun removeTrashedVideosFromCache(videoIds: List<Long>) {
         if (videoIds.isEmpty()) return
         withContext(Dispatchers.IO) {
+            lastSyncedGeneration = null
             // Remove only from visible video cache; preserve favorites, history, progress, bookmarks & track prefs
             videoDao.deleteVideosByIds(videoIds)
         }

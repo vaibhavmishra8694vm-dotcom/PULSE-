@@ -1,6 +1,7 @@
 package com.vgm.player
 
 import android.app.Application
+import android.os.StrictMode
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.decode.VideoFrameDecoder
@@ -8,17 +9,42 @@ import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.vgm.player.di.AppContainer
 import com.vgm.player.di.DefaultAppContainer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 
 class VgmPlayerApp : Application(), ImageLoaderFactory {
-    lateinit var container: AppContainer
+
+    val container: AppContainer by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        DefaultAppContainer(this)
+    }
 
     override fun onCreate() {
         super.onCreate()
-        if (!::container.isInitialized) {
-            container = DefaultAppContainer(this)
+        if (BuildConfig.DEBUG) {
+            enableDebugStrictMode()
         }
     }
 
+    private fun enableDebugStrictMode() {
+        StrictMode.setThreadPolicy(
+            StrictMode.ThreadPolicy.Builder()
+                .detectDiskReads()
+                .detectDiskWrites()
+                .detectNetwork()
+                .penaltyLog()
+                .build()
+        )
+        StrictMode.setVmPolicy(
+            StrictMode.VmPolicy.Builder()
+                .detectLeakedClosableObjects()
+                .detectLeakedSqlLiteObjects()
+                .detectActivityLeaks()
+                .penaltyLog()
+                .build()
+        )
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
     override fun newImageLoader(): ImageLoader {
         return ImageLoader.Builder(this)
             .components {
@@ -32,11 +58,14 @@ class VgmPlayerApp : Application(), ImageLoaderFactory {
             .diskCache {
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("image_cache"))
-                    .maxSizeBytes(64L * 1024L * 1024L)
+                    .maxSizeBytes(150L * 1024L * 1024L)
                     .build()
             }
+            .allowRgb565(true)
             .respectCacheHeaders(false)
-            .crossfade(true)
+            .crossfade(false)
+            .decoderDispatcher(Dispatchers.IO.limitedParallelism(2))
+            .fetcherDispatcher(Dispatchers.IO.limitedParallelism(4))
             .build()
     }
 }

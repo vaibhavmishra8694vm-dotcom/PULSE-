@@ -1,10 +1,25 @@
 package com.vgm.player.data.local
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.vgm.player.domain.model.Song
 
-@Entity(tableName = "songs")
+data class SongScanMeta(
+    val id: Long,
+    val dateModifiedSeconds: Long,
+    val sizeBytes: Long
+)
+
+@Entity(
+    tableName = "songs",
+    indices = [
+        Index(value = ["albumId"]),
+        Index(value = ["artistId"]),
+        Index(value = ["dateAddedSeconds"]),
+        Index(value = ["folderPath"])
+    ]
+)
 data class SongEntity(
     @PrimaryKey val id: Long,
     val title: String,
@@ -18,7 +33,11 @@ data class SongEntity(
     val mimeType: String? = null,
     val bitrateBps: Int? = null,
     val filePath: String? = null,
-    val lastScannedAt: Long = System.currentTimeMillis()
+    val lastScannedAt: Long = System.currentTimeMillis(),
+    val albumId: Long = 0L,
+    val artistId: Long = 0L,
+    val folderPath: String = "",
+    val dateModifiedSeconds: Long = 0L
 ) {
     fun toDomain(): Song = Song(
         id = id,
@@ -32,7 +51,11 @@ data class SongEntity(
         sizeBytes = sizeBytes,
         mimeType = mimeType,
         bitrateBps = bitrateBps,
-        filePath = filePath
+        filePath = filePath,
+        albumId = albumId,
+        artistId = artistId,
+        folderPath = folderPath,
+        dateModifiedSeconds = dateModifiedSeconds
     )
 }
 
@@ -49,5 +72,9 @@ fun Song.toEntity(scanTimestamp: Long = System.currentTimeMillis()): SongEntity 
     mimeType = mimeType,
     bitrateBps = bitrateBps,
     filePath = filePath,
-    lastScannedAt = scanTimestamp
+    lastScannedAt = scanTimestamp,
+    albumId = albumId,
+    artistId = artistId,
+    folderPath = folderPath,
+    dateModifiedSeconds = dateModifiedSeconds
 )

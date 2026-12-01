@@ -1,5 +1,6 @@
 package com.vgm.player.domain.model
 
+import androidx.compose.runtime.Immutable
 import java.util.Locale
 import kotlin.math.roundToLong
 
@@ -68,6 +69,7 @@ fun calculateRewindStepPositionMs(
     return (safePos - rewindDeltaMs).coerceAtLeast(0L)
 }
 
+@Immutable
 data class AbRepeatState(
     val pointAMs: Long? = null,
     val pointBMs: Long? = null
@@ -159,6 +161,7 @@ enum class SubtitleBackgroundOption(val key: String, val argb: Int) {
     }
 }
 
+@Immutable
 data class SubtitleStyleSettings(
     val textSizeSp: Float = 18f,
     val textColor: SubtitleColorOption = SubtitleColorOption.WHITE,
@@ -166,6 +169,7 @@ data class SubtitleStyleSettings(
     val bottomPaddingDp: Int = 28
 )
 
+@Immutable
 data class VideoBookmark(
     val id: Long = 0L,
     val videoId: Long,
@@ -174,6 +178,7 @@ data class VideoBookmark(
     val createdAtMs: Long = System.currentTimeMillis()
 )
 
+@Immutable
 data class VideoTrackPrefs(
     val videoId: Long,
     val subtitleDisabled: Boolean = false,
@@ -185,6 +190,7 @@ data class VideoTrackPrefs(
     val lastWorkingEngine: String? = null
 )
 
+@Immutable
 data class VideoSubtitleTrackOption(
     val key: String,
     val label: String,
@@ -194,6 +200,7 @@ data class VideoSubtitleTrackOption(
     val isExternal: Boolean = false
 )
 
+@Immutable
 data class VideoAudioTrackOption(
     val key: String,
     val label: String,

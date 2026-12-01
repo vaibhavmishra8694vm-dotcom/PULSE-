@@ -53,6 +53,9 @@ class Media3PlayerController(
     private val _playerState = MutableStateFlow(PlayerState())
     override val playerState: StateFlow<PlayerState> = _playerState.asStateFlow()
 
+    private val _playbackPositionMs = MutableStateFlow(0L)
+    override val playbackPositionMs: StateFlow<Long> = _playbackPositionMs.asStateFlow()
+
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var mediaController: MediaController? = null
     private var pendingAction: ((MediaController) -> Unit)? = null
@@ -60,25 +63,33 @@ class Media3PlayerController(
     private var lastPeriodicPersistMs = 0L
     private var latestSettings: AppSettings = AppSettings()
     private var autoplayTriggeredForSongId: Long? = null
+    private var sleepTimerInitialized = false
 
-    private val queueManager = PlaybackQueueManager(controllerScope, queueDao)
+    private val queueManager by lazy(LazyThreadSafetyMode.NONE) {
+        PlaybackQueueManager(controllerScope, queueDao)
+    }
 
-    private val historyTracker = ListeningHistoryTracker(
-        scope = controllerScope,
-        listeningHistoryRepository = listeningHistoryRepository,
-        isPrivateSession = { latestSettings.privateSession }
-    )
+    private val historyTracker by lazy(LazyThreadSafetyMode.NONE) {
+        ListeningHistoryTracker(
+            scope = controllerScope,
+            listeningHistoryRepository = listeningHistoryRepository,
+            isPrivateSession = { latestSettings.privateSession }
+        )
+    }
 
-    private val sleepTimerManager = SleepTimerManager(
-        scope = controllerScope,
-        onStateUpdate = { transform ->
-            _playerState.update { it.copy(sleepTimer = transform(it.sleepTimer)) }
-        },
-        onTimerExpired = {
-            mediaController?.pause()
-            persistSnapshotOnly()
-        }
-    )
+    private val sleepTimerManager by lazy(LazyThreadSafetyMode.NONE) {
+        sleepTimerInitialized = true
+        SleepTimerManager(
+            scope = controllerScope,
+            onStateUpdate = { transform ->
+                _playerState.update { it.copy(sleepTimer = transform(it.sleepTimer)) }
+            },
+            onTimerExpired = {
+                mediaController?.pause()
+                persistSnapshotOnly()
+            }
+        )
+    }
 
     init {
         settingsPreferencesRepository?.let { repo ->
@@ -435,6 +446,7 @@ class Media3PlayerController(
             val controller = mediaController ?: return@runOnMainThread
             val clamped = positionMs.coerceAtLeast(0L)
             controller.seekTo(clamped)
+            _playbackPositionMs.value = clamped
             _playerState.update { it.copy(positionMs = clamped) }
             persistSnapshotOnly(explicitPositionMs = clamped)
         }
@@ -586,7 +598,9 @@ class Media3PlayerController(
 
     override fun setSleepTimerEndOfTrack() = sleepTimerManager.setEndOfTrack()
 
-    override fun cancelSleepTimer() = sleepTimerManager.cancel()
+    override fun cancelSleepTimer() {
+        if (sleepTimerInitialized) sleepTimerManager.cancel()
+    }
 
     override fun setAudioOutputDevice(deviceId: Int?) {
         _playerState.update { it.copy(activeAudioDeviceId = deviceId) }
@@ -607,7 +621,7 @@ class Media3PlayerController(
     override fun stop() {
         runOnMainThread {
             pendingAction = null
-            sleepTimerManager.cancel()
+            if (sleepTimerInitialized) sleepTimerManager.cancel()
             queueManager.clearEntries()
             val preservedShuffle = mediaController?.shuffleModeEnabled ?: _playerState.value.shuffleEnabled
             val preservedRepeat = mediaController?.repeatMode?.toDomainRepeatMode()
@@ -617,6 +631,7 @@ class Media3PlayerController(
                 controller.stop()
                 controller.clearMediaItems()
             }
+            _playbackPositionMs.value = 0L
             _playerState.value = PlayerState(
                 shuffleEnabled = preservedShuffle,
                 repeatMode = preservedRepeat,
@@ -632,11 +647,11 @@ class Media3PlayerController(
             if (controller.mediaItemCount == 0) return@runOnMainThread
             val currentPos = controller.currentPosition.coerceAtLeast(0L)
             val controllerDuration = controller.duration.takeIf { it > 0L }
-            _playerState.update { state ->
-                state.copy(
-                    positionMs = currentPos,
-                    durationMs = controllerDuration ?: state.durationMs
-                )
+            _playbackPositionMs.value = currentPos
+            if (controllerDuration != null && controllerDuration != _playerState.value.durationMs) {
+                _playerState.update { state ->
+                    state.copy(durationMs = controllerDuration)
+                }
             }
             val now = System.currentTimeMillis()
             if (controller.isPlaying) {
@@ -802,7 +817,7 @@ class Media3PlayerController(
     override fun release() {
         runOnMainThread {
             pendingAction = null
-            sleepTimerManager.cancel()
+            if (sleepTimerInitialized) sleepTimerManager.cancel()
             mainHandler.removeCallbacksAndMessages(null)
             mediaController?.removeListener(playerListener)
             mediaController = null
@@ -896,6 +911,7 @@ class Media3PlayerController(
 
         if (controller.mediaItemCount == 0) {
             queueManager.clearEntries()
+            _playbackPositionMs.value = 0L
             _playerState.update { state ->
                 PlayerState(
                     shuffleEnabled = shuffleEnabled,
@@ -924,6 +940,7 @@ class Media3PlayerController(
             ?: currentSong?.durationMs
             ?: 0L
         val currentPos = controller.currentPosition.coerceAtLeast(0L)
+        _playbackPositionMs.value = currentPos
 
         _playerState.update { state ->
             state.copy(

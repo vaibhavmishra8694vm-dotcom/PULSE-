@@ -1,5 +1,6 @@
 package com.vgm.player.ui.library
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -133,7 +134,8 @@ private fun AlbumGridCard(
     val imageRequest = remember(album.albumArtUri) {
         ImageRequest.Builder(context)
             .data(album.albumArtUri)
-            .crossfade(true)
+            .bitmapConfig(Bitmap.Config.RGB_565)
+            .crossfade(false)
             .size(360)
             .build()
     }

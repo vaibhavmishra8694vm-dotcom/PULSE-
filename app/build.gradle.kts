@@ -20,6 +20,10 @@ android {
     ndk {
       abiFilters += listOf("arm64-v8a", "armeabi-v7a")
     }
+
+    androidResources {
+      localeFilters += listOf("en", "hi")
+    }
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -133,6 +137,7 @@ dependencies {
   implementation(libs.androidx.media3.ui)
   implementation(libs.androidx.navigation.compose)
   implementation(libs.androidx.palette.ktx)
+  implementation(libs.androidx.profileinstaller)
   implementation(libs.androidx.room.ktx)
   implementation(libs.androidx.room.runtime)
   implementation(libs.coil.compose)
@@ -159,6 +164,7 @@ dependencies {
   androidTestImplementation(libs.androidx.runner)
   debugImplementation(libs.androidx.compose.ui.test.manifest)
   debugImplementation(libs.androidx.compose.ui.tooling)
+  debugImplementation(libs.leakcanary.android)
   "ksp"(libs.androidx.room.compiler)
   // "ksp"(libs.moshi.kotlin.codegen)
 }

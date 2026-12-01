@@ -1,5 +1,7 @@
 package com.vgm.player.domain.model
 
+import androidx.compose.runtime.Immutable
+
 enum class VideoSortField(val key: String) {
     NAME("name"),
     DATE("date"),
@@ -24,6 +26,7 @@ enum class VideoSortDirection(val key: String) {
     }
 }
 
+@Immutable
 data class VideoSortPreference(
     val field: VideoSortField = VideoSortField.DATE,
     val direction: VideoSortDirection = VideoSortDirection.DESC

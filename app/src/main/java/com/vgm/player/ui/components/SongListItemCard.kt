@@ -1,5 +1,6 @@
 package com.vgm.player.ui.components
 
+import android.graphics.Bitmap
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -83,8 +84,9 @@ fun SongListItemCard(
     val imageRequest = remember(song.albumArtUri) {
         ImageRequest.Builder(context)
             .data(song.albumArtUri)
-            .crossfade(true)
-            .size(168)
+            .crossfade(false)
+            .bitmapConfig(Bitmap.Config.RGB_565)
+            .size(144)
             .build()
     }
 

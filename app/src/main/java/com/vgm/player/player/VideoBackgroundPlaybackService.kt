@@ -132,7 +132,11 @@ class VideoBackgroundPlaybackService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
     private var exoPlayer: ExoPlayer? = null
+    private var playerListener: Player.Listener? = null
     private var currentQueue: List<Video> = emptyList()
+    private val wakeLockHelper by lazy(LazyThreadSafetyMode.NONE) {
+        PlaybackWakeLockHelper(this, "vgmplayer:video_bg_exo")
+    }
 
     @OptIn(UnstableApi::class)
     override fun onCreate() {
@@ -147,7 +151,6 @@ class VideoBackgroundPlaybackService : MediaSessionService() {
         val player = ExoPlayer.Builder(this)
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
-            .setWakeMode(C.WAKE_MODE_LOCAL)
             .build().apply {
                 // Audio-only: disable video track decoding while running in background
                 trackSelectionParameters = trackSelectionParameters
@@ -155,6 +158,19 @@ class VideoBackgroundPlaybackService : MediaSessionService() {
                     .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true)
                     .build()
             }
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                wakeLockHelper.setPlaying(isPlaying)
+            }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (player.isPlaying) {
+                    wakeLockHelper.refreshIfHeld()
+                }
+            }
+        }
+        playerListener = listener
+        player.addListener(listener)
         exoPlayer = player
 
         val closeCommand = SessionCommand(VideoBackgroundSessionBridge.ACTION_CLOSE_BACKGROUND_VIDEO, Bundle.EMPTY)
@@ -292,6 +308,7 @@ class VideoBackgroundPlaybackService : MediaSessionService() {
     }
 
     internal fun stopBackgroundPlayback() {
+        wakeLockHelper.release()
         exoPlayer?.stop()
         exoPlayer?.clearMediaItems()
         VideoBackgroundSessionBridge.markRunning(false)
@@ -319,11 +336,14 @@ class VideoBackgroundPlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        wakeLockHelper.release()
         VideoBackgroundSessionBridge.markRunning(false)
         if (VideoBackgroundSessionBridge.activeServiceRef === this) {
             VideoBackgroundSessionBridge.activeServiceRef = null
         }
         mediaSession?.run {
+            playerListener?.let { player.removeListener(it) }
+            playerListener = null
             player.release()
             release()
             mediaSession = null

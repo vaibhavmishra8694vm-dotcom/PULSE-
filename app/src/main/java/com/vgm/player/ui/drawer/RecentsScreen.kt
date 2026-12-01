@@ -1,5 +1,6 @@
 package com.vgm.player.ui.drawer
 
+import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -35,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -179,13 +181,17 @@ fun RecentsScreen(
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    items(recentPlays, key = { it.historyId }) { record ->
+                    items(
+                        items = recentPlays,
+                        key = { it.historyId },
+                        contentType = { "recent_play_row" }
+                    ) { record ->
                         RecentPlayRow(
                             record = record,
                             onClick = { onPlayRecent(record) }
                         )
                     }
-                    item { Spacer(modifier = Modifier.height(24.dp)) }
+                    item(key = "recents_bottom_spacer", contentType = "spacer") { Spacer(modifier = Modifier.height(24.dp)) }
                 }
             }
         }
@@ -215,8 +221,16 @@ private fun RecentPlayRow(
             contentAlignment = Alignment.Center
         ) {
             if (!record.albumArtUri.isNullOrBlank()) {
+                val request = remember(record.albumArtUri) {
+                    ImageRequest.Builder(context)
+                        .data(record.albumArtUri)
+                        .bitmapConfig(Bitmap.Config.RGB_565)
+                        .crossfade(false)
+                        .size(144)
+                        .build()
+                }
                 SubcomposeAsyncImage(
-                    model = ImageRequest.Builder(context).data(record.albumArtUri).crossfade(true).build(),
+                    model = request,
                     contentDescription = record.title,
                     contentScale = ContentScale.Crop,
                     error = {

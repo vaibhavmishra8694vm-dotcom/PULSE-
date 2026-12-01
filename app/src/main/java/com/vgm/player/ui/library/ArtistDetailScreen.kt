@@ -1,5 +1,6 @@
 package com.vgm.player.ui.library
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -145,6 +146,7 @@ fun ArtistDetailScreen(
         val avatarRequest = remember(artist.avatarUri) {
             ImageRequest.Builder(context)
                 .data(artist.avatarUri)
+                .bitmapConfig(Bitmap.Config.RGB_565)
                 .crossfade(true)
                 .size(320)
                 .build()
@@ -167,7 +169,7 @@ fun ArtistDetailScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                item(key = "artist_header") {
+                item(key = "artist_header", contentType = "artist_header") {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()

@@ -1,7 +1,9 @@
 package com.vgm.player.domain.model
 
+import androidx.compose.runtime.Immutable
 import java.util.Locale
 
+@Immutable
 data class Video(
     val id: Long,
     val title: String,
@@ -16,7 +18,8 @@ data class Video(
     val contentUri: String,
     val mimeType: String? = null,
     val filePath: String? = null,
-    val watchedPositionMs: Long = 0L
+    val watchedPositionMs: Long = 0L,
+    val dateModifiedSeconds: Long = 0L
 ) {
     val formattedDuration: String
         get() {

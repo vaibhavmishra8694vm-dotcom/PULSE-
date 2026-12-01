@@ -1,5 +1,6 @@
 package com.vgm.player.ui.library
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -95,6 +96,7 @@ fun SongsTab(
     onShare: (Song) -> Unit,
     onAddToPlaylist: (Song) -> Unit = {},
     onDeleteSong: (Song) -> Unit = {},
+    alphabetIndexMap: Map<Char, Int> = emptyMap(),
     modifier: Modifier = Modifier
 ) {
     val coroutineScope = rememberCoroutineScope()
@@ -222,7 +224,7 @@ fun SongsTab(
                         }
                     }
 
-                    item(key = "songs_list_header") {
+                    item(key = "songs_list_header", contentType = "songs_list_header") {
                         SongsListHeader(
                             title = if (debouncedQuery.isNotBlank()) {
                                 stringResource(R.string.playback_source_search)
@@ -266,6 +268,7 @@ fun SongsTab(
                         songs = songs,
                         descending = sortOption == SortOption.TITLE_DESC,
                         activeLetter = activeLetter,
+                        precomputedIndexMap = alphabetIndexMap,
                         onJumpToIndex = { index ->
                             coroutineScope.launch {
                                 listState.scrollToItem(index + headerOffsetItems)
@@ -368,7 +371,8 @@ private fun QuickAccessCard(
     val imageRequest = remember(song.albumArtUri) {
         ImageRequest.Builder(context)
             .data(song.albumArtUri)
-            .crossfade(true)
+            .crossfade(false)
+            .bitmapConfig(Bitmap.Config.RGB_565)
             .size(168)
             .build()
     }

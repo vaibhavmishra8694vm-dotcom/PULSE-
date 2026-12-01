@@ -16,6 +16,9 @@ interface VideoDao {
     @Query("SELECT * FROM video_progress")
     fun observeAllProgress(): Flow<List<VideoProgressEntity>>
 
+    @Query("SELECT id, dateModifiedSeconds, sizeBytes FROM videos")
+    suspend fun getAllScanMeta(): List<VideoScanMeta>
+
     @Query("SELECT COUNT(*) FROM videos")
     suspend fun getVideoCount(): Int
 
@@ -29,7 +32,26 @@ interface VideoDao {
     suspend fun replaceAllVideos(videos: List<VideoEntity>) {
         clearAllVideos()
         if (videos.isNotEmpty()) {
-            insertVideos(videos)
+            videos.chunked(BATCH_SIZE).forEach { batch ->
+                insertVideos(batch)
+            }
+        }
+    }
+
+    @Transaction
+    suspend fun applyIncrementalSync(
+        toUpsert: List<VideoEntity>,
+        toDeleteIds: List<Long>
+    ) {
+        if (toDeleteIds.isNotEmpty()) {
+            toDeleteIds.chunked(BATCH_SIZE).forEach { batch ->
+                deleteVideosByIds(batch)
+            }
+        }
+        if (toUpsert.isNotEmpty()) {
+            toUpsert.chunked(BATCH_SIZE).forEach { batch ->
+                insertVideos(batch)
+            }
         }
     }
 
@@ -134,11 +156,17 @@ interface VideoDao {
     @Transaction
     suspend fun purgeDeletedVideos(videoIds: List<Long>) {
         if (videoIds.isEmpty()) return
-        deleteVideosByIds(videoIds)
-        deleteProgressByVideoIds(videoIds)
-        deleteBookmarksByVideoIds(videoIds)
-        deleteFavoritesByVideoIds(videoIds)
-        deleteHistoryByVideoIds(videoIds)
-        deleteTrackPrefsByVideoIds(videoIds)
+        videoIds.chunked(BATCH_SIZE).forEach { batch ->
+            deleteVideosByIds(batch)
+            deleteProgressByVideoIds(batch)
+            deleteBookmarksByVideoIds(batch)
+            deleteFavoritesByVideoIds(batch)
+            deleteHistoryByVideoIds(batch)
+            deleteTrackPrefsByVideoIds(batch)
+        }
+    }
+
+    companion object {
+        private const val BATCH_SIZE = 500
     }
 }

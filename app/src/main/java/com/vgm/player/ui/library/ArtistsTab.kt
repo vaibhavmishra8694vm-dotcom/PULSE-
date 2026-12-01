@@ -1,5 +1,6 @@
 package com.vgm.player.ui.library
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -135,7 +136,8 @@ private fun ArtistListRowCard(
     val imageRequest = remember(artist.avatarUri) {
         ImageRequest.Builder(context)
             .data(artist.avatarUri)
-            .crossfade(true)
+            .bitmapConfig(Bitmap.Config.RGB_565)
+            .crossfade(false)
             .size(168)
             .build()
     }

@@ -56,8 +56,10 @@ import com.vgm.player.domain.model.PlayerState
 import com.vgm.player.domain.model.SleepTimerState
 import com.vgm.player.domain.model.Song
 import com.vgm.player.player.AudioOutputCategory
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vgm.player.ui.components.GlassIconButton
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
@@ -157,7 +159,8 @@ internal fun NowPlayingControlDeck(
     onOpenAudioOutput: () -> Unit,
     onShare: () -> Unit,
     onOpenQueue: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    playbackPositionMsFlow: StateFlow<Long>? = null
 ) {
     Column(
         modifier = modifier
@@ -167,7 +170,9 @@ internal fun NowPlayingControlDeck(
     ) {
         NowPlayingSeekBar(
             song = song,
-            playerState = playerState,
+            durationMsInput = playerState.durationMs,
+            fallbackPositionMs = playerState.positionMs,
+            playbackPositionMsFlow = playbackPositionMsFlow,
             accentColor = accentColor,
             onSeekTo = onSeekTo,
             modifier = Modifier.fillMaxWidth()
@@ -204,21 +209,24 @@ internal fun NowPlayingControlDeck(
 @Composable
 private fun NowPlayingSeekBar(
     song: Song,
-    playerState: PlayerState,
+    durationMsInput: Long,
+    fallbackPositionMs: Long,
+    playbackPositionMsFlow: StateFlow<Long>?,
     accentColor: Color,
     onSeekTo: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val durationMs = remember(song.id, playerState.durationMs, song.durationMs) {
-        maxOf(playerState.durationMs, song.durationMs, 1L)
+    val livePositionMs = playbackPositionMsFlow?.collectAsStateWithLifecycle()?.value ?: fallbackPositionMs
+    val durationMs = remember(song.id, durationMsInput, song.durationMs) {
+        maxOf(durationMsInput, song.durationMs, 1L)
     }
     var isDragging by remember(song.id) { mutableStateOf(false) }
     var dragPositionMs by remember(song.id) { mutableFloatStateOf(0f) }
     var pendingSeekTargetMs by remember(song.id) { mutableStateOf<Long?>(null) }
 
-    LaunchedEffect(playerState.positionMs, pendingSeekTargetMs) {
+    LaunchedEffect(livePositionMs, pendingSeekTargetMs) {
         val target = pendingSeekTargetMs ?: return@LaunchedEffect
-        if (abs(playerState.positionMs - target) <= 1_000L) {
+        if (abs(livePositionMs - target) <= 1_000L) {
             pendingSeekTargetMs = null
         }
     }
@@ -233,7 +241,7 @@ private fun NowPlayingSeekBar(
     val displayedPositionMs = when {
         isDragging -> dragPositionMs.roundToLong().coerceIn(0L, durationMs)
         pendingSeekTargetMs != null -> pendingSeekTargetMs!!.coerceIn(0L, durationMs)
-        else -> playerState.positionMs.coerceIn(0L, durationMs)
+        else -> livePositionMs.coerceIn(0L, durationMs)
     }
 
     Column(modifier = modifier) {

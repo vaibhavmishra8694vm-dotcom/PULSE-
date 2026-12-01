@@ -1,5 +1,6 @@
 package com.vgm.player.domain.model
 
+import androidx.compose.runtime.Immutable
 import com.vgm.player.security.FilenameSanitizer
 import com.vgm.player.security.UrlValidator
 import java.util.Locale
@@ -10,22 +11,26 @@ private const val SEVEN_DAYS_SECONDS: Long = 7L * 24L * 60L * 60L
 private const val DEFAULT_TRASH_RETENTION_DAYS: Int = 30
 private const val SECONDS_PER_DAY: Long = 86_400L
 
+@Immutable
 data class VideoHistoryEntry(
     val videoId: Long,
     val lastPlayedAtMs: Long
 )
 
+@Immutable
 data class RecentPlayedVideoItem(
     val video: Video,
     val lastPlayedAtMs: Long
 )
 
+@Immutable
 data class NetworkStreamItem(
     val url: String,
     val title: String,
     val lastPlayedAtMs: Long
 )
 
+@Immutable
 data class TrashedVideoItem(
     val id: Long,
     val title: String,
@@ -38,6 +43,7 @@ data class TrashedVideoItem(
     val daysLeft: Int
 )
 
+@Immutable
 data class HiddenFolderItem(
     val folderKey: String,
     val displayName: String,

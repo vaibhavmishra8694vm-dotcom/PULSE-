@@ -1,11 +1,18 @@
 package com.vgm.player.data.local
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.vgm.player.domain.model.MostPlayedSongStat
 import com.vgm.player.domain.model.RecentPlayRecord
 
-@Entity(tableName = "playback_history")
+@Entity(
+    tableName = "playback_history",
+    indices = [
+        Index(value = ["songId"]),
+        Index(value = ["playedAtMs"])
+    ]
+)
 data class PlaybackHistoryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
     val songId: Long,
@@ -30,7 +37,12 @@ data class PlaybackHistoryEntity(
     )
 }
 
-@Entity(tableName = "song_play_stats")
+@Entity(
+    tableName = "song_play_stats",
+    indices = [
+        Index(value = ["lastPlayedAtMs"])
+    ]
+)
 data class SongPlayStatsEntity(
     @PrimaryKey val songId: Long,
     val title: String,

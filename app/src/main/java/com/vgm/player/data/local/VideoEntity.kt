@@ -7,7 +7,19 @@ import com.vgm.player.domain.model.Video
 import com.vgm.player.domain.model.VideoBookmark
 import com.vgm.player.domain.model.VideoTrackPrefs
 
-@Entity(tableName = "videos")
+data class VideoScanMeta(
+    val id: Long,
+    val dateModifiedSeconds: Long,
+    val sizeBytes: Long
+)
+
+@Entity(
+    tableName = "videos",
+    indices = [
+        Index(value = ["folderPath"]),
+        Index(value = ["dateAddedSeconds"])
+    ]
+)
 data class VideoEntity(
     @PrimaryKey val id: Long,
     val title: String,
@@ -21,7 +33,8 @@ data class VideoEntity(
     val dateAddedSeconds: Long,
     val contentUri: String,
     val mimeType: String? = null,
-    val filePath: String? = null
+    val filePath: String? = null,
+    val dateModifiedSeconds: Long = 0L
 )
 
 @Entity(tableName = "video_progress")
@@ -42,7 +55,10 @@ data class VideoBookmarkEntity(
     val createdAtMs: Long
 )
 
-@Entity(tableName = "video_favorites")
+@Entity(
+    tableName = "video_favorites",
+    indices = [Index(value = ["favoritedAtMs"])]
+)
 data class VideoFavoriteEntity(
     @PrimaryKey val videoId: Long,
     val favoritedAtMs: Long
@@ -60,7 +76,10 @@ data class VideoTrackPrefsEntity(
     val lastWorkingEngine: String? = null
 )
 
-@Entity(tableName = "video_history")
+@Entity(
+    tableName = "video_history",
+    indices = [Index(value = ["lastPlayedAt"])]
+)
 data class VideoHistoryEntity(
     @PrimaryKey val videoId: Long,
     val lastPlayedAt: Long
@@ -87,7 +106,8 @@ fun VideoEntity.toDomain(watchedPositionMs: Long = 0L): Video = Video(
     contentUri = contentUri,
     mimeType = mimeType,
     filePath = filePath,
-    watchedPositionMs = watchedPositionMs
+    watchedPositionMs = watchedPositionMs,
+    dateModifiedSeconds = dateModifiedSeconds
 )
 
 fun Video.toEntity(): VideoEntity = VideoEntity(
@@ -103,7 +123,8 @@ fun Video.toEntity(): VideoEntity = VideoEntity(
     dateAddedSeconds = dateAddedSeconds,
     contentUri = contentUri,
     mimeType = mimeType,
-    filePath = filePath
+    filePath = filePath,
+    dateModifiedSeconds = dateModifiedSeconds
 )
 
 fun VideoBookmarkEntity.toDomain(): VideoBookmark = VideoBookmark(

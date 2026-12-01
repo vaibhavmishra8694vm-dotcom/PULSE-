@@ -312,7 +312,11 @@ fun ExcludedFoldersDialog(
                                 .heightIn(max = 300.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            items(folders, key = { it.path }) { folder ->
+                            items(
+                                items = folders,
+                                key = { it.path },
+                                contentType = { "excluded_folder_row" }
+                            ) { folder ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -440,7 +444,11 @@ fun OpenSourceLicensesDialog(
                     .heightIn(max = 300.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(licenses) { (lib, license) ->
+                items(
+                    items = licenses,
+                    key = { it.first },
+                    contentType = { "license_row" }
+                ) { (lib, license) ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
@@ -694,7 +702,7 @@ fun VideoSubtitleDefaultsDialog(
                     .fillMaxWidth()
                     .heightIn(max = 360.dp)
             ) {
-                item {
+                item(key = "subtitle_style_editor", contentType = "subtitle_style_editor") {
                     com.vgm.player.ui.videos.player.SubtitleStyleEditor(
                         style = currentStyle,
                         onUpdateStyle = onUpdateStyle
@@ -940,7 +948,11 @@ fun HiddenVideoFoldersDialog(
                         .heightIn(max = 320.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(hiddenFolders, key = { it.folderKey }) { folder ->
+                    items(
+                        items = hiddenFolders,
+                        key = { it.folderKey },
+                        contentType = { "hidden_video_folder_row" }
+                    ) { folder ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()

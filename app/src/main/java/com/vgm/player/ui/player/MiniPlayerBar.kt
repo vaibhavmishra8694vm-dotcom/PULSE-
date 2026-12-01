@@ -55,10 +55,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.graphics.Bitmap
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.vgm.player.R
 import com.vgm.player.domain.model.PlayerState
+import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.abs
 
 @Composable
@@ -71,7 +74,8 @@ fun MiniPlayerBar(
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    playbackPositionMsFlow: StateFlow<Long>? = null
 ) {
     val currentSong = playerState.currentSong
 
@@ -160,12 +164,16 @@ fun MiniPlayerBar(
                                 .clip(RoundedCornerShape(4.dp))
                                 .background(Color(0xFF1A1A1A))
                         ) {
-                            AsyncImage(
-                                model = ImageRequest.Builder(context)
+                            val artRequest = remember(context, currentSong.albumArtUri) {
+                                ImageRequest.Builder(context)
                                     .data(currentSong.albumArtUri)
-                                    .crossfade(true)
+                                    .crossfade(false)
+                                    .bitmapConfig(Bitmap.Config.RGB_565)
                                     .size(144)
-                                    .build(),
+                                    .build()
+                            }
+                            AsyncImage(
+                                model = artRequest,
                                 contentDescription = stringResource(
                                     R.string.album_art_desc,
                                     currentSong.title
@@ -270,17 +278,36 @@ fun MiniPlayerBar(
                         }
                     }
 
-                    LinearProgressIndicator(
-                        progress = { playerState.progress },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(2.dp)
-                            .testTag("mini_player_progress"),
-                        color = Color.White,
-                        trackColor = Color.White.copy(alpha = 0.24f)
+                    MiniPlayerProgressBar(
+                        durationMs = playerState.durationMs,
+                        fallbackPositionMs = playerState.positionMs,
+                        playbackPositionMsFlow = playbackPositionMsFlow
                     )
                 }
             }
         }
     }
+}
+
+@Composable
+private fun MiniPlayerProgressBar(
+    durationMs: Long,
+    fallbackPositionMs: Long,
+    playbackPositionMsFlow: StateFlow<Long>?
+) {
+    val livePositionMs = playbackPositionMsFlow?.collectAsStateWithLifecycle()?.value ?: fallbackPositionMs
+    val progress = if (durationMs > 0L) {
+        (livePositionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    LinearProgressIndicator(
+        progress = { progress },
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(2.dp)
+            .testTag("mini_player_progress"),
+        color = Color.White,
+        trackColor = Color.White.copy(alpha = 0.24f)
+    )
 }

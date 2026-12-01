@@ -163,12 +163,15 @@ internal fun NowPlayingArtwork(
                             .testTag("now_playing_artwork_placeholder")
                     )
                 } else {
-                    SubcomposeAsyncImage(
-                        model = ImageRequest.Builder(context)
+                    val artworkRequest = remember(context, targetSong.albumArtUri) {
+                        ImageRequest.Builder(context)
                             .data(targetSong.albumArtUri)
                             .crossfade(true)
-                            .size(720)
-                            .build(),
+                            .size(512)
+                            .build()
+                    }
+                    SubcomposeAsyncImage(
+                        model = artworkRequest,
                         contentDescription = stringResource(
                             R.string.album_art_desc,
                             targetSong.title

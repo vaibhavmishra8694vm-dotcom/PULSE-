@@ -131,6 +131,9 @@ class ExampleUnitTest {
         private val _playerState = MutableStateFlow(PlayerState())
         override val playerState: StateFlow<PlayerState> = _playerState.asStateFlow()
 
+        private val _playbackPositionMs = MutableStateFlow(0L)
+        override val playbackPositionMs: StateFlow<Long> = _playbackPositionMs.asStateFlow()
+
         var connected = false
         val reconciledSongIdSets = mutableListOf<Set<Long>>()
         val permanentlyRemovedSongIds = mutableListOf<Long>()
@@ -140,6 +143,7 @@ class ExampleUnitTest {
         }
 
         override fun play(song: Song, queue: List<Song>, playbackSource: String) {
+            _playbackPositionMs.value = 0L
             _playerState.update { current ->
                 current.copy(
                     currentSong = song,
@@ -210,6 +214,7 @@ class ExampleUnitTest {
         }
 
         override fun seekTo(positionMs: Long) {
+            _playbackPositionMs.value = positionMs
             _playerState.update { it.copy(positionMs = positionMs) }
         }
 

@@ -1,5 +1,6 @@
 package com.vgm.player.ui.videos
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -264,7 +265,8 @@ private fun TrashedVideoRow(
             .data(item.contentUri)
             .videoFrameMillis(frameMs)
             .size(320, 180)
-            .crossfade(true)
+            .bitmapConfig(Bitmap.Config.RGB_565)
+            .crossfade(false)
             .build()
     }
 

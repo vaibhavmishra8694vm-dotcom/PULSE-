@@ -1,5 +1,6 @@
 package com.vgm.player.ui.library
 
+import android.graphics.Bitmap
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -241,7 +242,7 @@ fun YourLibraryScreen(
                     )
                 ) {
                     if (selectedFilter == YourLibraryFilter.ALL || selectedFilter == YourLibraryFilter.FAVORITES) {
-                        item(key = "liked_songs_entry") {
+                        item(key = "liked_songs_entry", contentType = "liked_songs_row") {
                             LikedSongsCollectionRow(
                                 likedCount = favoriteSongs.size,
                                 onClick = {
@@ -261,7 +262,7 @@ fun YourLibraryScreen(
                     }
 
                     if (selectedFilter == YourLibraryFilter.ALL || selectedFilter == YourLibraryFilter.PLAYLISTS) {
-                        item(key = "your_library_playlists_header") {
+                        item(key = "your_library_playlists_header", contentType = "section_header") {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -307,7 +308,7 @@ fun YourLibraryScreen(
                         }
 
                         if (playlists.isEmpty()) {
-                            item(key = "your_library_playlists_empty") {
+                            item(key = "your_library_playlists_empty", contentType = "empty_hint") {
                                 Text(
                                     text = stringResource(R.string.playlist_empty_section_hint),
                                     style = MaterialTheme.typography.bodyMedium,
@@ -335,7 +336,7 @@ fun YourLibraryScreen(
 
                     if (selectedFilter == YourLibraryFilter.FAVORITES) {
                         if (favoriteSongs.isEmpty()) {
-                            item(key = "favorites_empty_msg") {
+                            item(key = "favorites_empty_msg", contentType = "empty_hint") {
                                 Text(
                                     text = stringResource(R.string.empty_favorites_body),
                                     style = MaterialTheme.typography.bodyMedium,
@@ -369,7 +370,7 @@ fun YourLibraryScreen(
                     if ((selectedFilter == YourLibraryFilter.ALL || selectedFilter == YourLibraryFilter.ALBUMS) &&
                         albums.isNotEmpty()
                     ) {
-                        item(key = "your_library_albums_header") {
+                        item(key = "your_library_albums_header", contentType = "section_header") {
                             Text(
                                 text = stringResource(R.string.library_albums_section),
                                 style = MaterialTheme.typography.titleMedium.copy(
@@ -399,7 +400,7 @@ fun YourLibraryScreen(
                     if ((selectedFilter == YourLibraryFilter.ALL || selectedFilter == YourLibraryFilter.ARTISTS) &&
                         artists.isNotEmpty()
                     ) {
-                        item(key = "your_library_artists_header") {
+                        item(key = "your_library_artists_header", contentType = "section_header") {
                             Text(
                                 text = stringResource(R.string.library_artists_section),
                                 style = MaterialTheme.typography.titleMedium.copy(
@@ -723,7 +724,8 @@ private fun LibraryAlbumRow(
     val imageRequest = remember(album.albumArtUri) {
         ImageRequest.Builder(context)
             .data(album.albumArtUri)
-            .crossfade(true)
+            .bitmapConfig(Bitmap.Config.RGB_565)
+            .crossfade(false)
             .size(168)
             .build()
     }
@@ -797,7 +799,8 @@ private fun LibraryArtistRow(
     val imageRequest = remember(artist.avatarUri) {
         ImageRequest.Builder(context)
             .data(artist.avatarUri)
-            .crossfade(true)
+            .bitmapConfig(Bitmap.Config.RGB_565)
+            .crossfade(false)
             .size(168)
             .build()
     }

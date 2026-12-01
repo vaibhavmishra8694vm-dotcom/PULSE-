@@ -1,5 +1,6 @@
 package com.vgm.player.ui.library
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -146,6 +147,7 @@ fun AlbumDetailScreen(
         val coverRequest = remember(album.albumArtUri) {
             ImageRequest.Builder(context)
                 .data(album.albumArtUri)
+                .bitmapConfig(Bitmap.Config.RGB_565)
                 .crossfade(true)
                 .size(512)
                 .build()
@@ -168,7 +170,7 @@ fun AlbumDetailScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                item(key = "album_header") {
+                item(key = "album_header", contentType = "album_header") {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()

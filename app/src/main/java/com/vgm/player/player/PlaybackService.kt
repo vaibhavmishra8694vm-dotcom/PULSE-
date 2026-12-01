@@ -27,7 +27,10 @@ class PlaybackService : MediaSessionService() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var consecutiveErrorCount = 0
 
-    private val dspController = ServiceAudioDspController()
+    private var dspController: ServiceAudioDspController? = null
+    private val wakeLockHelper by lazy(LazyThreadSafetyMode.NONE) {
+        PlaybackWakeLockHelper(this, "vgmplayer:music_playback")
+    }
     private var gaplessPlayback = true
     private var crossfadeSeconds = 0
     private var fadeInUntilPositionMs = 0L
@@ -100,17 +103,15 @@ class PlaybackService : MediaSessionService() {
         val player = ExoPlayer.Builder(this)
             .setAudioAttributes(musicAudioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
-            .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
-
-        dspController.bindToAudioSession(player.audioSessionId)
 
         val listener = object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
-                dspController.bindToAudioSession(audioSessionId)
+                dspController?.bindToAudioSession(audioSessionId)
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                wakeLockHelper.setPlaying(isPlaying)
                 val needsTicker = isPlaying && (crossfadeSeconds > 0 || (!gaplessPlayback && fadeInUntilPositionMs > 0L))
                 if (needsTicker) {
                     mainHandler.removeCallbacks(crossfadeTicker)
@@ -122,6 +123,9 @@ class PlaybackService : MediaSessionService() {
             }
 
             override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+                if (player.isPlaying) {
+                    wakeLockHelper.refreshIfHeld()
+                }
                 if (crossfadeSeconds > 0 && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
                     fadeInUntilPositionMs = (crossfadeSeconds * 500L).coerceAtLeast(400L)
                     player.volume = 0.15f
@@ -238,10 +242,17 @@ class PlaybackService : MediaSessionService() {
                         val bands = args.getIntArray(PlaybackDspHelper.EXTRA_EQ_BANDS_MB)
                         val bass = args.getInt(PlaybackDspHelper.EXTRA_BASS_BOOST_STRENGTH, 0)
                         val exoPlayer = session.player as? ExoPlayer
-                        if (exoPlayer != null) {
-                            dspController.bindToAudioSession(exoPlayer.audioSessionId)
+                        val dsp = if (enabled) {
+                            dspController ?: ServiceAudioDspController().also { dspController = it }
+                        } else {
+                            dspController
                         }
-                        dspController.updateSettings(enabled, bands, bass)
+                        if (dsp != null) {
+                            if (exoPlayer != null) {
+                                dsp.bindToAudioSession(exoPlayer.audioSessionId)
+                            }
+                            dsp.updateSettings(enabled, bands, bass)
+                        }
                         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                     }
                     PlaybackDspHelper.ACTION_UPDATE_AUDIO_BEHAVIOR -> {
@@ -303,7 +314,9 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         mainHandler.removeCallbacksAndMessages(null)
-        dspController.release()
+        wakeLockHelper.release()
+        dspController?.release()
+        dspController = null
         mediaSession?.run {
             playerListener?.let { player.removeListener(it) }
             playerListener = null

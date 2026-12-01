@@ -25,7 +25,8 @@ data class PlaylistEntity(
     ],
     indices = [
         Index(value = ["playlistId"]),
-        Index(value = ["songId"])
+        Index(value = ["songId"]),
+        Index(value = ["playlistId", "position"])
     ]
 )
 data class PlaylistSongEntity(

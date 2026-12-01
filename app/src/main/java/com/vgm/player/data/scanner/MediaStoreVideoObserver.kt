@@ -7,23 +7,24 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /**
- * Permission-aware, debounced MediaStore video ContentObserver.
- * Collapses bursts of video additions, renames, or deletions into a single rescan callback.
+ * Permission-aware, throttled MediaStore video ContentObserver.
+ * Collapses bursts of video additions, renames, or deletions into a single incremental rescan callback.
  */
 class MediaStoreVideoObserver(
     private val contentResolver: ContentResolver,
-    private val scope: CoroutineScope,
-    private val debounceMs: Long = 1_200L,
-    private val onMediaStoreChanged: () -> Unit
+    scope: CoroutineScope,
+    debounceMs: Long = DebouncedObserverThrottler.DEFAULT_DEBOUNCE_MS,
+    onMediaStoreChanged: () -> Unit
 ) : ContentObserver(Handler(Looper.getMainLooper())) {
 
     private var isRegistered = false
-    private var debounceJob: Job? = null
+    private val throttler = DebouncedObserverThrottler(
+        scope = scope,
+        debounceMs = debounceMs,
+        onFlush = onMediaStoreChanged
+    )
 
     fun startObserving() {
         if (isRegistered) return
@@ -38,8 +39,7 @@ class MediaStoreVideoObserver(
     }
 
     fun stopObserving() {
-        debounceJob?.cancel()
-        debounceJob = null
+        throttler.cancel()
         if (!isRegistered) return
         runCatching {
             contentResolver.unregisterContentObserver(this)
@@ -58,10 +58,6 @@ class MediaStoreVideoObserver(
     }
 
     internal fun scheduleDebouncedCallback() {
-        debounceJob?.cancel()
-        debounceJob = scope.launch {
-            delay(debounceMs)
-            onMediaStoreChanged()
-        }
+        throttler.notifyChange()
     }
 }

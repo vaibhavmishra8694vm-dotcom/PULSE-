@@ -1,0 +1,39 @@
+# Hand-written Baseline Profile rules for VGM Player cold start and primary UI hot paths.
+# Uses HRF wildcard class/method rules compatible with AGP / ProfileInstaller without needing a device.
+
+# Application & Activity entry points
+HSPLcom/vgm/player/VgmPlayerApp;->**(**)**
+HSPLcom/vgm/player/MainActivity;->**(**)**
+HSPLcom/vgm/player/MainActivityKt;->**(**)**
+HSPLcom/vgm/player/di/**;->**(**)**
+
+# Data, Room & Repositories (cold start cache hydration)
+HSPLcom/vgm/player/data/local/**;->**(**)**
+HSPLcom/vgm/player/data/repository/**;->**(**)**
+HSPLcom/vgm/player/data/preferences/**;->**(**)**
+HSPLcom/vgm/player/data/scanner/**;->**(**)**
+
+# Domain models & Playback controllers
+HSPLcom/vgm/player/domain/model/**;->**(**)**
+HSPLcom/vgm/player/player/**;->**(**)**
+
+# Primary UI screens: Library, Videos, Video Player, Audio Player, Shared Components & Theme
+HSPLcom/vgm/player/ui/theme/**;->**(**)**
+HSPLcom/vgm/player/ui/components/**;->**(**)**
+HSPLcom/vgm/player/ui/library/**;->**(**)**
+HSPLcom/vgm/player/ui/player/**;->**(**)**
+HSPLcom/vgm/player/ui/videos/**;->**(**)**
+HSPLcom/vgm/player/ui/videos/player/**;->**(**)**
+HSPLcom/vgm/player/ui/playlist/**;->**(**)**
+HSPLcom/vgm/player/ui/settings/**;->**(**)**
+
+# Compose runtime & UI hot paths
+HSPLandroidx/compose/runtime/**;->**(**)**
+HSPLandroidx/compose/ui/platform/**;->**(**)**
+HSPLandroidx/compose/foundation/lazy/**;->**(**)**
+
+# Room & Media3 hot startup paths
+HSPLandroidx/room/**;->**(**)**
+HSPLandroidx/media3/exoplayer/**;->**(**)**
+HSPLandroidx/media3/session/**;->**(**)**
+HSPLcoil/**;->**(**)**

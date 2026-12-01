@@ -1,5 +1,6 @@
 package com.vgm.player.ui.search
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -247,7 +248,7 @@ fun SearchScreen(
                             bottom = bottomOverlayPadding + 16.dp
                         )
                     ) {
-                        item(key = "recent_searches_header") {
+                        item(key = "recent_searches_header", contentType = "section_header") {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -362,7 +363,7 @@ fun SearchScreen(
                     )
                 ) {
                     if (songs.isNotEmpty()) {
-                        item(key = "search_header_songs") {
+                        item(key = "search_header_songs", contentType = "section_header") {
                             SearchSectionHeader(
                                 title = stringResource(R.string.search_section_songs)
                             )
@@ -392,7 +393,7 @@ fun SearchScreen(
                     }
 
                     if (albums.isNotEmpty()) {
-                        item(key = "search_header_albums") {
+                        item(key = "search_header_albums", contentType = "section_header") {
                             SearchSectionHeader(
                                 title = stringResource(R.string.search_section_albums)
                             )
@@ -413,7 +414,7 @@ fun SearchScreen(
                     }
 
                     if (artists.isNotEmpty()) {
-                        item(key = "search_header_artists") {
+                        item(key = "search_header_artists", contentType = "section_header") {
                             SearchSectionHeader(
                                 title = stringResource(R.string.search_section_artists)
                             )
@@ -458,7 +459,8 @@ private fun SearchAlbumRow(
     val imageRequest = remember(album.albumArtUri) {
         ImageRequest.Builder(context)
             .data(album.albumArtUri)
-            .crossfade(true)
+            .bitmapConfig(Bitmap.Config.RGB_565)
+            .crossfade(false)
             .size(168)
             .build()
     }
@@ -532,7 +534,8 @@ private fun SearchArtistRow(
     val imageRequest = remember(artist.avatarUri) {
         ImageRequest.Builder(context)
             .data(artist.avatarUri)
-            .crossfade(true)
+            .bitmapConfig(Bitmap.Config.RGB_565)
+            .crossfade(false)
             .size(168)
             .build()
     }

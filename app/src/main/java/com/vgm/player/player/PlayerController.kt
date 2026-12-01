@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.StateFlow
 
 interface PlayerController {
     val playerState: StateFlow<PlayerState>
+    val playbackPositionMs: StateFlow<Long>
     fun connect()
     fun play(
         song: Song,

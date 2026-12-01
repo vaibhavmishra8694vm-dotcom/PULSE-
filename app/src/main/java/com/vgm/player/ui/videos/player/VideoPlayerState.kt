@@ -78,17 +78,30 @@ internal enum class ActivePlayerSheet {
 internal class VideoPlayerState(
     initialEngineType: EngineType,
     initialEngine: VideoEngine,
-    val context: Context,
-    val activity: Activity?,
+    context: Context,
+    activity: Activity?,
     val audioManager: AudioManager,
     val coroutineScope: CoroutineScope,
     val persistScope: CoroutineScope,
     val snackbarHostState: SnackbarHostState,
-    val videoDspController: ServiceAudioDspController,
     initialVideoId: Long,
     initialQueue: List<Video>,
     initialPreferences: VideoPreferences
 ) {
+    // Hold applicationContext so long-lived engine/persist references never retain an Activity.
+    val context: Context = context.applicationContext
+    var activity: Activity? = activity
+
+    var isDspInitialized: Boolean = false
+        private set
+    val videoDspController: ServiceAudioDspController by lazy(LazyThreadSafetyMode.NONE) {
+        isDspInitialized = true
+        ServiceAudioDspController()
+    }
+
+    var isSleepTimerInitialized: Boolean = false
+        private set
+
     var activeEngineType by mutableStateOf(initialEngineType)
     var engine by mutableStateOf(initialEngine)
     var lastWorkingEngine by mutableStateOf<EngineType?>(null)
@@ -205,16 +218,29 @@ internal class VideoPlayerState(
     var pendingReloadPlayWhenReady by mutableStateOf(true)
     var failedVideoIds by mutableStateOf<Set<Long>>(emptySet())
 
-    val sleepTimerManager: SleepTimerManager = SleepTimerManager(
-        scope = coroutineScope,
-        onStateUpdate = { transform -> sleepTimerState = transform(sleepTimerState) },
-        onTimerExpired = {
-            engine.pause()
-            showTransientFeedback(
-                VideoGestureFeedback.StatusBadge(context.getString(R.string.video_timer_expired))
-            )
+    val sleepTimerManager: SleepTimerManager by lazy(LazyThreadSafetyMode.NONE) {
+        isSleepTimerInitialized = true
+        SleepTimerManager(
+            scope = coroutineScope,
+            onStateUpdate = { transform -> sleepTimerState = transform(sleepTimerState) },
+            onTimerExpired = {
+                engine.pause()
+                showTransientFeedback(
+                    VideoGestureFeedback.StatusBadge(this.context.getString(R.string.video_timer_expired))
+                )
+            }
+        )
+    }
+
+    fun releaseNonEngineResources() {
+        if (isSleepTimerInitialized) {
+            runCatching { sleepTimerManager.cancel() }
         }
-    )
+        if (isDspInitialized) {
+            runCatching { videoDspController.release() }
+        }
+        activity = null
+    }
 
     val canGoPrevious: Boolean
         get() = selectPreviousVideoIndex(currentIndex, queue.size, repeatMode) != null
@@ -756,9 +782,9 @@ internal fun rememberVideoPlayerState(
         context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     }
     val snackbarHostState = remember { SnackbarHostState() }
-    val videoDspController = remember { ServiceAudioDspController() }
 
     val state = remember(initialVideoId, initialQueue) {
+        val appContext = context.applicationContext
         val initialVideo = initialQueue.firstOrNull { it.id == initialVideoId } ?: initialQueue.firstOrNull()
         val initialEngineType = VideoEngineFactory.resolveForVideo(
             preference = videoPreferences.enginePreference,
@@ -768,26 +794,26 @@ internal fun rememberVideoPlayerState(
             rememberedEngine = null
         )
         val initialEngine = VideoEngineFactory.create(
-            context = context,
+            context = appContext,
             type = initialEngineType,
             initialDecoderMode = videoPreferences.decoderMode
         )
         VideoPlayerState(
             initialEngineType = initialEngineType,
             initialEngine = initialEngine,
-            context = context,
+            context = appContext,
             activity = activity,
             audioManager = audioManager,
             coroutineScope = coroutineScope,
             persistScope = persistScope,
             snackbarHostState = snackbarHostState,
-            videoDspController = videoDspController,
             initialVideoId = initialVideoId,
             initialQueue = initialQueue,
             initialPreferences = videoPreferences
         )
     }
 
+    state.activity = activity
     state.videoPreferences = videoPreferences
     state.favoriteVideoIds = favoriteVideoIds
     state.onBack = onBack

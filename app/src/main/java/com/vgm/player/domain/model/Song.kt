@@ -16,7 +16,11 @@ data class Song(
     val sizeBytes: Long = 0L,
     val mimeType: String? = null,
     val bitrateBps: Int? = null,
-    val filePath: String? = null
+    val filePath: String? = null,
+    val albumId: Long = 0L,
+    val artistId: Long = 0L,
+    val folderPath: String = "",
+    val dateModifiedSeconds: Long = 0L
 ) {
     val formattedDuration: String
         get() = formatDuration(durationMs)

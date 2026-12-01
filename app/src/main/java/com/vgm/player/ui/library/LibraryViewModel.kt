@@ -8,11 +8,8 @@ import com.vgm.player.data.preferences.SearchHistoryRepository
 import com.vgm.player.data.preferences.SettingsPreferencesRepository
 import com.vgm.player.data.preferences.SortPreferencesRepository
 import com.vgm.player.data.repository.ListeningHistoryRepository
-import com.vgm.player.domain.model.AddToPlaylistOutcome
-import com.vgm.player.domain.model.Album
 import com.vgm.player.domain.model.AppSettings
 import com.vgm.player.domain.model.AppThemeMode
-import com.vgm.player.domain.model.Artist
 import com.vgm.player.domain.model.BlurIntensity
 import com.vgm.player.domain.model.DeviceFolder
 import com.vgm.player.domain.model.EqualizerPresetOption
@@ -59,7 +56,8 @@ class LibraryViewModel(
     private val searchHistoryRepository: SearchHistoryRepository? = null,
     private val playlistRepository: PlaylistRepository? = null,
     initialPermissionGranted: Boolean = false,
-    private val computeDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate
+    private val computeDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+    private val deferInitialBackgroundWork: Boolean = false
 ) : ViewModel() {
 
     private data class InternalControlState(
@@ -77,13 +75,18 @@ class LibraryViewModel(
         val statusSnackbarMessage: String? = null
     )
 
+    private data class ExtraUiData(
+        val settings: AppSettings,
+        val recentPlays: List<RecentPlayRecord>,
+        val listeningStats: ListeningStats,
+        val recentSearches: List<String>,
+        val playlists: List<Playlist>,
+        val firstRoomEmission: Boolean
+    )
+
     private val controlState = MutableStateFlow(
         InternalControlState(
-            permissionState = if (initialPermissionGranted) {
-                PermissionState.GRANTED
-            } else {
-                PermissionState.RATIONALE
-            }
+            permissionState = if (initialPermissionGranted) PermissionState.GRANTED else PermissionState.RATIONALE
         )
     )
 
@@ -92,9 +95,12 @@ class LibraryViewModel(
         .debounce { query -> if (query.isBlank()) 0L else 200L }
         .distinctUntilChanged()
 
+    private val catalogPipeline = LibraryCatalogPipeline()
     private var activeScanJob: Job? = null
+    private var hasStartedInitialBackgroundWork = false
 
     val playerState: StateFlow<PlayerState> = playerController.playerState
+    val playbackPositionMs: StateFlow<Long> = playerController.playbackPositionMs
 
     private val hasFirstRoomEmission = MutableStateFlow(false)
     private val librarySongsFlow = songRepository.observeSongs()
@@ -102,7 +108,6 @@ class LibraryViewModel(
     private val fallbackRecentSearches = MutableStateFlow<List<String>>(emptyList())
     private val recentSearchesFlow = searchHistoryRepository?.recentSearches ?: fallbackRecentSearches
     private val fallbackPlaylists = MutableStateFlow<List<Playlist>>(emptyList())
-    private var nextFallbackPlaylistId = 1L
     private val playlistsFlow = playlistRepository?.observePlaylists(librarySongsFlow) ?: fallbackPlaylists
     private val settingsFlow = settingsPreferencesRepository?.settings ?: flowOf(AppSettings())
     private val recentPlaysFlow = listeningHistoryRepository?.observeRecentPlays() ?: flowOf(emptyList())
@@ -110,36 +115,22 @@ class LibraryViewModel(
         librarySongsFlow.map { it.size }
     ) ?: librarySongsFlow.map { songs -> ListeningStats(totalTracksInLibrary = songs.size) }
 
-    private data class CatalogSnapshot(
-        val allSongs: List<Song>,
-        val likedSongIds: Set<Long>,
-        val likedCount: Int,
-        val allAlbums: List<Album>,
-        val allArtists: List<Artist>
-    )
-
-    private data class FilteredLibrarySnapshot(
-        val catalog: CatalogSnapshot,
-        val songs: List<Song>,
-        val searchSongs: List<Song>,
-        val albums: List<Album>,
-        val artists: List<Artist>,
-        val showFavoritesOnly: Boolean,
-        val debouncedQuery: String,
-        val sortOption: SortOption
+    private val secondaryActions = LibrarySecondaryActions(
+        scope = viewModelScope,
+        settingsPreferencesRepository = settingsPreferencesRepository,
+        listeningHistoryRepository = listeningHistoryRepository,
+        searchHistoryRepository = searchHistoryRepository,
+        playlistRepository = playlistRepository,
+        fallbackRecentSearches = fallbackRecentSearches,
+        fallbackPlaylists = fallbackPlaylists,
+        onStatusMessage = { msg -> controlState.update { it.copy(statusSnackbarMessage = msg) } }
     )
 
     private val catalogFlow = combine(
         librarySongsFlow,
         songRepository.observeLikedSongIds()
     ) { cachedSongs, likedIds ->
-        CatalogSnapshot(
-            allSongs = cachedSongs,
-            likedSongIds = likedIds,
-            likedCount = cachedSongs.count { it.id in likedIds },
-            allAlbums = buildAlbums(cachedSongs),
-            allArtists = buildArtists(cachedSongs)
-        )
+        catalogPipeline.computeCatalog(cachedSongs, likedIds)
     }.flowOn(computeDispatcher)
 
     private val showFavoritesOnlyFlow = controlState
@@ -152,82 +143,8 @@ class LibraryViewModel(
         debouncedSearchQuery,
         showFavoritesOnlyFlow
     ) { catalog, sortOption, debouncedQuery, showFavoritesOnly ->
-        val cachedSongs = catalog.allSongs
-        val likedIds = catalog.likedSongIds
-        val trimmedQuery = debouncedQuery.trim()
-        val scopedSongs = if (showFavoritesOnly) {
-            cachedSongs.filter { it.id in likedIds }
-        } else {
-            cachedSongs
-        }
-
-        val filteredSongs = if (trimmedQuery.isEmpty()) {
-            scopedSongs
-        } else {
-            scopedSongs.filter { song ->
-                song.title.contains(trimmedQuery, ignoreCase = true) ||
-                    song.artist.contains(trimmedQuery, ignoreCase = true) ||
-                    song.album.contains(trimmedQuery, ignoreCase = true)
-            }
-        }
-
-        val sortedSongs = sortSongs(filteredSongs, sortOption)
-
-        val searchMatchedSongs = if (trimmedQuery.isEmpty()) {
-            emptyList()
-        } else {
-            sortSongs(
-                cachedSongs.filter { song ->
-                    song.title.contains(trimmedQuery, ignoreCase = true) ||
-                        song.artist.contains(trimmedQuery, ignoreCase = true) ||
-                        song.album.contains(trimmedQuery, ignoreCase = true)
-                },
-                sortOption
-            )
-        }
-
-        val filteredAlbums = if (trimmedQuery.isEmpty()) {
-            catalog.allAlbums
-        } else {
-            catalog.allAlbums.filter { album ->
-                album.name.contains(trimmedQuery, ignoreCase = true) ||
-                    album.artist.contains(trimmedQuery, ignoreCase = true) ||
-                    album.songs.any { it.title.contains(trimmedQuery, ignoreCase = true) }
-            }
-        }
-
-        val filteredArtists = if (trimmedQuery.isEmpty()) {
-            catalog.allArtists
-        } else {
-            catalog.allArtists.filter { artist ->
-                artist.name.contains(trimmedQuery, ignoreCase = true) ||
-                    artist.songs.any {
-                        it.title.contains(trimmedQuery, ignoreCase = true) ||
-                            it.album.contains(trimmedQuery, ignoreCase = true)
-                    }
-            }
-        }
-
-        FilteredLibrarySnapshot(
-            catalog = catalog,
-            songs = sortedSongs,
-            searchSongs = searchMatchedSongs,
-            albums = filteredAlbums,
-            artists = filteredArtists,
-            showFavoritesOnly = showFavoritesOnly,
-            debouncedQuery = trimmedQuery,
-            sortOption = sortOption
-        )
+        catalogPipeline.computeFiltered(catalog, sortOption, debouncedQuery, showFavoritesOnly)
     }.flowOn(computeDispatcher)
-
-    private data class ExtraUiData(
-        val settings: AppSettings,
-        val recentPlays: List<RecentPlayRecord>,
-        val listeningStats: ListeningStats,
-        val recentSearches: List<String>,
-        val playlists: List<Playlist>,
-        val firstRoomEmission: Boolean
-    )
 
     private val secondaryExtraFlow = combine(
         recentSearchesFlow,
@@ -295,17 +212,14 @@ class LibraryViewModel(
             settings = extra.settings,
             recentPlays = extra.recentPlays,
             listeningStats = extra.listeningStats,
-            recentSearches = extra.recentSearches
+            recentSearches = extra.recentSearches,
+            alphabetIndexMap = filtered.alphabetIndexMap
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = LibraryUiState(
-            permissionState = if (initialPermissionGranted) {
-                PermissionState.GRANTED
-            } else {
-                PermissionState.RATIONALE
-            },
+            permissionState = if (initialPermissionGranted) PermissionState.GRANTED else PermissionState.RATIONALE,
             hasCompletedInitialLoad = false
         )
     )
@@ -320,10 +234,21 @@ class LibraryViewModel(
         )
 
     init {
-        if (initialPermissionGranted) {
-            playerController.connect()
-            rescanLibrary()
+        if (initialPermissionGranted && !deferInitialBackgroundWork) {
+            startDeferredStartupWorkIfNeeded()
         }
+    }
+
+    /**
+     * Starts non-critical background startup work (MediaController connection and incremental
+     * MediaStore rescan) after the first frame so Room cached songs render immediately on cold start.
+     */
+    fun startDeferredStartupWorkIfNeeded() {
+        if (hasStartedInitialBackgroundWork) return
+        if (controlState.value.permissionState != PermissionState.GRANTED) return
+        hasStartedInitialBackgroundWork = true
+        playerController.connect()
+        rescanLibrary()
     }
 
     fun syncPermissionStatus(isGranted: Boolean) {
@@ -336,11 +261,13 @@ class LibraryViewModel(
                     errorMessage = null
                 )
             }
+            hasStartedInitialBackgroundWork = true
             playerController.connect()
             rescanLibrary()
         } else if (!isGranted && current == PermissionState.GRANTED) {
             activeScanJob?.cancel()
             activeScanJob = null
+            hasStartedInitialBackgroundWork = false
             controlState.update {
                 it.copy(
                     permissionState = PermissionState.RATIONALE,
@@ -358,35 +285,23 @@ class LibraryViewModel(
     fun onPermissionResult(isGranted: Boolean) {
         if (isGranted) {
             controlState.update {
-                it.copy(
-                    permissionState = PermissionState.GRANTED,
-                    errorMessage = null
-                )
+                it.copy(permissionState = PermissionState.GRANTED, errorMessage = null)
             }
+            hasStartedInitialBackgroundWork = true
             playerController.connect()
             rescanLibrary()
         } else {
-            controlState.update {
-                it.copy(permissionState = PermissionState.DENIED)
-            }
+            controlState.update { it.copy(permissionState = PermissionState.DENIED) }
         }
     }
 
     fun rescanLibrary(showFeedbackSnackbar: Boolean = false) {
         if (controlState.value.permissionState != PermissionState.GRANTED) return
         if (activeScanJob?.isActive == true) return
-
         activeScanJob = viewModelScope.launch {
             controlState.update { it.copy(isRefreshing = true, errorMessage = null) }
             val result = songRepository.rescanDeviceAudio()
-            if (result.isSuccess) {
-                val validIds = runCatching {
-                    songRepository.observeSongs().first().map { it.id }.toSet()
-                }.getOrNull()
-                if (validIds != null) {
-                    playerController.reconcileLibrarySongs(validIds)
-                }
-            }
+            reconcileQueueAfterScan(result)
             controlState.update { state ->
                 result.fold(
                     onSuccess = { count ->
@@ -413,49 +328,41 @@ class LibraryViewModel(
         }
     }
 
-    fun onClearStatusSnackbar() {
-        controlState.update { it.copy(statusSnackbarMessage = null) }
-    }
-
-    fun onUpdateDisplayName(name: String) {
-        viewModelScope.launch {
-            settingsPreferencesRepository?.setDisplayName(name)
+    fun onClearCacheAndRescan() {
+        if (controlState.value.permissionState != PermissionState.GRANTED) return
+        activeScanJob?.cancel()
+        activeScanJob = viewModelScope.launch {
+            controlState.update { it.copy(isRefreshing = true, errorMessage = null) }
+            val result = songRepository.clearCacheAndRescan()
+            reconcileQueueAfterScan(result)
+            controlState.update { state ->
+                result.fold(
+                    onSuccess = { count ->
+                        state.copy(
+                            isRefreshing = false,
+                            hasCompletedInitialScan = true,
+                            statusSnackbarMessage = "Cache cleared • Found $count tracks"
+                        )
+                    },
+                    onFailure = { throwable ->
+                        state.copy(
+                            isRefreshing = false,
+                            hasCompletedInitialScan = true,
+                            errorMessage = throwable.localizedMessage ?: "Failed to rescan library"
+                        )
+                    }
+                )
+            }
         }
     }
 
-    fun onUpdateAvatarAccent(index: Int) {
-        viewModelScope.launch {
-            settingsPreferencesRepository?.setAvatarAccentIndex(index)
-        }
-    }
-
-    fun onSetGaplessPlayback(enabled: Boolean) {
-        viewModelScope.launch {
-            settingsPreferencesRepository?.setGaplessPlayback(enabled)
-        }
-    }
-
-    fun onSetCrossfadeSeconds(seconds: Int) {
-        viewModelScope.launch {
-            settingsPreferencesRepository?.setCrossfadeSeconds(seconds)
-        }
-    }
-
-    fun onSetAutoplaySimilarTracks(enabled: Boolean) {
-        viewModelScope.launch {
-            settingsPreferencesRepository?.setAutoplaySimilarTracks(enabled)
-        }
-    }
-
-    fun onSetAudioFocusAndHeadset(enabled: Boolean) {
-        viewModelScope.launch {
-            settingsPreferencesRepository?.setAudioFocusAndHeadset(enabled)
-        }
-    }
-
-    fun onSetPlaybackSpeed(speed: Float) {
-        viewModelScope.launch {
-            settingsPreferencesRepository?.setPlaybackSpeed(speed)
+    private suspend fun reconcileQueueAfterScan(result: Result<Int>) {
+        if (!result.isSuccess) return
+        val validIds = runCatching {
+            songRepository.observeSongs().first().mapTo(HashSet()) { it.id }
+        }.getOrNull()
+        if (validIds != null) {
+            playerController.reconcileLibrarySongs(validIds)
         }
     }
 
@@ -494,108 +401,50 @@ class LibraryViewModel(
         }
     }
 
-    fun onClearCacheAndRescan() {
-        if (controlState.value.permissionState != PermissionState.GRANTED) return
-        activeScanJob?.cancel()
-        activeScanJob = viewModelScope.launch {
-            controlState.update { it.copy(isRefreshing = true, errorMessage = null) }
-            val result = songRepository.clearCacheAndRescan()
-            if (result.isSuccess) {
-                val validIds = runCatching {
-                    songRepository.observeSongs().first().map { it.id }.toSet()
-                }.getOrNull()
-                if (validIds != null) {
-                    playerController.reconcileLibrarySongs(validIds)
-                }
-            }
-            controlState.update { state ->
-                result.fold(
-                    onSuccess = { count ->
-                        state.copy(
-                            isRefreshing = false,
-                            hasCompletedInitialScan = true,
-                            statusSnackbarMessage = "Cache cleared • Found $count tracks"
-                        )
-                    },
-                    onFailure = { throwable ->
-                        state.copy(
-                            isRefreshing = false,
-                            hasCompletedInitialScan = true,
-                            errorMessage = throwable.localizedMessage ?: "Failed to rescan library"
-                        )
-                    }
-                )
-            }
-        }
-    }
+    fun onClearStatusSnackbar() { controlState.update { it.copy(statusSnackbarMessage = null) } }
+    fun onUpdateDisplayName(name: String) = secondaryActions.updateDisplayName(name)
+    fun onUpdateAvatarAccent(index: Int) = secondaryActions.updateAvatarAccent(index)
+    fun onSetGaplessPlayback(enabled: Boolean) = secondaryActions.setGaplessPlayback(enabled)
+    fun onSetCrossfadeSeconds(seconds: Int) = secondaryActions.setCrossfadeSeconds(seconds)
+    fun onSetAutoplaySimilarTracks(enabled: Boolean) = secondaryActions.setAutoplaySimilarTracks(enabled)
+    fun onSetAudioFocusAndHeadset(enabled: Boolean) = secondaryActions.setAudioFocusAndHeadset(enabled)
+    fun onSetPlaybackSpeed(speed: Float) = secondaryActions.setPlaybackSpeed(speed)
+    fun onSetThemeMode(mode: AppThemeMode) = secondaryActions.setThemeMode(mode)
+    fun onSetDynamicSystemColors(enabled: Boolean) = secondaryActions.setDynamicSystemColors(enabled)
+    fun onSetBlurIntensity(intensity: BlurIntensity) = secondaryActions.setBlurIntensity(intensity)
+    fun onSetDynamicAlbumArtColors(enabled: Boolean) = secondaryActions.setDynamicAlbumArtColors(enabled)
+    fun onSetKeepScreenOnNowPlaying(enabled: Boolean) = secondaryActions.setKeepScreenOnNowPlaying(enabled)
+    fun onSetPrivateSession(enabled: Boolean) = secondaryActions.setPrivateSession(enabled)
+    fun onSetEqualizerEnabled(enabled: Boolean) = secondaryActions.setEqualizerEnabled(enabled)
+    fun onSelectEqualizerPreset(preset: EqualizerPresetOption) = secondaryActions.selectEqualizerPreset(preset)
+    fun onSetEqualizerBandLevel(bandIndex: Int, levelMb: Int) = secondaryActions.setEqualizerBandLevel(bandIndex, levelMb)
+    fun onSetBassBoostStrength(strength: Int) = secondaryActions.setBassBoostStrength(strength)
+    fun onClearListeningHistoryAndStats() = secondaryActions.clearListeningHistoryAndStats()
+    fun onCommitRecentSearch(query: String = controlState.value.searchQuery) = secondaryActions.commitRecentSearch(query)
+    fun onRemoveRecentSearch(query: String) = secondaryActions.removeRecentSearch(query)
+    fun onClearRecentSearches() = secondaryActions.clearRecentSearches()
+    fun onCreatePlaylist(name: String) = secondaryActions.createPlaylist(name)
+    fun onRenamePlaylist(playlistId: Long, newName: String) = secondaryActions.renamePlaylist(playlistId, newName)
+    fun onDeletePlaylist(playlist: Playlist) = secondaryActions.deletePlaylist(playlist)
+    fun onAddSongToPlaylist(playlistId: Long, song: Song) = secondaryActions.addSongToPlaylist(playlistId, song)
+    fun onCreatePlaylistAndAddSong(name: String, song: Song) = secondaryActions.createPlaylistAndAddSong(name, song)
+    fun onReorderPlaylistSongs(playlistId: Long, orderedSongIds: List<Long>) = secondaryActions.reorderPlaylistSongs(playlistId, orderedSongIds)
+    suspend fun removeSongFromPlaylist(playlistId: Long, song: Song): RemovedPlaylistSong? = secondaryActions.removeSongFromPlaylist(playlistId, song)
+    fun onRestoreSongToPlaylist(removed: RemovedPlaylistSong) = secondaryActions.restoreSongToPlaylist(removed)
 
-    fun onSetThemeMode(mode: AppThemeMode) {
-        viewModelScope.launch {
-            settingsPreferencesRepository?.setThemeMode(mode)
-        }
+    fun onOpenSearch() { controlState.update { it.copy(isSearchExpanded = true) } }
+    fun onCloseSearch() {
+        rawSearchQuery.value = ""
+        controlState.update { it.copy(isSearchExpanded = false, searchQuery = "") }
     }
-
-    fun onSetDynamicSystemColors(enabled: Boolean) {
-        viewModelScope.launch {
-            settingsPreferencesRepository?.setDynamicSystemColors(enabled)
-        }
+    fun onSearchQueryChange(query: String) {
+        rawSearchQuery.value = query
+        controlState.update { it.copy(searchQuery = query) }
     }
-
-    fun onSetBlurIntensity(intensity: BlurIntensity) {
-        viewModelScope.launch {
-            settingsPreferencesRepository?.setBlurIntensity(intensity)
-        }
-    }
-
-    fun onSetDynamicAlbumArtColors(enabled: Boolean) {
-        viewModelScope.launch {
-            settingsPreferencesRepository?.setDynamicAlbumArtColors(enabled)
-        }
-    }
-
-    fun onSetKeepScreenOnNowPlaying(enabled: Boolean) {
-        viewModelScope.launch {
-            settingsPreferencesRepository?.setKeepScreenOnNowPlaying(enabled)
-        }
-    }
-
-    fun onSetPrivateSession(enabled: Boolean) {
-        viewModelScope.launch {
-            settingsPreferencesRepository?.setPrivateSession(enabled)
-        }
-    }
-
-    fun onSetEqualizerEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            settingsPreferencesRepository?.setEqualizerEnabled(enabled)
-        }
-    }
-
-    fun onSelectEqualizerPreset(preset: EqualizerPresetOption) {
-        viewModelScope.launch {
-            settingsPreferencesRepository?.setEqualizerPreset(preset)
-        }
-    }
-
-    fun onSetEqualizerBandLevel(bandIndex: Int, levelMb: Int) {
-        viewModelScope.launch {
-            settingsPreferencesRepository?.setEqualizerBandLevel(bandIndex, levelMb)
-        }
-    }
-
-    fun onSetBassBoostStrength(strength: Int) {
-        viewModelScope.launch {
-            settingsPreferencesRepository?.setBassBoostStrength(strength)
-        }
-    }
-
-    fun onClearListeningHistoryAndStats() {
-        viewModelScope.launch {
-            listeningHistoryRepository?.clearAllHistoryAndStats()
-            controlState.update {
-                it.copy(statusSnackbarMessage = "Listening history and stats cleared")
-            }
-        }
+    fun onSortOptionChange(option: SortOption) { viewModelScope.launch { sortPreferencesRepository.setSortOption(option) } }
+    fun onToggleFavoritesFilter(showFavoritesOnly: Boolean) { controlState.update { it.copy(showFavoritesOnly = showFavoritesOnly) } }
+    fun onToggleFavorite(song: Song, onResult: (Boolean) -> Unit = {}) {
+        viewModelScope.launch { onResult(songRepository.toggleLikeSong(song.id)) }
     }
 
     fun onPlayRecentRecord(record: RecentPlayRecord) {
@@ -621,94 +470,21 @@ class LibraryViewModel(
         playerController.play(matched, library, "Most Played")
     }
 
-    fun onOpenSearch() {
-        controlState.update { it.copy(isSearchExpanded = true) }
-    }
-
-    fun onCloseSearch() {
-        rawSearchQuery.value = ""
-        controlState.update { it.copy(isSearchExpanded = false, searchQuery = "") }
-    }
-
-    fun onSearchQueryChange(query: String) {
-        rawSearchQuery.value = query
-        controlState.update { it.copy(searchQuery = query) }
-    }
-
-    fun onCommitRecentSearch(query: String = controlState.value.searchQuery) {
-        val cleaned = query.trim()
-        if (cleaned.length < 2) return
-        viewModelScope.launch {
-            if (searchHistoryRepository != null) {
-                searchHistoryRepository.addSearchQuery(cleaned)
-            } else {
-                fallbackRecentSearches.update { current ->
-                    val updated = current.filterNot { it.equals(cleaned, ignoreCase = true) }
-                    (listOf(cleaned) + updated).take(10)
-                }
-            }
+    fun onSongClick(song: Song, queue: List<Song> = uiState.value.songs, playbackSource: String? = null) {
+        val state = uiState.value
+        val resolvedSource = playbackSource ?: when {
+            state.debouncedQuery.isNotBlank() -> "Search Results"
+            state.showFavoritesOnly -> "Favorites"
+            else -> PlayerState.DEFAULT_PLAYBACK_SOURCE
         }
-    }
-
-    fun onRemoveRecentSearch(query: String) {
-        viewModelScope.launch {
-            if (searchHistoryRepository != null) {
-                searchHistoryRepository.removeSearchQuery(query)
-            } else {
-                fallbackRecentSearches.update { current ->
-                    current.filterNot { it.equals(query, ignoreCase = true) }
-                }
-            }
-        }
-    }
-
-    fun onClearRecentSearches() {
-        viewModelScope.launch {
-            if (searchHistoryRepository != null) {
-                searchHistoryRepository.clearSearchHistory()
-            } else {
-                fallbackRecentSearches.value = emptyList()
-            }
-        }
-    }
-
-    fun onSortOptionChange(option: SortOption) {
-        viewModelScope.launch {
-            sortPreferencesRepository.setSortOption(option)
-        }
-    }
-
-    fun onToggleFavoritesFilter(showFavoritesOnly: Boolean) {
-        controlState.update { it.copy(showFavoritesOnly = showFavoritesOnly) }
-    }
-
-    fun onToggleFavorite(song: Song, onResult: (Boolean) -> Unit = {}) {
-        viewModelScope.launch {
-            val isNowLiked = songRepository.toggleLikeSong(song.id)
-            onResult(isNowLiked)
-        }
-    }
-
-    fun onSongClick(
-        song: Song,
-        queue: List<Song> = uiState.value.songs,
-        playbackSource: String? = null
-    ) {
-        val resolvedSource = playbackSource ?: resolveActiveSongsContextSource()
         playerController.play(song, queue, resolvedSource)
     }
 
-    fun onPlayAll(
-        songs: List<Song>,
-        playbackSource: String = PlayerState.DEFAULT_PLAYBACK_SOURCE
-    ) {
-        if (songs.isEmpty()) return
-        playerController.play(songs.first(), songs, playbackSource)
+    fun onPlayAll(songs: List<Song>, playbackSource: String = PlayerState.DEFAULT_PLAYBACK_SOURCE) {
+        if (songs.isNotEmpty()) playerController.play(songs.first(), songs, playbackSource)
     }
 
-    fun pauseMusicPlayback() {
-        playerController.pause()
-    }
+    fun pauseMusicPlayback() = playerController.pause()
 
     fun onShuffleAll() {
         val state = uiState.value
@@ -716,8 +492,7 @@ class LibraryViewModel(
         val pool = if (useFavorites) state.songs else state.allSongs.ifEmpty { state.songs }
         if (pool.isEmpty()) return
         val shuffled = pool.shuffled()
-        val source = if (useFavorites) "Favorites" else "Shuffle All"
-        playerController.play(shuffled.first(), shuffled, source)
+        playerController.play(shuffled.first(), shuffled, if (useFavorites) "Favorites" else "Shuffle All")
     }
 
     fun onPlayPlaylist(playlist: Playlist, shuffle: Boolean = false) {
@@ -727,197 +502,17 @@ class LibraryViewModel(
     }
 
     fun onPlayPlaylistSong(playlist: Playlist, song: Song) {
-        if (playlist.songs.isEmpty()) return
-        playerController.play(song, playlist.songs, playlist.name)
-    }
-
-    fun onCreatePlaylist(name: String) {
-        val trimmed = name.trim()
-        if (trimmed.isEmpty()) return
-        viewModelScope.launch {
-            if (playlistRepository != null) {
-                playlistRepository.createPlaylist(trimmed)
-            } else {
-                val created = Playlist(
-                    id = nextFallbackPlaylistId++,
-                    name = trimmed,
-                    createdAt = System.currentTimeMillis(),
-                    songs = emptyList()
-                )
-                fallbackPlaylists.update { listOf(created) + it }
-            }
-            controlState.update {
-                it.copy(statusSnackbarMessage = "Created \"$trimmed\"")
-            }
-        }
-    }
-
-    fun onRenamePlaylist(playlistId: Long, newName: String) {
-        val trimmed = newName.trim()
-        if (trimmed.isEmpty()) return
-        viewModelScope.launch {
-            if (playlistRepository != null) {
-                playlistRepository.renamePlaylist(playlistId, trimmed)
-            } else {
-                fallbackPlaylists.update { list ->
-                    list.map { if (it.id == playlistId) it.copy(name = trimmed) else it }
-                }
-            }
-            controlState.update {
-                it.copy(statusSnackbarMessage = "Renamed to \"$trimmed\"")
-            }
-        }
-    }
-
-    fun onDeletePlaylist(playlist: Playlist) {
-        viewModelScope.launch {
-            if (playlistRepository != null) {
-                playlistRepository.deletePlaylist(playlist.id)
-            } else {
-                fallbackPlaylists.update { list -> list.filterNot { it.id == playlist.id } }
-            }
-            controlState.update {
-                it.copy(statusSnackbarMessage = "Deleted \"${playlist.name}\"")
-            }
-        }
-    }
-
-    fun onAddSongToPlaylist(playlistId: Long, song: Song) {
-        viewModelScope.launch {
-            if (playlistRepository != null) {
-                val result = playlistRepository.addSongToPlaylist(playlistId, song.id) ?: return@launch
-                val msg = when (result.outcome) {
-                    AddToPlaylistOutcome.ADDED -> "Added to ${result.playlistName}"
-                    AddToPlaylistOutcome.ALREADY_EXISTS -> "Already in ${result.playlistName}"
-                    AddToPlaylistOutcome.PLAYLIST_NOT_FOUND -> return@launch
-                }
-                controlState.update { it.copy(statusSnackbarMessage = msg) }
-            } else {
-                var feedbackMsg: String? = null
-                fallbackPlaylists.update { list ->
-                    list.map { pl ->
-                        if (pl.id != playlistId) {
-                            pl
-                        } else if (pl.songs.any { it.id == song.id }) {
-                            feedbackMsg = "Already in ${pl.name}"
-                            pl
-                        } else {
-                            feedbackMsg = "Added to ${pl.name}"
-                            pl.copy(songs = pl.songs + song)
-                        }
-                    }
-                }
-                feedbackMsg?.let { msg ->
-                    controlState.update { it.copy(statusSnackbarMessage = msg) }
-                }
-            }
-        }
-    }
-
-    fun onCreatePlaylistAndAddSong(name: String, song: Song) {
-        val trimmed = name.trim()
-        if (trimmed.isEmpty()) return
-        viewModelScope.launch {
-            if (playlistRepository != null) {
-                playlistRepository.createPlaylistAndAddSong(trimmed, song.id)
-            } else {
-                val created = Playlist(
-                    id = nextFallbackPlaylistId++,
-                    name = trimmed,
-                    createdAt = System.currentTimeMillis(),
-                    songs = listOf(song)
-                )
-                fallbackPlaylists.update { listOf(created) + it }
-            }
-            controlState.update {
-                it.copy(statusSnackbarMessage = "Added to $trimmed")
-            }
-        }
-    }
-
-    fun onReorderPlaylistSongs(playlistId: Long, orderedSongIds: List<Long>) {
-        viewModelScope.launch {
-            if (playlistRepository != null) {
-                playlistRepository.reorderPlaylistSongs(playlistId, orderedSongIds)
-            } else {
-                fallbackPlaylists.update { list ->
-                    list.map { pl ->
-                        if (pl.id != playlistId) {
-                            pl
-                        } else {
-                            val byId = pl.songs.associateBy { it.id }
-                            pl.copy(songs = orderedSongIds.mapNotNull { byId[it] })
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    suspend fun removeSongFromPlaylist(playlistId: Long, song: Song): RemovedPlaylistSong? {
-        if (playlistRepository != null) {
-            return playlistRepository.removeSongFromPlaylist(playlistId, song)
-        }
-        var removed: RemovedPlaylistSong? = null
-        fallbackPlaylists.update { list ->
-            list.map { pl ->
-                if (pl.id != playlistId) {
-                    pl
-                } else {
-                    val idx = pl.songs.indexOfFirst { it.id == song.id }
-                    if (idx < 0) {
-                        pl
-                    } else {
-                        removed = RemovedPlaylistSong(pl.id, pl.name, song, idx)
-                        pl.copy(songs = pl.songs.filterNot { it.id == song.id })
-                    }
-                }
-            }
-        }
-        return removed
-    }
-
-    fun onRestoreSongToPlaylist(removed: RemovedPlaylistSong) {
-        viewModelScope.launch {
-            if (playlistRepository != null) {
-                playlistRepository.restoreSongToPlaylist(removed)
-            } else {
-                fallbackPlaylists.update { list ->
-                    list.map { pl ->
-                        if (pl.id != removed.playlistId) {
-                            pl
-                        } else {
-                            val mutable = pl.songs.filterNot { it.id == removed.song.id }.toMutableList()
-                            mutable.add(removed.originalPosition.coerceIn(0, mutable.size), removed.song)
-                            pl.copy(songs = mutable)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private fun resolveActiveSongsContextSource(): String {
-        val state = uiState.value
-        return when {
-            state.debouncedQuery.isNotBlank() -> "Search Results"
-            state.showFavoritesOnly -> "Favorites"
-            else -> PlayerState.DEFAULT_PLAYBACK_SOURCE
-        }
+        if (playlist.songs.isNotEmpty()) playerController.play(song, playlist.songs, playlist.name)
     }
 
     fun onPlayNext(song: Song) {
         playerController.playNext(song)
-        controlState.update {
-            it.copy(queueFeedback = QueueFeedback(song.title, QueueFeedbackType.PLAY_NEXT))
-        }
+        controlState.update { it.copy(queueFeedback = QueueFeedback(song.title, QueueFeedbackType.PLAY_NEXT)) }
     }
 
     fun onAddToQueue(song: Song) {
         playerController.addToQueue(song)
-        controlState.update {
-            it.copy(queueFeedback = QueueFeedback(song.title, QueueFeedbackType.ADDED_TO_QUEUE))
-        }
+        controlState.update { it.copy(queueFeedback = QueueFeedback(song.title, QueueFeedbackType.ADDED_TO_QUEUE)) }
     }
 
     fun onShowSongInfo(song: Song) {
@@ -925,40 +520,21 @@ class LibraryViewModel(
         viewModelScope.launch {
             val enriched = songRepository.enrichSongMetadata(song)
             controlState.update { current ->
-                if (current.songForInfoDialog?.id == song.id) {
-                    current.copy(songForInfoDialog = enriched)
-                } else {
-                    current
-                }
+                if (current.songForInfoDialog?.id == song.id) current.copy(songForInfoDialog = enriched) else current
             }
         }
     }
 
-    fun onDismissSongInfo() {
-        controlState.update { it.copy(songForInfoDialog = null) }
-    }
+    fun onDismissSongInfo() { controlState.update { it.copy(songForInfoDialog = null) } }
 
-    fun onSongDeletedFromDevice(
-        song: Song,
-        successMessage: String = "Song deleted"
-    ) {
+    fun onSongDeletedFromDevice(song: Song, successMessage: String = "Song deleted") {
         playerController.removeSongFromQueuePermanently(song.id)
         viewModelScope.launch {
             songRepository.purgeDeletedSong(song.id)
-            if (playlistRepository == null) {
-                fallbackPlaylists.update { list ->
-                    list.map { playlist ->
-                        playlist.copy(songs = playlist.songs.filterNot { it.id == song.id })
-                    }
-                }
-            }
+            secondaryActions.purgeFallbackPlaylistsForDeletedSong(song.id)
             controlState.update { current ->
                 current.copy(
-                    songForInfoDialog = if (current.songForInfoDialog?.id == song.id) {
-                        null
-                    } else {
-                        current.songForInfoDialog
-                    },
+                    songForInfoDialog = if (current.songForInfoDialog?.id == song.id) null else current.songForInfoDialog,
                     statusSnackbarMessage = successMessage
                 )
             }
@@ -969,163 +545,27 @@ class LibraryViewModel(
         controlState.update { it.copy(statusSnackbarMessage = failureMessage) }
     }
 
-    fun onClearQueueFeedback() {
-        controlState.update { it.copy(queueFeedback = null) }
-    }
-
-    fun onTogglePlayPause() {
-        playerController.togglePlayPause()
-    }
-
-    fun onNextTrack() {
-        playerController.next()
-    }
-
-    fun onPreviousTrack() {
-        playerController.previous()
-    }
-
-    fun onSeekTo(positionMs: Long) {
-        playerController.seekTo(positionMs)
-    }
-
-    fun onStopPlayback() {
-        playerController.stop()
-    }
-
-    fun onToggleShuffle() {
-        playerController.toggleShuffle()
-    }
-
-    fun onCycleRepeatMode() {
-        playerController.cycleRepeatMode()
-    }
-
-    fun onPlayQueueItem(queueId: Long) {
-        playerController.playQueueItem(queueId)
-    }
-
-    fun onMoveQueueItem(fromOrderedIndex: Int, toOrderedIndex: Int) {
-        playerController.moveQueueItem(fromOrderedIndex, toOrderedIndex)
-    }
-
-    fun onRemoveQueueItem(queueId: Long): RemovedQueueItem? {
-        return playerController.removeQueueItem(queueId)
-    }
-
-    fun onRestoreQueueItem(removed: RemovedQueueItem) {
-        playerController.restoreQueueItem(removed)
-    }
-
-    fun onClearQueue() {
-        playerController.clearQueue()
-    }
-
-    fun onSetSleepTimerMinutes(minutes: Int) {
-        playerController.setSleepTimerMinutes(minutes)
-    }
-
-    fun onSetSleepTimerEndOfTrack() {
-        playerController.setSleepTimerEndOfTrack()
-    }
-
-    fun onCancelSleepTimer() {
-        playerController.cancelSleepTimer()
-    }
-
-    fun onSelectAudioOutputDevice(deviceId: Int?) {
-        playerController.setAudioOutputDevice(deviceId)
-    }
-
-    suspend fun loadLyrics(song: Song): SongLyrics {
-        return lyricsLoader?.loadLyrics(song) ?: SongLyrics.None
-    }
-
-    fun persistPlaybackState() {
-        playerController.persistCurrentState()
-    }
-
-    fun refreshPlaybackPosition() {
-        playerController.refreshPosition()
-    }
-
-    fun clearPlaybackError() {
-        playerController.clearError()
-    }
-
-    private fun sortSongs(songs: List<Song>, option: SortOption): List<Song> {
-        return when (option) {
-            SortOption.TITLE_ASC -> songs.sortedBy { it.title.lowercase() }
-            SortOption.TITLE_DESC -> songs.sortedByDescending { it.title.lowercase() }
-            SortOption.ARTIST -> songs.sortedWith(
-                compareBy<Song> { it.artist.lowercase() }
-                    .thenBy { it.album.lowercase() }
-                    .thenBy { it.title.lowercase() }
-            )
-            SortOption.ALBUM -> songs.sortedWith(
-                compareBy<Song> { it.album.lowercase() }
-                    .thenBy { it.title.lowercase() }
-            )
-            SortOption.DATE_ADDED -> songs.sortedWith(
-                compareByDescending<Song> { it.dateAddedSeconds }
-                    .thenBy { it.title.lowercase() }
-            )
-            SortOption.DURATION -> songs.sortedWith(
-                compareByDescending<Song> { it.durationMs }
-                    .thenBy { it.title.lowercase() }
-            )
-        }
-    }
-
-    private fun buildAlbums(songs: List<Song>): List<Album> {
-        if (songs.isEmpty()) return emptyList()
-        return songs
-            .groupBy { it.album.trim().ifBlank { "Unknown Album" }.lowercase() }
-            .map { (normalizedKey, groupSongs) ->
-                val sortedSongs = groupSongs.sortedBy { it.title.lowercase() }
-                val displayName = sortedSongs.first().album.trim().ifBlank { "Unknown Album" }
-                val distinctArtists = sortedSongs.map { it.artist }.distinct()
-                val albumArtist = if (distinctArtists.size == 1) {
-                    distinctArtists.first()
-                } else {
-                    "Various Artists"
-                }
-                val coverArt = sortedSongs.firstNotNullOfOrNull { it.albumArtUri }
-                Album(
-                    key = normalizedKey,
-                    name = displayName,
-                    artist = albumArtist,
-                    albumArtUri = coverArt,
-                    songs = sortedSongs
-                )
-            }
-            .sortedBy { it.name.lowercase() }
-    }
-
-    private fun buildArtists(songs: List<Song>): List<Artist> {
-        if (songs.isEmpty()) return emptyList()
-        return songs
-            .groupBy { it.artist.trim().ifBlank { "Unknown Artist" }.lowercase() }
-            .map { (normalizedKey, groupSongs) ->
-                val sortedSongs = groupSongs.sortedWith(
-                    compareBy<Song> { it.album.lowercase() }.thenBy { it.title.lowercase() }
-                )
-                val displayName = sortedSongs.first().artist.trim().ifBlank { "Unknown Artist" }
-                val avatarArt = sortedSongs.firstNotNullOfOrNull { it.albumArtUri }
-                val albumCount = sortedSongs
-                    .map { it.album.trim().ifBlank { "Unknown Album" }.lowercase() }
-                    .distinct()
-                    .size
-                Artist(
-                    key = normalizedKey,
-                    name = displayName,
-                    avatarUri = avatarArt,
-                    albumCount = albumCount,
-                    songs = sortedSongs
-                )
-            }
-            .sortedBy { it.name.lowercase() }
-    }
+    fun onClearQueueFeedback() { controlState.update { it.copy(queueFeedback = null) } }
+    fun onTogglePlayPause() = playerController.togglePlayPause()
+    fun onNextTrack() = playerController.next()
+    fun onPreviousTrack() = playerController.previous()
+    fun onSeekTo(positionMs: Long) = playerController.seekTo(positionMs)
+    fun onStopPlayback() = playerController.stop()
+    fun onToggleShuffle() = playerController.toggleShuffle()
+    fun onCycleRepeatMode() = playerController.cycleRepeatMode()
+    fun onPlayQueueItem(queueId: Long) = playerController.playQueueItem(queueId)
+    fun onMoveQueueItem(fromOrderedIndex: Int, toOrderedIndex: Int) = playerController.moveQueueItem(fromOrderedIndex, toOrderedIndex)
+    fun onRemoveQueueItem(queueId: Long): RemovedQueueItem? = playerController.removeQueueItem(queueId)
+    fun onRestoreQueueItem(removed: RemovedQueueItem) = playerController.restoreQueueItem(removed)
+    fun onClearQueue() = playerController.clearQueue()
+    fun onSetSleepTimerMinutes(minutes: Int) = playerController.setSleepTimerMinutes(minutes)
+    fun onSetSleepTimerEndOfTrack() = playerController.setSleepTimerEndOfTrack()
+    fun onCancelSleepTimer() = playerController.cancelSleepTimer()
+    fun onSelectAudioOutputDevice(deviceId: Int?) = playerController.setAudioOutputDevice(deviceId)
+    suspend fun loadLyrics(song: Song): SongLyrics = lyricsLoader?.loadLyrics(song) ?: SongLyrics.None
+    fun persistPlaybackState() = playerController.persistCurrentState()
+    fun refreshPlaybackPosition() = playerController.refreshPosition()
+    fun clearPlaybackError() = playerController.clearError()
 
     companion object {
         fun provideFactory(
@@ -1151,7 +591,8 @@ class LibraryViewModel(
                     searchHistoryRepository = searchHistoryRepository,
                     playlistRepository = playlistRepository,
                     initialPermissionGranted = initialPermissionGranted,
-                    computeDispatcher = Dispatchers.Default
+                    computeDispatcher = Dispatchers.Default,
+                    deferInitialBackgroundWork = true
                 ) as T
             }
         }

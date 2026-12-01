@@ -25,7 +25,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         VideoHistoryEntity::class,
         NetworkStreamEntity::class
     ],
-    version = 10,
+    version = 11,
     exportSchema = true
 )
 abstract class VgmDatabase : RoomDatabase() {
@@ -210,6 +210,32 @@ abstract class VgmDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `songs` ADD COLUMN `albumId` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `songs` ADD COLUMN `artistId` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `songs` ADD COLUMN `folderPath` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `songs` ADD COLUMN `dateModifiedSeconds` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `videos` ADD COLUMN `dateModifiedSeconds` INTEGER NOT NULL DEFAULT 0")
+
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_songs_albumId` ON `songs` (`albumId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_songs_artistId` ON `songs` (`artistId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_songs_dateAddedSeconds` ON `songs` (`dateAddedSeconds`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_songs_folderPath` ON `songs` (`folderPath`)")
+
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_playback_history_songId` ON `playback_history` (`songId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_playback_history_playedAtMs` ON `playback_history` (`playedAtMs`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_song_play_stats_lastPlayedAtMs` ON `song_play_stats` (`lastPlayedAtMs`)")
+
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_playlist_songs_playlistId_position` ON `playlist_songs` (`playlistId`, `position`)")
+
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_videos_folderPath` ON `videos` (`folderPath`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_videos_dateAddedSeconds` ON `videos` (`dateAddedSeconds`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_video_favorites_favoritedAtMs` ON `video_favorites` (`favoritedAtMs`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_video_history_lastPlayedAt` ON `video_history` (`lastPlayedAt`)")
+            }
+        }
+
         @Volatile
         private var INSTANCE: VgmDatabase? = null
 
@@ -226,7 +252,8 @@ abstract class VgmDatabase : RoomDatabase() {
                         MIGRATION_6_7,
                         MIGRATION_7_8,
                         MIGRATION_8_9,
-                        MIGRATION_9_10
+                        MIGRATION_9_10,
+                        MIGRATION_10_11
                     )
                     .build()
                     .also { INSTANCE = it }

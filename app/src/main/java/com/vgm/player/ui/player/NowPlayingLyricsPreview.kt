@@ -27,17 +27,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vgm.player.R
 import com.vgm.player.data.lyrics.LrcParser
 import com.vgm.player.domain.model.SongLyrics
 import com.vgm.player.ui.components.GlassSurface
+import kotlinx.coroutines.flow.StateFlow
 
 @Composable
 internal fun LyricsPreviewCard(
     lyrics: SongLyrics,
-    positionMs: Long,
+    fallbackPositionMs: Long,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    playbackPositionMsFlow: StateFlow<Long>? = null
 ) {
     val cardShape = RoundedCornerShape(20.dp)
 
@@ -120,34 +123,48 @@ internal fun LyricsPreviewCard(
                 }
 
                 is SongLyrics.Synced -> {
-                    val activeIndex = LrcParser.findActiveLineIndex(lyrics.lines, positionMs)
-                    val primaryIndex = if (activeIndex >= 0) activeIndex else 0
-                    val primaryLine = lyrics.lines.getOrNull(primaryIndex)?.text.orEmpty()
-                    val nextLine = lyrics.lines.getOrNull(primaryIndex + 1)?.text
-
-                    Text(
-                        text = primaryLine,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            lineHeight = 22.sp
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("now_playing_lyrics_active_line")
+                    SyncedLyricsPreviewText(
+                        lyrics = lyrics,
+                        fallbackPositionMs = fallbackPositionMs,
+                        playbackPositionMsFlow = playbackPositionMsFlow
                     )
-
-                    if (!nextLine.isNullOrBlank()) {
-                        Text(
-                            text = nextLine,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SyncedLyricsPreviewText(
+    lyrics: SongLyrics.Synced,
+    fallbackPositionMs: Long,
+    playbackPositionMsFlow: StateFlow<Long>?
+) {
+    val livePositionMs = playbackPositionMsFlow?.collectAsStateWithLifecycle()?.value ?: fallbackPositionMs
+    val activeIndex = LrcParser.findActiveLineIndex(lyrics.lines, livePositionMs)
+    val primaryIndex = if (activeIndex >= 0) activeIndex else 0
+    val primaryLine = lyrics.lines.getOrNull(primaryIndex)?.text.orEmpty()
+    val nextLine = lyrics.lines.getOrNull(primaryIndex + 1)?.text
+
+    Text(
+        text = primaryLine,
+        style = MaterialTheme.typography.titleMedium.copy(
+            fontWeight = FontWeight.Bold,
+            lineHeight = 22.sp
+        ),
+        color = MaterialTheme.colorScheme.onSurface,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.testTag("now_playing_lyrics_active_line")
+    )
+
+    if (!nextLine.isNullOrBlank()) {
+        Text(
+            text = nextLine,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

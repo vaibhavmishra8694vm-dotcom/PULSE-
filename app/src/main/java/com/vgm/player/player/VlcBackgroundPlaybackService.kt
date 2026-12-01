@@ -62,6 +62,9 @@ class VlcBackgroundPlaybackService : Service() {
     private lateinit var notificationManager: NotificationManager
     private var audioFocusRequest: AudioFocusRequest? = null
     private var noisyReceiverRegistered = false
+    private val wakeLockHelper by lazy(LazyThreadSafetyMode.NONE) {
+        PlaybackWakeLockHelper(this, "vgmplayer:video_bg_vlc")
+    }
 
     private val noisyReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -89,6 +92,7 @@ class VlcBackgroundPlaybackService : Service() {
             when (event.type) {
                 MediaPlayer.Event.Playing -> {
                     desiredPlaying = true
+                    wakeLockHelper.setPlaying(true)
                     runCatching {
                         mediaPlayer?.rate = playbackSpeed.coerceIn(0.25f, 8.0f)
                         mediaPlayer?.volume = if (isMuted) 0 else 100
@@ -98,6 +102,7 @@ class VlcBackgroundPlaybackService : Service() {
 
                 MediaPlayer.Event.Paused -> {
                     desiredPlaying = false
+                    wakeLockHelper.setPlaying(false)
                     updateNotification()
                 }
 
@@ -107,6 +112,7 @@ class VlcBackgroundPlaybackService : Service() {
                 }
 
                 MediaPlayer.Event.EndReached -> {
+                    wakeLockHelper.setPlaying(false)
                     handleTrackEnded()
                 }
 
@@ -281,6 +287,7 @@ class VlcBackgroundPlaybackService : Service() {
 
     private fun pausePlayback() {
         desiredPlaying = false
+        wakeLockHelper.setPlaying(false)
         abandonAudioFocusAndUnregisterNoisy()
         runCatching {
             if (mediaPlayer?.isPlaying == true) {
@@ -340,6 +347,7 @@ class VlcBackgroundPlaybackService : Service() {
 
     internal fun stopBackgroundPlayback() {
         desiredPlaying = false
+        wakeLockHelper.release()
         abandonAudioFocusAndUnregisterNoisy()
         runCatching { mediaPlayer?.stop() }
         runCatching { mediaPlayer?.media = null }
@@ -487,6 +495,7 @@ class VlcBackgroundPlaybackService : Service() {
     }
 
     override fun onDestroy() {
+        wakeLockHelper.release()
         VideoBackgroundSessionBridge.markRunning(false)
         if (VideoBackgroundSessionBridge.activeVlcServiceRef === this) {
             VideoBackgroundSessionBridge.activeVlcServiceRef = null

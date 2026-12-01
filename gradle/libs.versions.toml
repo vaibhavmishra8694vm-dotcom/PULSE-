@@ -39,6 +39,8 @@ media3 = "1.6.0"
 paletteKtx = "1.0.0"
 coreSplashscreen = "1.0.1"
 libvlc = "3.6.5"
+profileinstaller = "1.4.1"
+leakcanary = "2.14"
 
 
 [libraries]
@@ -95,6 +97,8 @@ androidx-media3-common = { group = "androidx.media3", name = "media3-common", ve
 androidx-media3-ui = { group = "androidx.media3", name = "media3-ui", version.ref = "media3" }
 androidx-palette-ktx = { group = "androidx.palette", name = "palette-ktx", version.ref = "paletteKtx" }
 libvlc-all = { group = "org.videolan.android", name = "libvlc-all", version.ref = "libvlc" }
+androidx-profileinstaller = { group = "androidx.profileinstaller", name = "profileinstaller", version.ref = "profileinstaller" }
+leakcanary-android = { group = "com.squareup.leakcanary", name = "leakcanary-android", version.ref = "leakcanary" }
 
 
 [plugins]

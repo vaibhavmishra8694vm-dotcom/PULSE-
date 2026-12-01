@@ -12,6 +12,9 @@ interface SongDao {
     @Query("SELECT * FROM songs ORDER BY title COLLATE NOCASE ASC")
     fun observeAllSongs(): Flow<List<SongEntity>>
 
+    @Query("SELECT id, dateModifiedSeconds, sizeBytes FROM songs")
+    suspend fun getAllScanMeta(): List<SongScanMeta>
+
     @Query("SELECT COUNT(*) FROM songs")
     suspend fun getSongCount(): Int
 
@@ -21,6 +24,9 @@ interface SongDao {
     @Query("DELETE FROM songs WHERE id = :songId")
     suspend fun deleteSongById(songId: Long)
 
+    @Query("DELETE FROM songs WHERE id IN (:songIds)")
+    suspend fun deleteSongsByIds(songIds: List<Long>)
+
     @Query("DELETE FROM songs")
     suspend fun clearAllSongs()
 
@@ -28,7 +34,26 @@ interface SongDao {
     suspend fun replaceAllSongs(songs: List<SongEntity>) {
         clearAllSongs()
         if (songs.isNotEmpty()) {
-            insertSongs(songs)
+            songs.chunked(BATCH_SIZE).forEach { batch ->
+                insertSongs(batch)
+            }
+        }
+    }
+
+    @Transaction
+    suspend fun applyIncrementalSync(
+        toUpsert: List<SongEntity>,
+        toDeleteIds: List<Long>
+    ) {
+        if (toDeleteIds.isNotEmpty()) {
+            toDeleteIds.chunked(BATCH_SIZE).forEach { batch ->
+                deleteSongsByIds(batch)
+            }
+        }
+        if (toUpsert.isNotEmpty()) {
+            toUpsert.chunked(BATCH_SIZE).forEach { batch ->
+                insertSongs(batch)
+            }
         }
     }
 
@@ -43,4 +68,8 @@ interface SongDao {
 
     @Query("DELETE FROM liked_songs WHERE songId = :songId")
     suspend fun unlikeSong(songId: Long)
+
+    companion object {
+        private const val BATCH_SIZE = 500
+    }
 }

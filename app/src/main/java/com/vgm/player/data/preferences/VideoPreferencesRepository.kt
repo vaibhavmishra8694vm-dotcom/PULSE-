@@ -1,6 +1,7 @@
 package com.vgm.player.data.preferences
 
 import android.content.Context
+import androidx.compose.runtime.Immutable
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -35,6 +36,7 @@ private val Context.videoPreferencesDataStore: DataStore<Preferences> by prefere
     name = "vgm_video_preferences"
 )
 
+@Immutable
 data class VideoPreferences(
     val sortPreference: VideoSortPreference = VideoSortPreference(),
     val hiddenFolderKeys: Set<String> = emptySet(),

@@ -110,7 +110,8 @@ class DefaultAppContainer(context: Context) : AppContainer {
     override val videoRepository: VideoRepository by lazy {
         VideoRepositoryImpl(
             videoDao = videoDao,
-            mediaStoreVideoScanner = mediaStoreVideoScanner
+            mediaStoreVideoScanner = mediaStoreVideoScanner,
+            appContext = appContext
         )
     }
 

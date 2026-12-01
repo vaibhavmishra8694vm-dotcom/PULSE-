@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vgm.player.R
 import com.vgm.player.data.lyrics.LrcParser
 import com.vgm.player.domain.model.PlayerState
@@ -58,6 +59,7 @@ import com.vgm.player.domain.model.Song
 import com.vgm.player.domain.model.SongLyrics
 import com.vgm.player.ui.components.AmbientGlassBackground
 import com.vgm.player.ui.components.GlassIconButton
+import kotlinx.coroutines.flow.StateFlow
 
 @Composable
 fun FullLyricsSheet(
@@ -70,7 +72,8 @@ fun FullLyricsSheet(
     onTogglePlayPause: () -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    playbackPositionMsFlow: StateFlow<Long>? = null
 ) {
     BackHandler(onBack = onClose)
 
@@ -227,61 +230,12 @@ fun FullLyricsSheet(
                         }
 
                         is SongLyrics.Synced -> {
-                            val activeIndex = LrcParser.findActiveLineIndex(
-                                lines = lyrics.lines,
-                                positionMs = playerState.positionMs
+                            SyncedLyricsList(
+                                lyrics = lyrics,
+                                fallbackPositionMs = playerState.positionMs,
+                                playbackPositionMsFlow = playbackPositionMsFlow,
+                                onSeekTo = onSeekTo
                             )
-                            val listState = rememberLazyListState()
-
-                            LaunchedEffect(activeIndex) {
-                                if (activeIndex >= 0 && !listState.isScrollInProgress) {
-                                    listState.animateScrollToItem(
-                                        index = (activeIndex - 2).coerceAtLeast(0)
-                                    )
-                                }
-                            }
-
-                            LazyColumn(
-                                state = listState,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .testTag("full_lyrics_synced_list"),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 22.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                itemsIndexed(
-                                    items = lyrics.lines,
-                                    key = { idx, line -> "${idx}_${line.timestampMs}" }
-                                ) { idx, line ->
-                                    val isActive = idx == activeIndex
-                                    val isPast = activeIndex >= 0 && idx < activeIndex
-                                    val textColor = when {
-                                        isActive -> MaterialTheme.colorScheme.onSurface
-                                        isPast -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f)
-                                        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f)
-                                    }
-
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(16.dp))
-                                            .clickable { onSeekTo(line.timestampMs) }
-                                            .padding(horizontal = 12.dp, vertical = 8.dp)
-                                            .testTag("full_lyrics_line_$idx"),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = line.text,
-                                            style = MaterialTheme.typography.headlineSmall.copy(
-                                                fontSize = if (isActive) 24.sp else 20.sp,
-                                                lineHeight = if (isActive) 32.sp else 28.sp,
-                                                fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold
-                                            ),
-                                            color = textColor
-                                        )
-                                    }
-                                }
-                            }
                         }
                     }
                 }
@@ -291,14 +245,11 @@ fun FullLyricsSheet(
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 10.dp)
                 ) {
-                    LinearProgressIndicator(
-                        progress = { playerState.progress },
-                        color = paletteColors.accent,
-                        trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(3.dp)
-                            .clip(CircleShape)
+                    FullLyricsProgressBar(
+                        durationMs = playerState.durationMs,
+                        fallbackPositionMs = playerState.positionMs,
+                        playbackPositionMsFlow = playbackPositionMsFlow,
+                        accentColor = paletteColors.accent
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     Row(
@@ -368,4 +319,94 @@ fun FullLyricsSheet(
             }
         }
     }
+}
+
+@Composable
+private fun SyncedLyricsList(
+    lyrics: SongLyrics.Synced,
+    fallbackPositionMs: Long,
+    playbackPositionMsFlow: StateFlow<Long>?,
+    onSeekTo: (Long) -> Unit
+) {
+    val livePositionMs = playbackPositionMsFlow?.collectAsStateWithLifecycle()?.value ?: fallbackPositionMs
+    val activeIndex = LrcParser.findActiveLineIndex(
+        lines = lyrics.lines,
+        positionMs = livePositionMs
+    )
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(activeIndex) {
+        if (activeIndex >= 0 && !listState.isScrollInProgress) {
+            listState.animateScrollToItem(
+                index = (activeIndex - 2).coerceAtLeast(0)
+            )
+        }
+    }
+
+    LazyColumn(
+        state = listState,
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("full_lyrics_synced_list"),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 22.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        itemsIndexed(
+            items = lyrics.lines,
+            key = { idx, line -> "${idx}_${line.timestampMs}" },
+            contentType = { _, _ -> "synced_lyric_line" }
+        ) { idx, line ->
+            val isActive = idx == activeIndex
+            val isPast = activeIndex >= 0 && idx < activeIndex
+            val textColor = when {
+                isActive -> MaterialTheme.colorScheme.onSurface
+                isPast -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f)
+                else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f)
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable { onSeekTo(line.timestampMs) }
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .testTag("full_lyrics_line_$idx"),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = line.text,
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontSize = if (isActive) 24.sp else 20.sp,
+                        lineHeight = if (isActive) 32.sp else 28.sp,
+                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold
+                    ),
+                    color = textColor
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FullLyricsProgressBar(
+    durationMs: Long,
+    fallbackPositionMs: Long,
+    playbackPositionMsFlow: StateFlow<Long>?,
+    accentColor: androidx.compose.ui.graphics.Color
+) {
+    val livePositionMs = playbackPositionMsFlow?.collectAsStateWithLifecycle()?.value ?: fallbackPositionMs
+    val progress = if (durationMs > 0L) {
+        (livePositionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    LinearProgressIndicator(
+        progress = { progress },
+        color = accentColor,
+        trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(3.dp)
+            .clip(CircleShape)
+    )
 }

@@ -1,27 +1,16 @@
 package com.vgm.player.ui.videos.player.engine
 
-import android.content.BroadcastReceiver
 import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
-import android.media.AudioAttributes as AndroidAudioAttributes
-import android.media.AudioFocusRequest
-import android.media.AudioManager
 import android.net.Uri
-import android.os.Build
 import android.os.ParcelFileDescriptor
-import android.provider.OpenableColumns
-import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
-import com.vgm.player.domain.model.SubtitleBackgroundOption
 import com.vgm.player.domain.model.SubtitleStyleSettings
 import com.vgm.player.domain.model.VideoAspectRatioMode
 import com.vgm.player.domain.model.VideoAudioTrackOption
 import com.vgm.player.domain.model.VideoDecoderMode
 import com.vgm.player.domain.model.VideoSubtitleTrackOption
 import com.vgm.player.domain.model.isNetworkStreamUri
-import com.vgm.player.security.BoundedFileReader
 import com.vgm.player.security.UrlValidator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,22 +31,14 @@ import org.videolan.libvlc.Media
 import org.videolan.libvlc.MediaPlayer
 import org.videolan.libvlc.interfaces.IMedia
 import org.videolan.libvlc.util.VLCVideoLayout
-import java.io.File
+import java.io.FileNotFoundException
 import java.lang.ref.WeakReference
-import java.util.Locale
-import kotlin.math.roundToInt
 
 /**
  * libVLC 3.x implementation of [VideoEngine].
  *
- * Encapsulates:
- * - Offline local file & Scoped Storage `content://` playback via [ParcelFileDescriptor]
- * - [VLCVideoLayout] rendering with TextureView for smooth Compose embedding & horizontal mirror
- * - Hardware (MediaCodec) and forced software decoder switching at the exact position
- * - Real-time microsecond audio & subtitle delay, embedded + external subtitles (ASS/SSA/SRT/VTT)
- * - Global subtitle styling (size, color, background opacity, bottom margin)
- * - Built-in 10-band [MediaPlayer.Equalizer] mapped from VGM Player's 5-band EQ & Bass Boost
- * - Proper Android AudioFocus & headphone unplug (`ACTION_AUDIO_BECOMING_NOISY`) handling
+ * Delegates audio focus/noisy handling to [VlcAudioFocusHelper] and media/subtitle/track/EQ
+ * operations to [VlcMediaAndSubtitleHelper].
  */
 class VlcVideoEngine(
     context: Context,
@@ -66,16 +47,14 @@ class VlcVideoEngine(
 ) : VideoEngine {
 
     private val appContext: Context = context.applicationContext
-    private val audioManager: AudioManager =
-        appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private var released = false
     private var activeDecoderMode: VideoDecoderMode = initialDecoderMode
     private var subtitleStyleValue: SubtitleStyleSettings = SubtitleStyleSettings()
 
-    private var libVLC: LibVLC = buildLibVlc(subtitleStyleValue)
-    private var mediaPlayer: MediaPlayer = buildMediaPlayer(libVLC)
+    private var libVLC: LibVLC = VlcMediaAndSubtitleHelper.buildLibVlc(appContext, subtitleStyleValue)
+    private var mediaPlayer: MediaPlayer = MediaPlayer(libVLC)
     private var activePfd: ParcelFileDescriptor? = null
     private var attachedLayoutRef: WeakReference<VLCVideoLayout>? = null
     private var prepareJob: Job? = null
@@ -104,19 +83,20 @@ class VlcVideoEngine(
     private var eqBandsMb: List<Int> = emptyList()
     private var eqBassBoostStrength: Int = 0
 
-    @Volatile
-    private var desiredPlayWhenReady: Boolean = false
-    @Volatile
-    private var pendingStartSeekMs: Long = 0L
-    @Volatile
-    private var pauseAfterInitialStart: Boolean = false
-    @Volatile
-    private var lastKnownPositionMs: Long = 0L
-    @Volatile
-    private var lastKnownDurationMs: Long = 0L
+    @Volatile private var desiredPlayWhenReady: Boolean = false
+    @Volatile private var pendingStartSeekMs: Long = 0L
+    @Volatile private var pauseAfterInitialStart: Boolean = false
+    @Volatile private var lastKnownPositionMs: Long = 0L
+    @Volatile private var lastKnownDurationMs: Long = 0L
 
-    private var noisyReceiverRegistered = false
-    private var audioFocusRequest: AudioFocusRequest? = null
+    private val audioFocusHelper = VlcAudioFocusHelper(
+        appContext = appContext,
+        onPauseRequested = { pause() },
+        onDuckingChanged = { ducked ->
+            isDucked = ducked
+            applyEffectiveVolume()
+        }
+    )
 
     private val _state = MutableStateFlow(
         VideoEngineState(
@@ -132,6 +112,7 @@ class VlcVideoEngine(
 
     override val engineType: EngineType = EngineType.VLC
     override val supportsEqualizer: Boolean = true
+    override val audioSessionId: Int? = null
 
     override val currentPositionMs: Long
         get() {
@@ -156,53 +137,15 @@ class VlcVideoEngine(
     override val isSeekable: Boolean
         get() = if (released) false else runCatching { mediaPlayer.isSeekable }.getOrDefault(false)
 
-    override val playbackState: VideoPlaybackState
-        get() = _state.value.playbackState
-
-    override val audioTracks: List<VideoAudioTrackOption>
-        get() = _state.value.audioTracks
-
-    override val subtitleTracks: List<VideoSubtitleTrackOption>
-        get() = _state.value.subtitleTracks
-
-    override val videoSize: VideoSizeInfo
-        get() = _state.value.videoSize
-
-    override val audioSessionId: Int? = null
-
-    private val noisyReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
-                pause()
-            }
-        }
-    }
-
-    private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
-        when (focusChange) {
-            AudioManager.AUDIOFOCUS_LOSS,
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                isDucked = false
-                pause()
-            }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                isDucked = true
-                applyEffectiveVolume()
-            }
-            AudioManager.AUDIOFOCUS_GAIN -> {
-                if (isDucked) {
-                    isDucked = false
-                    applyEffectiveVolume()
-                }
-            }
-        }
-    }
+    override val playbackState: VideoPlaybackState get() = _state.value.playbackState
+    override val audioTracks: List<VideoAudioTrackOption> get() = _state.value.audioTracks
+    override val subtitleTracks: List<VideoSubtitleTrackOption> get() = _state.value.subtitleTracks
+    override val videoSize: VideoSizeInfo get() = _state.value.videoSize
 
     private val vlcEventListener = MediaPlayer.EventListener { event ->
         if (released) return@EventListener
         engineScope.launch {
-            if (released) return@launch
-            handleVlcEvent(event)
+            if (!released) handleVlcEvent(event)
         }
     }
 
@@ -225,19 +168,12 @@ class VlcVideoEngine(
                 allowInsecureHttp = allowInsecureHttp
             )
         ) {
-            val blockedError = VideoEngineError(
-                message = "Blocked unsupported or insecure media URL",
-                fallbackReason = EngineFallbackReason.OTHER_ERROR
-            )
-            _state.update {
-                it.copy(
-                    playbackState = VideoPlaybackState.ERROR,
-                    isPlaying = false,
-                    lastError = blockedError
+            emitError(
+                VideoEngineError(
+                    message = "Blocked unsupported or insecure media URL",
+                    fallbackReason = EngineFallbackReason.OTHER_ERROR
                 )
-            }
-            _events.tryEmit(VideoEngineEvent.StateChanged(VideoPlaybackState.ERROR, false))
-            _events.tryEmit(VideoEngineEvent.Error(blockedError))
+            )
             return
         }
         currentMediaUri = uri
@@ -247,11 +183,7 @@ class VlcVideoEngine(
         prepareInternal(uri, startPositionMs.coerceAtLeast(0L), playWhenReady)
     }
 
-    private fun prepareInternal(
-        uri: Uri,
-        startPositionMs: Long,
-        playWhenReady: Boolean
-    ) {
+    private fun prepareInternal(uri: Uri, startPositionMs: Long, playWhenReady: Boolean) {
         prepareJob?.cancel()
         subtitleSlaveJob?.cancel()
         desiredPlayWhenReady = playWhenReady
@@ -275,16 +207,16 @@ class VlcVideoEngine(
             }
 
             val isNetworkStream = isNetworkStreamUri(uri.toString())
-
-            // Open file descriptor & prepare cached subtitle file off the main thread
             val openResult = withContext(Dispatchers.IO) {
                 runCatching {
                     val pfd = when {
                         isNetworkStream || "file".equals(uri.scheme, ignoreCase = true) -> null
                         else -> appContext.contentResolver.openFileDescriptor(uri, "r")
-                            ?: throw java.io.FileNotFoundException("Cannot open video URI: $uri")
+                            ?: throw FileNotFoundException("Cannot open video URI: $uri")
                     }
-                    val cachedSubUri = extSub?.let { copySubtitleToCacheUri(it, extSubVid) }
+                    val cachedSubUri = extSub?.let {
+                        VlcMediaAndSubtitleHelper.copySubtitleToCacheUri(appContext, it, extSubVid)
+                    }
                     Pair(pfd, cachedSubUri)
                 }
             }
@@ -295,29 +227,21 @@ class VlcVideoEngine(
             }
 
             val (newPfd, cachedSubUri) = openResult.getOrElse { throwable ->
-                val reason = if (throwable is java.io.FileNotFoundException) {
+                val reason = if (throwable is FileNotFoundException) {
                     EngineFallbackReason.FILE_NOT_FOUND
                 } else {
                     EngineFallbackReason.OTHER_ERROR
                 }
-                val err = VideoEngineError(
-                    message = throwable.localizedMessage ?: "Unable to open media",
-                    cause = throwable,
-                    fallbackReason = reason
-                )
-                _state.update {
-                    it.copy(
-                        playbackState = VideoPlaybackState.ERROR,
-                        isPlaying = false,
-                        lastError = err
+                emitError(
+                    VideoEngineError(
+                        message = throwable.localizedMessage ?: "Unable to open media",
+                        cause = throwable,
+                        fallbackReason = reason
                     )
-                }
-                _events.tryEmit(VideoEngineEvent.StateChanged(VideoPlaybackState.ERROR, false))
-                _events.tryEmit(VideoEngineEvent.Error(err))
+                )
                 return@launch
             }
 
-            // Stop previous media before closing previous ParcelFileDescriptor
             runCatching { mediaPlayer.stop() }
             runCatching { mediaPlayer.media = null }
             closeActivePfd()
@@ -327,26 +251,11 @@ class VlcVideoEngine(
                 when {
                     newPfd != null -> Media(libVLC, newPfd.fileDescriptor)
                     isNetworkStream -> Media(libVLC, uri)
-                    else -> {
-                        val path = uri.path ?: uri.toString()
-                        Media(libVLC, path)
-                    }
+                    else -> Media(libVLC, uri.path ?: uri.toString())
                 }
             } catch (t: Throwable) {
                 closeActivePfd()
-                val err = VideoEngineError(
-                    message = t.localizedMessage ?: "Failed to create VLC media",
-                    cause = t
-                )
-                _state.update {
-                    it.copy(
-                        playbackState = VideoPlaybackState.ERROR,
-                        isPlaying = false,
-                        lastError = err
-                    )
-                }
-                _events.tryEmit(VideoEngineEvent.StateChanged(VideoPlaybackState.ERROR, false))
-                _events.tryEmit(VideoEngineEvent.Error(err))
+                emitError(VideoEngineError(t.localizedMessage ?: "Failed to create VLC media", cause = t))
                 return@launch
             }
 
@@ -362,19 +271,14 @@ class VlcVideoEngine(
             mediaPlayer.media = media
             media.release()
 
-            applyAspectRatioToPlayer()
-            applySpeedAndVolumeToPlayer()
-            applyDelaysToPlayer()
-            applyEqualizerToPlayer()
-
+            applyPlaybackParameters()
             if (cachedSubUri != null) {
                 runCatching {
                     mediaPlayer.addSlave(IMedia.Slave.Type.Subtitle, cachedSubUri, !subtitleDisabledValue)
                 }
             }
-
             if (playWhenReady) {
-                requestAudioFocusAndRegisterNoisy()
+                audioFocusHelper.requestAudioFocusAndRegisterNoisy()
             }
             mediaPlayer.play()
         }
@@ -384,13 +288,9 @@ class VlcVideoEngine(
         if (released) return
         desiredPlayWhenReady = true
         pauseAfterInitialStart = false
-        requestAudioFocusAndRegisterNoisy()
+        audioFocusHelper.requestAudioFocusAndRegisterNoisy()
         if (playbackState == VideoPlaybackState.ENDED) {
-            val uri = currentMediaUri
-            if (uri != null) {
-                prepareInternal(uri, 0L, true)
-                return
-            }
+            currentMediaUri?.let { prepareInternal(it, 0L, true); return }
         }
         runCatching { mediaPlayer.play() }
     }
@@ -399,7 +299,7 @@ class VlcVideoEngine(
         if (released) return
         desiredPlayWhenReady = false
         pauseAfterInitialStart = false
-        abandonAudioFocusAndUnregisterNoisy()
+        audioFocusHelper.abandonAudioFocusAndUnregisterNoisy()
         if (runCatching { mediaPlayer.isPlaying }.getOrDefault(false)) {
             runCatching { mediaPlayer.pause() }
         }
@@ -411,29 +311,19 @@ class VlcVideoEngine(
         prepareJob?.cancel()
         subtitleSlaveJob?.cancel()
         desiredPlayWhenReady = false
-        abandonAudioFocusAndUnregisterNoisy()
+        audioFocusHelper.abandonAudioFocusAndUnregisterNoisy()
         runCatching { mediaPlayer.stop() }
         runCatching { mediaPlayer.media = null }
         closeActivePfd()
-        _state.update {
-            it.copy(
-                playbackState = VideoPlaybackState.IDLE,
-                isPlaying = false
-            )
-        }
+        _state.update { it.copy(playbackState = VideoPlaybackState.IDLE, isPlaying = false) }
     }
 
     override fun seekTo(positionMs: Long) {
         if (released) return
         val clamped = positionMs.coerceAtLeast(0L)
         lastKnownPositionMs = clamped
-        val dur = durationMs
-        if (dur > 0L && playbackState == VideoPlaybackState.ENDED) {
-            val uri = currentMediaUri
-            if (uri != null) {
-                prepareInternal(uri, clamped, desiredPlayWhenReady)
-                return
-            }
+        if (durationMs > 0L && playbackState == VideoPlaybackState.ENDED) {
+            currentMediaUri?.let { prepareInternal(it, clamped, desiredPlayWhenReady); return }
         }
         runCatching { mediaPlayer.time = clamped }
         _state.update { it.copy(currentPositionMs = clamped) }
@@ -465,25 +355,24 @@ class VlcVideoEngine(
     override fun selectAudioTrack(trackKey: String?) {
         if (released) return
         selectedAudioKeyValue = trackKey
-        applySelectedAudioTrack()
+        VlcMediaAndSubtitleHelper.applySelectedAudioTrack(mediaPlayer, trackKey, _state.value.audioTracks)
     }
 
     override fun selectSubtitleTrack(disabled: Boolean, trackKey: String?) {
         if (released) return
         subtitleDisabledValue = disabled
         selectedSubtitleKeyValue = if (disabled) null else trackKey
-        applySelectedSubtitleTrack()
+        VlcMediaAndSubtitleHelper.applySelectedSubtitleTrack(
+            mediaPlayer = mediaPlayer,
+            subtitleDisabled = subtitleDisabledValue,
+            selectedSubtitleKey = selectedSubtitleKeyValue,
+            available = _state.value.subtitleTracks
+        )
     }
 
-    override fun addExternalSubtitle(
-        uri: Uri?,
-        videoId: Long,
-        reloadCurrentMedia: Boolean
-    ) {
+    override fun addExternalSubtitle(uri: Uri?, videoId: Long, reloadCurrentMedia: Boolean) {
         if (released) return
-        if (uri != null && !UrlValidator.isLocalMediaUri(uri.toString())) {
-            return
-        }
+        if (uri != null && !UrlValidator.isLocalMediaUri(uri.toString())) return
         externalSubtitleUri = uri
         externalSubtitleVideoId = videoId
         if (uri != null) {
@@ -494,12 +383,10 @@ class VlcVideoEngine(
             subtitleSlaveJob?.cancel()
             subtitleSlaveJob = engineScope.launch {
                 val cachedSubUri = withContext(Dispatchers.IO) {
-                    copySubtitleToCacheUri(uri, videoId)
+                    VlcMediaAndSubtitleHelper.copySubtitleToCacheUri(appContext, uri, videoId)
                 }
                 if (!released && cachedSubUri != null) {
-                    runCatching {
-                        mediaPlayer.addSlave(IMedia.Slave.Type.Subtitle, cachedSubUri, true)
-                    }
+                    runCatching { mediaPlayer.addSlave(IMedia.Slave.Type.Subtitle, cachedSubUri, true) }
                     refreshTracksAndEmit()
                 }
             }
@@ -510,7 +397,6 @@ class VlcVideoEngine(
         if (released) return
         val clamped = delayMs.coerceIn(-10_000L, 10_000L)
         subtitleDelayMsValue = clamped
-        // libVLC uses microseconds for spuDelay
         runCatching { mediaPlayer.spuDelay = clamped * 1_000L }
         _state.update { it.copy(subtitleDelayMs = clamped) }
     }
@@ -519,7 +405,6 @@ class VlcVideoEngine(
         if (released) return
         val clamped = delayMs.coerceIn(-3_000L, 3_000L)
         audioDelayMsValue = clamped
-        // libVLC uses microseconds for audioDelay
         runCatching { mediaPlayer.audioDelay = clamped * 1_000L }
         _state.update { it.copy(audioDelayMs = clamped) }
     }
@@ -527,46 +412,36 @@ class VlcVideoEngine(
     override fun setSubtitleStyle(style: SubtitleStyleSettings) {
         if (released || style == subtitleStyleValue) return
         subtitleStyleValue = style
-        // Rebuild LibVLC instance with updated freetype subtitle styling if media is already loaded
         val mediaUri = currentMediaUri ?: return
-        val resumePos = currentPositionMs
-        val resumePlay = desiredPlayWhenReady
-        rebuildVlcEngineInstance(mediaUri, resumePos, resumePlay)
+        rebuildVlcEngineInstance(mediaUri, currentPositionMs, desiredPlayWhenReady)
     }
 
     override fun setAspectRatio(mode: VideoAspectRatioMode) {
         aspectRatioModeValue = mode
         _state.update { it.copy(aspectRatioMode = mode) }
-        applyAspectRatioToPlayer()
+        VlcMediaAndSubtitleHelper.applyAspectRatio(mediaPlayer, mode)
     }
 
     override fun setMirrored(mirrored: Boolean) {
         isMirroredValue = mirrored
-        attachedLayoutRef?.get()?.let { applyMirrorToLayout(it) }
+        attachedLayoutRef?.get()?.let { VlcMediaAndSubtitleHelper.applyMirrorToLayout(it, mirrored) }
     }
 
     override fun setDecoderMode(mode: VideoDecoderMode) {
         if (released || mode == activeDecoderMode) return
         val resumePos = currentPositionMs
         val resumePlay = desiredPlayWhenReady
-        val mediaUri = currentMediaUri
         activeDecoderMode = mode
         _state.update { it.copy(decoderMode = mode) }
-        if (mediaUri != null) {
-            prepareInternal(mediaUri, resumePos, resumePlay)
-        }
+        currentMediaUri?.let { prepareInternal(it, resumePos, resumePlay) }
     }
 
-    override fun applyEqualizer(
-        enabled: Boolean,
-        bandLevelsMb: List<Int>,
-        bassBoostStrength: Int
-    ) {
+    override fun applyEqualizer(enabled: Boolean, bandLevelsMb: List<Int>, bassBoostStrength: Int) {
         eqEnabled = enabled
         eqBandsMb = bandLevelsMb
         eqBassBoostStrength = bassBoostStrength
         if (!released) {
-            applyEqualizerToPlayer()
+            VlcMediaAndSubtitleHelper.applyEqualizer(mediaPlayer, eqEnabled, eqBandsMb, eqBassBoostStrength)
         }
     }
 
@@ -579,10 +454,8 @@ class VlcVideoEngine(
             setBackgroundColor(android.graphics.Color.BLACK)
         }
         attachedLayoutRef = WeakReference(layout)
-        if (!released) {
-            attachPlayerToLayout(layout)
-        }
-        applyMirrorToLayout(layout)
+        if (!released) attachPlayerToLayout(layout)
+        VlcMediaAndSubtitleHelper.applyMirrorToLayout(layout, isMirroredValue)
         return layout
     }
 
@@ -590,11 +463,9 @@ class VlcVideoEngine(
         val layout = view as? VLCVideoLayout ?: return
         val previous = attachedLayoutRef?.get()
         attachedLayoutRef = WeakReference(layout)
-        if (!released && previous !== layout) {
-            attachPlayerToLayout(layout)
-        }
-        applyAspectRatioToPlayer()
-        applyMirrorToLayout(layout)
+        if (!released && previous !== layout) attachPlayerToLayout(layout)
+        VlcMediaAndSubtitleHelper.applyAspectRatio(mediaPlayer, aspectRatioModeValue)
+        VlcMediaAndSubtitleHelper.applyMirrorToLayout(layout, isMirroredValue)
     }
 
     override fun release() {
@@ -603,26 +474,28 @@ class VlcVideoEngine(
         prepareJob?.cancel()
         subtitleSlaveJob?.cancel()
         engineScope.cancel()
-        abandonAudioFocusAndUnregisterNoisy()
-        runCatching { mediaPlayer.setEventListener(null) }
-        runCatching { mediaPlayer.detachViews() }
-        runCatching { mediaPlayer.stop() }
-        runCatching { mediaPlayer.media = null }
-        runCatching { mediaPlayer.release() }
-        closeActivePfd()
-        runCatching { libVLC.release() }
+        audioFocusHelper.abandonAudioFocusAndUnregisterNoisy()
+        releaseVlcInstances()
         attachedLayoutRef = null
     }
 
-    private fun rebuildVlcEngineInstance(
-        mediaUri: Uri,
-        resumePos: Long,
-        resumePlay: Boolean
-    ) {
+    private fun rebuildVlcEngineInstance(mediaUri: Uri, resumePos: Long, resumePlay: Boolean) {
         prepareJob?.cancel()
         subtitleSlaveJob?.cancel()
         val layout = attachedLayoutRef?.get()
+        releaseVlcInstances()
 
+        libVLC = VlcMediaAndSubtitleHelper.buildLibVlc(appContext, subtitleStyleValue)
+        mediaPlayer = MediaPlayer(libVLC)
+        mediaPlayer.setEventListener(vlcEventListener)
+        if (layout != null) {
+            attachPlayerToLayout(layout)
+            VlcMediaAndSubtitleHelper.applyMirrorToLayout(layout, isMirroredValue)
+        }
+        prepareInternal(mediaUri, resumePos, resumePlay)
+    }
+
+    private fun releaseVlcInstances() {
         runCatching { mediaPlayer.setEventListener(null) }
         runCatching { mediaPlayer.detachViews() }
         runCatching { mediaPlayer.stop() }
@@ -630,139 +503,50 @@ class VlcVideoEngine(
         runCatching { mediaPlayer.release() }
         closeActivePfd()
         runCatching { libVLC.release() }
-
-        libVLC = buildLibVlc(subtitleStyleValue)
-        mediaPlayer = buildMediaPlayer(libVLC)
-        mediaPlayer.setEventListener(vlcEventListener)
-        if (layout != null) {
-            attachPlayerToLayout(layout)
-            applyMirrorToLayout(layout)
-        }
-        prepareInternal(mediaUri, resumePos, resumePlay)
     }
 
     private fun handleVlcEvent(event: MediaPlayer.Event) {
         when (event.type) {
             MediaPlayer.Event.Opening -> {
-                _state.update {
-                    it.copy(
-                        playbackState = VideoPlaybackState.BUFFERING,
-                        lastError = null
-                    )
-                }
+                _state.update { it.copy(playbackState = VideoPlaybackState.BUFFERING, lastError = null) }
                 _events.tryEmit(VideoEngineEvent.StateChanged(VideoPlaybackState.BUFFERING, false))
             }
 
             MediaPlayer.Event.Buffering -> {
-                val pct = event.buffering
-                val mapped = if (pct < 100f) VideoPlaybackState.BUFFERING else VideoPlaybackState.READY
+                val mapped = if (event.buffering < 100f) VideoPlaybackState.BUFFERING else VideoPlaybackState.READY
                 _state.update { it.copy(playbackState = mapped) }
                 _events.tryEmit(VideoEngineEvent.StateChanged(mapped, isPlaying))
             }
 
-            MediaPlayer.Event.Playing -> {
-                applySpeedAndVolumeToPlayer()
-                applyDelaysToPlayer()
-                applyAspectRatioToPlayer()
-                applyEqualizerToPlayer()
-
-                val seekTarget = pendingStartSeekMs
-                if (seekTarget > 0L) {
-                    pendingStartSeekMs = 0L
-                    val current = runCatching { mediaPlayer.time }.getOrDefault(0L)
-                    if (kotlin.math.abs(current - seekTarget) > 750L) {
-                        runCatching { mediaPlayer.time = seekTarget }
-                    }
-                }
-                if (pauseAfterInitialStart) {
-                    pauseAfterInitialStart = false
-                    desiredPlayWhenReady = false
-                    runCatching { mediaPlayer.pause() }
-                    abandonAudioFocusAndUnregisterNoisy()
-                    _state.update {
-                        it.copy(
-                            playbackState = VideoPlaybackState.READY,
-                            isPlaying = false,
-                            durationMs = durationMs,
-                            isSeekable = isSeekable
-                        )
-                    }
-                    _events.tryEmit(VideoEngineEvent.StateChanged(VideoPlaybackState.READY, false))
-                    return
-                }
-
-                attachedLayoutRef?.get()?.let { applyMirrorToLayout(it) }
-                refreshVideoSizeAndEmit()
-                refreshTracksAndEmit()
-
-                _state.update {
-                    it.copy(
-                        playbackState = VideoPlaybackState.READY,
-                        isPlaying = true,
-                        durationMs = durationMs,
-                        currentPositionMs = currentPositionMs,
-                        isSeekable = isSeekable,
-                        lastError = null
-                    )
-                }
-                _events.tryEmit(VideoEngineEvent.StateChanged(VideoPlaybackState.READY, true))
-            }
+            MediaPlayer.Event.Playing -> handlePlayingEvent()
 
             MediaPlayer.Event.Paused -> {
                 _state.update {
-                    it.copy(
-                        playbackState = VideoPlaybackState.READY,
-                        isPlaying = false,
-                        currentPositionMs = currentPositionMs
-                    )
+                    it.copy(playbackState = VideoPlaybackState.READY, isPlaying = false, currentPositionMs = currentPositionMs)
                 }
                 _events.tryEmit(VideoEngineEvent.StateChanged(VideoPlaybackState.READY, false))
             }
 
             MediaPlayer.Event.Stopped -> {
-                _state.update {
-                    it.copy(
-                        playbackState = VideoPlaybackState.IDLE,
-                        isPlaying = false
-                    )
-                }
+                _state.update { it.copy(playbackState = VideoPlaybackState.IDLE, isPlaying = false) }
                 _events.tryEmit(VideoEngineEvent.StateChanged(VideoPlaybackState.IDLE, false))
             }
 
             MediaPlayer.Event.EndReached -> {
                 desiredPlayWhenReady = false
-                abandonAudioFocusAndUnregisterNoisy()
-                _state.update {
-                    it.copy(
-                        playbackState = VideoPlaybackState.ENDED,
-                        isPlaying = false
-                    )
-                }
+                audioFocusHelper.abandonAudioFocusAndUnregisterNoisy()
+                _state.update { it.copy(playbackState = VideoPlaybackState.ENDED, isPlaying = false) }
                 _events.tryEmit(VideoEngineEvent.StateChanged(VideoPlaybackState.ENDED, false))
                 _events.tryEmit(VideoEngineEvent.Ended)
             }
 
             MediaPlayer.Event.EncounteredError -> {
                 desiredPlayWhenReady = false
-                abandonAudioFocusAndUnregisterNoisy()
-                val err = VideoEngineError(
-                    message = "VLC playback error",
-                    fallbackReason = EngineFallbackReason.OTHER_ERROR
-                )
-                _state.update {
-                    it.copy(
-                        playbackState = VideoPlaybackState.ERROR,
-                        isPlaying = false,
-                        lastError = err
-                    )
-                }
-                _events.tryEmit(VideoEngineEvent.StateChanged(VideoPlaybackState.ERROR, false))
-                _events.tryEmit(VideoEngineEvent.Error(err))
+                audioFocusHelper.abandonAudioFocusAndUnregisterNoisy()
+                emitError(VideoEngineError("VLC playback error", fallbackReason = EngineFallbackReason.OTHER_ERROR))
             }
 
-            MediaPlayer.Event.SeekableChanged -> {
-                _state.update { it.copy(isSeekable = event.seekable) }
-            }
+            MediaPlayer.Event.SeekableChanged -> _state.update { it.copy(isSeekable = event.seekable) }
 
             MediaPlayer.Event.LengthChanged -> {
                 val len = event.lengthChanged.coerceAtLeast(0L)
@@ -782,19 +566,61 @@ class VlcVideoEngine(
             MediaPlayer.Event.ESAdded,
             MediaPlayer.Event.ESDeleted,
             MediaPlayer.Event.ESSelected -> {
-                attachedLayoutRef?.get()?.let { applyMirrorToLayout(it) }
+                attachedLayoutRef?.get()?.let { VlcMediaAndSubtitleHelper.applyMirrorToLayout(it, isMirroredValue) }
                 refreshVideoSizeAndEmit()
                 refreshTracksAndEmit()
             }
         }
     }
 
+    private fun handlePlayingEvent() {
+        applyPlaybackParameters()
+        val seekTarget = pendingStartSeekMs
+        if (seekTarget > 0L) {
+            pendingStartSeekMs = 0L
+            val current = runCatching { mediaPlayer.time }.getOrDefault(0L)
+            if (kotlin.math.abs(current - seekTarget) > 750L) {
+                runCatching { mediaPlayer.time = seekTarget }
+            }
+        }
+        if (pauseAfterInitialStart) {
+            pauseAfterInitialStart = false
+            desiredPlayWhenReady = false
+            runCatching { mediaPlayer.pause() }
+            audioFocusHelper.abandonAudioFocusAndUnregisterNoisy()
+            _state.update {
+                it.copy(
+                    playbackState = VideoPlaybackState.READY,
+                    isPlaying = false,
+                    durationMs = durationMs,
+                    isSeekable = isSeekable
+                )
+            }
+            _events.tryEmit(VideoEngineEvent.StateChanged(VideoPlaybackState.READY, false))
+            return
+        }
+
+        attachedLayoutRef?.get()?.let { VlcMediaAndSubtitleHelper.applyMirrorToLayout(it, isMirroredValue) }
+        refreshVideoSizeAndEmit()
+        refreshTracksAndEmit()
+
+        _state.update {
+            it.copy(
+                playbackState = VideoPlaybackState.READY,
+                isPlaying = true,
+                durationMs = durationMs,
+                currentPositionMs = currentPositionMs,
+                isSeekable = isSeekable,
+                lastError = null
+            )
+        }
+        _events.tryEmit(VideoEngineEvent.StateChanged(VideoPlaybackState.READY, true))
+    }
+
     private fun refreshVideoSizeAndEmit() {
         val track = runCatching { mediaPlayer.currentVideoTrack }.getOrNull() ?: return
-        val width = track.width
-        val height = track.height
-        if (width > 0 && height > 0) {
-            val info = VideoSizeInfo(width, height)
+        if (track.width > 0 && track.height > 0) {
+            val info = VideoSizeInfo(track.width, track.height)
             if (_state.value.videoSize != info) {
                 _state.update { it.copy(videoSize = info) }
                 _events.tryEmit(VideoEngineEvent.VideoSizeChanged(info))
@@ -803,298 +629,51 @@ class VlcVideoEngine(
     }
 
     private fun refreshTracksAndEmit() {
-        val rawAudio = runCatching { mediaPlayer.audioTracks }.getOrNull().orEmpty()
-        val audioList = rawAudio
-            .filter { it.id >= 0 }
-            .mapIndexed { idx, desc ->
-                VideoAudioTrackOption(
-                    key = desc.id.toString(),
-                    label = desc.name?.takeIf { it.isNotBlank() } ?: "Audio Track ${idx + 1}",
-                    language = null,
-                    channelCount = 0,
-                    groupIndex = idx,
-                    trackIndex = desc.id
-                )
-            }
-
-        val rawSubs = runCatching { mediaPlayer.spuTracks }.getOrNull().orEmpty()
-        val subList = rawSubs
-            .filter { it.id >= 0 }
-            .mapIndexed { idx, desc ->
-                VideoSubtitleTrackOption(
-                    key = desc.id.toString(),
-                    label = desc.name?.takeIf { it.isNotBlank() } ?: "Subtitle ${idx + 1}",
-                    language = null,
-                    groupIndex = idx,
-                    trackIndex = desc.id,
-                    isExternal = desc.name?.contains("external", ignoreCase = true) == true
-                )
-            }
-
-        applySelectedAudioTrack(audioList)
-        applySelectedSubtitleTrack(subList)
-
+        val audioList = VlcMediaAndSubtitleHelper.extractAudioTracks(mediaPlayer)
+        val subList = VlcMediaAndSubtitleHelper.extractSubtitleTracks(mediaPlayer)
+        VlcMediaAndSubtitleHelper.applySelectedAudioTrack(mediaPlayer, selectedAudioKeyValue, audioList)
+        VlcMediaAndSubtitleHelper.applySelectedSubtitleTrack(
+            mediaPlayer = mediaPlayer,
+            subtitleDisabled = subtitleDisabledValue,
+            selectedSubtitleKey = selectedSubtitleKeyValue,
+            available = subList
+        )
         val prev = _state.value
         if (prev.audioTracks != audioList || prev.subtitleTracks != subList) {
-            _state.update {
-                it.copy(
-                    audioTracks = audioList,
-                    subtitleTracks = subList
-                )
-            }
+            _state.update { it.copy(audioTracks = audioList, subtitleTracks = subList) }
             _events.tryEmit(VideoEngineEvent.TracksChanged(audioList, subList))
         }
     }
 
-    private fun applySelectedAudioTrack(available: List<VideoAudioTrackOption> = _state.value.audioTracks) {
-        val key = selectedAudioKeyValue ?: return
-        val id = key.toIntOrNull() ?: return
-        if (available.isEmpty() || available.any { it.trackIndex == id }) {
-            if (runCatching { mediaPlayer.audioTrack }.getOrDefault(-1) != id) {
-                runCatching { mediaPlayer.audioTrack = id }
-            }
-        }
-    }
-
-    private fun applySelectedSubtitleTrack(available: List<VideoSubtitleTrackOption> = _state.value.subtitleTracks) {
-        if (subtitleDisabledValue) {
-            if (runCatching { mediaPlayer.spuTrack }.getOrDefault(-1) != -1) {
-                runCatching { mediaPlayer.spuTrack = -1 }
-            }
-            return
-        }
-        val key = selectedSubtitleKeyValue ?: return
-        val targetId = if (key == "external") {
-            available.lastOrNull()?.trackIndex
-        } else {
-            key.toIntOrNull()
-        } ?: return
-
-        if (available.isEmpty() || available.any { it.trackIndex == targetId }) {
-            if (runCatching { mediaPlayer.spuTrack }.getOrDefault(-1) != targetId) {
-                runCatching { mediaPlayer.spuTrack = targetId }
-            }
-        }
-    }
-
-    private fun applySpeedAndVolumeToPlayer() {
+    private fun applyPlaybackParameters() {
         runCatching { mediaPlayer.rate = playbackSpeedValue }
         applyEffectiveVolume()
+        runCatching { mediaPlayer.audioDelay = audioDelayMsValue * 1_000L }
+        runCatching { mediaPlayer.spuDelay = subtitleDelayMsValue * 1_000L }
+        VlcMediaAndSubtitleHelper.applyAspectRatio(mediaPlayer, aspectRatioModeValue)
+        VlcMediaAndSubtitleHelper.applyEqualizer(mediaPlayer, eqEnabled, eqBandsMb, eqBassBoostStrength)
     }
 
     private fun applyEffectiveVolume() {
-        val targetPct = when {
-            isMutedValue -> 0
-            isDucked -> (volumeValue * 25f).roundToInt().coerceIn(0, 100)
-            else -> (volumeValue * 100f).roundToInt().coerceIn(0, 100)
-        }
-        runCatching { mediaPlayer.volume = targetPct }
-    }
-
-    private fun applyDelaysToPlayer() {
-        runCatching { mediaPlayer.audioDelay = audioDelayMsValue * 1_000L }
-        runCatching { mediaPlayer.spuDelay = subtitleDelayMsValue * 1_000L }
-    }
-
-    private fun applyAspectRatioToPlayer() {
-        val scaleType = when (aspectRatioModeValue) {
-            VideoAspectRatioMode.FIT -> MediaPlayer.ScaleType.SURFACE_BEST_FIT
-            VideoAspectRatioMode.FILL -> MediaPlayer.ScaleType.SURFACE_FILL
-            VideoAspectRatioMode.ZOOM -> MediaPlayer.ScaleType.SURFACE_FIT_SCREEN
-            VideoAspectRatioMode.RATIO_16_9 -> MediaPlayer.ScaleType.SURFACE_16_9
-            VideoAspectRatioMode.RATIO_4_3 -> MediaPlayer.ScaleType.SURFACE_4_3
-            VideoAspectRatioMode.ORIGINAL -> MediaPlayer.ScaleType.SURFACE_ORIGINAL
-        }
-        runCatching { mediaPlayer.videoScale = scaleType }
-    }
-
-    private fun applyEqualizerToPlayer() {
-        if (!eqEnabled) {
-            runCatching { mediaPlayer.setEqualizer(null) }
-            return
-        }
-        runCatching {
-            val vlcEq = MediaPlayer.Equalizer.create()
-            val bandCount = MediaPlayer.Equalizer.getBandCount()
-            // Map VGM's 5 bands (60Hz, 230Hz, 910Hz, 3.6kHz, 14kHz in millibels) + bassBoost (0..1000)
-            // onto VLC's 10 bands (60, 170, 310, 600, 1k, 3k, 6k, 12k, 14k, 16k in dB [-20..20])
-            val bassBoostDb = (eqBassBoostStrength.coerceIn(0, 1000) / 1000f) * 6.0f
-            val fiveBandsDb = List(5) { idx ->
-                val mb = eqBandsMb.getOrElse(idx) { 0 }
-                (mb / 100f).coerceIn(-15f, 15f)
-            }
-            val tenBandValues = floatArrayOf(
-                (fiveBandsDb[0] + bassBoostDb).coerceIn(-20f, 20f),
-                (fiveBandsDb[0] * 0.5f + fiveBandsDb[1] * 0.5f + bassBoostDb * 0.6f).coerceIn(-20f, 20f),
-                fiveBandsDb[1],
-                (fiveBandsDb[1] * 0.5f + fiveBandsDb[2] * 0.5f).coerceIn(-20f, 20f),
-                fiveBandsDb[2],
-                fiveBandsDb[3],
-                (fiveBandsDb[3] * 0.7f + fiveBandsDb[4] * 0.3f).coerceIn(-20f, 20f),
-                (fiveBandsDb[3] * 0.3f + fiveBandsDb[4] * 0.7f).coerceIn(-20f, 20f),
-                fiveBandsDb[4],
-                fiveBandsDb[4]
-            )
-            vlcEq.preAmp = 0f
-            for (i in 0 until minOf(bandCount, tenBandValues.size)) {
-                vlcEq.setAmp(i, tenBandValues[i])
-            }
-            mediaPlayer.setEqualizer(vlcEq)
-        }
+        VlcMediaAndSubtitleHelper.applyEffectiveVolume(mediaPlayer, isMutedValue, isDucked, volumeValue)
     }
 
     private fun attachPlayerToLayout(layout: VLCVideoLayout) {
         runCatching { mediaPlayer.detachViews() }
-        // TextureView=true ensures smooth Compose AndroidView clipping, PiP resizing, and horizontal mirroring
         runCatching { mediaPlayer.attachViews(layout, null, true, true) }
     }
 
-    private fun applyMirrorToLayout(layout: VLCVideoLayout) {
-        val targetScaleX = if (isMirroredValue) -1f else 1f
-        val videoTexture = findFirstTextureView(layout)
-        if (videoTexture != null) {
-            if (videoTexture.scaleX != targetScaleX) {
-                videoTexture.scaleX = targetScaleX
-            }
-            if (layout.scaleX != 1f) {
-                layout.scaleX = 1f
-            }
-        } else if (layout.scaleX != targetScaleX) {
-            layout.scaleX = targetScaleX
+    private fun emitError(err: VideoEngineError) {
+        _state.update {
+            it.copy(playbackState = VideoPlaybackState.ERROR, isPlaying = false, lastError = err)
         }
+        _events.tryEmit(VideoEngineEvent.StateChanged(VideoPlaybackState.ERROR, false))
+        _events.tryEmit(VideoEngineEvent.Error(err))
     }
-
-    private fun findFirstTextureView(root: View): TextureView? {
-        if (root is TextureView) return root
-        if (root is ViewGroup) {
-            for (i in 0 until root.childCount) {
-                val found = findFirstTextureView(root.getChildAt(i))
-                if (found != null) return found
-            }
-        }
-        return null
-    }
-
-    private fun copySubtitleToCacheUri(uri: Uri, videoId: Long): Uri? {
-        if (!UrlValidator.isLocalMediaUri(uri.toString())) {
-            return null
-        }
-        if ("file".equals(uri.scheme, ignoreCase = true)) {
-            val filePath = uri.path ?: return null
-            val localFile = File(filePath)
-            if (!localFile.exists() || !localFile.isFile || localFile.length() > BoundedFileReader.MAX_SUBTITLE_BYTES) {
-                return null
-            }
-            return uri
-        }
-        return runCatching {
-            val ext = resolveSubtitleExtension(uri)
-            val cacheDir = File(appContext.cacheDir, "vlc_subtitles").apply { mkdirs() }
-            val outFile = File(cacheDir, "sub_${videoId}_${System.currentTimeMillis()}.$ext")
-            val copied = appContext.contentResolver.openInputStream(uri)?.use { input ->
-                outFile.outputStream().use { output ->
-                    BoundedFileReader.copyStreamWithinLimit(
-                        input = input,
-                        output = output,
-                        maxBytes = BoundedFileReader.MAX_SUBTITLE_BYTES
-                    )
-                }
-            } ?: false
-            if (!copied) {
-                runCatching { outFile.delete() }
-                return null
-            }
-            Uri.fromFile(outFile)
-        }.getOrNull()
-    }
-
-    private fun resolveSubtitleExtension(uri: Uri): String {
-        val displayName = runCatching {
-            appContext.contentResolver.query(
-                uri,
-                arrayOf(OpenableColumns.DISPLAY_NAME),
-                null,
-                null,
-                null
-            )?.use { cursor ->
-                if (cursor.moveToFirst()) cursor.getString(0) else null
-            }
-        }.getOrNull()
-        val rawName = displayName ?: uri.lastPathSegment.orEmpty()
-        val ext = rawName.substringAfterLast('.', "").lowercase(Locale.ROOT)
-        return when (ext) {
-            "srt", "vtt", "ass", "ssa", "sub" -> ext
-            else -> "srt"
-        }
-    }
-
-    private fun buildLibVlc(style: SubtitleStyleSettings): LibVLC {
-        val bgOpacity = when (style.background) {
-            SubtitleBackgroundOption.SEMI_TRANSPARENT -> 140
-            SubtitleBackgroundOption.SOLID_BLACK -> 255
-            SubtitleBackgroundOption.NONE -> 0
-        }
-        val textColorRgb = style.textColor.argb and 0x00FFFFFF
-        val options = arrayListOf(
-            "--no-metadata-network-access",
-            "--no-sub-autodetect-file",
-            "--no-playlist-autostart",
-            "--no-auto-preparse",
-            "--audio-time-stretch",
-            "--freetype-fontsize=${style.textSizeSp.roundToInt().coerceIn(12, 36)}",
-            "--freetype-color=$textColorRgb",
-            "--freetype-background-opacity=$bgOpacity",
-            "--freetype-background-color=0",
-            "--sub-margin=${style.bottomPaddingDp.coerceIn(8, 120)}"
-        )
-        return LibVLC(appContext, options)
-    }
-
-    private fun buildMediaPlayer(vlc: LibVLC): MediaPlayer = MediaPlayer(vlc)
 
     private fun closeActivePfd() {
         val pfd = activePfd
         activePfd = null
-        if (pfd != null) {
-            runCatching { pfd.close() }
-        }
-    }
-
-    private fun requestAudioFocusAndRegisterNoisy() {
-        if (!noisyReceiverRegistered) {
-            runCatching {
-                val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    appContext.registerReceiver(noisyReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-                } else {
-                    appContext.registerReceiver(noisyReceiver, filter)
-                }
-                noisyReceiverRegistered = true
-            }
-        }
-        if (audioFocusRequest == null) {
-            val attrs = AndroidAudioAttributes.Builder()
-                .setUsage(AndroidAudioAttributes.USAGE_MEDIA)
-                .setContentType(AndroidAudioAttributes.CONTENT_TYPE_MOVIE)
-                .build()
-            audioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                .setAudioAttributes(attrs)
-                .setOnAudioFocusChangeListener(audioFocusListener)
-                .build()
-        }
-        audioFocusRequest?.let { req ->
-            runCatching { audioManager.requestAudioFocus(req) }
-        }
-    }
-
-    private fun abandonAudioFocusAndUnregisterNoisy() {
-        if (noisyReceiverRegistered) {
-            runCatching { appContext.unregisterReceiver(noisyReceiver) }
-            noisyReceiverRegistered = false
-        }
-        audioFocusRequest?.let { req ->
-            runCatching { audioManager.abandonAudioFocusRequest(req) }
-        }
-        isDucked = false
+        if (pfd != null) runCatching { pfd.close() }
     }
 }

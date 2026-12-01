@@ -98,8 +98,8 @@ private enum class ActiveGestureMode {
 fun VideoGestureSurface(
     isLocked: Boolean,
     isSeekEnabled: Boolean = true,
-    currentPositionMs: Long,
-    durationMs: Long,
+    currentPositionMsProvider: () -> Long,
+    durationMsProvider: () -> Long,
     onSingleTap: () -> Unit,
     onLockedTap: () -> Unit,
     onDoubleTapRewind: () -> Unit,
@@ -118,8 +118,8 @@ fun VideoGestureSurface(
     modifier: Modifier = Modifier
 ) {
     val latestIsSeekEnabled by rememberUpdatedState(isSeekEnabled)
-    val latestPositionMs by rememberUpdatedState(currentPositionMs)
-    val latestDurationMs by rememberUpdatedState(durationMs)
+    val latestPositionMsProvider by rememberUpdatedState(currentPositionMsProvider)
+    val latestDurationMsProvider by rememberUpdatedState(durationMsProvider)
     val latestOnSingleTap by rememberUpdatedState(onSingleTap)
     val latestOnLockedTap by rememberUpdatedState(onLockedTap)
     val latestOnDoubleTapRewind by rememberUpdatedState(onDoubleTapRewind)
@@ -273,7 +273,7 @@ fun VideoGestureSurface(
                                     val surfaceWidth = size.width.toFloat().coerceAtLeast(1f)
                                     activeMode = if (abs(totalDx) > abs(totalDy)) {
                                         if (latestIsSeekEnabled) {
-                                            seekStartPositionMs = latestPositionMs.coerceAtLeast(0L)
+                                            seekStartPositionMs = latestPositionMsProvider().coerceAtLeast(0L)
                                             pendingSeekTargetMs = seekStartPositionMs
                                             ActiveGestureMode.HORIZONTAL_SEEK
                                         } else {
@@ -322,7 +322,7 @@ fun VideoGestureSurface(
                                     }
 
                                     ActiveGestureMode.HORIZONTAL_SEEK -> {
-                                        val duration = latestDurationMs.coerceAtLeast(0L)
+                                        val duration = latestDurationMsProvider().coerceAtLeast(0L)
                                         val scrubSpanMs = if (duration > 0L) {
                                             minOf(duration, 120_000L).coerceAtLeast(15_000L)
                                         } else {

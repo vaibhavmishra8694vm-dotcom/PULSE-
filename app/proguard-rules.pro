@@ -34,12 +34,15 @@
 -keepclassmembers class androidx.datastore.preferences.protobuf.** { *; }
 -dontwarn androidx.datastore.**
 
-# Palette & Coil
+# Palette & Coil (including VideoFrameDecoder)
 -keep class androidx.palette.graphics.Palette$* { *; }
+-keep class coil.decode.VideoFrameDecoder** { *; }
+-keep class coil.fetch.** { *; }
 -dontwarn coil.**
 
-# Compose & Core SplashScreen
+# Compose, Core SplashScreen & ProfileInstaller
 -keep class androidx.core.splashscreen.** { *; }
+-keep class androidx.profileinstaller.** { *; }
 -dontwarn org.codehaus.mojo.animal_sniffer.IgnoreJRERequirement
 
 # libVLC (JNI native bindings, MediaPlayer callbacks, and VLCVideoLayout)

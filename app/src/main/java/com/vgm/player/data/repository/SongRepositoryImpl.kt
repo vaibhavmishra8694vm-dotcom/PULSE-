@@ -9,6 +9,8 @@ import com.vgm.player.data.local.SongDao
 import com.vgm.player.data.local.toEntity
 import com.vgm.player.data.preferences.SettingsPreferencesRepository
 import com.vgm.player.data.scanner.MediaStoreAudioScanner
+import com.vgm.player.data.scanner.ScanFingerprint
+import com.vgm.player.data.scanner.computeIncrementalScanDiff
 import com.vgm.player.domain.model.DeviceFolder
 import com.vgm.player.domain.model.Song
 import com.vgm.player.domain.repository.SongRepository
@@ -27,6 +29,12 @@ class SongRepositoryImpl(
     private val historyDao: HistoryDao? = null,
     private val queueDao: QueueDao? = null
 ) : SongRepository {
+
+    @Volatile
+    private var lastSyncedGeneration: Long? = null
+
+    @Volatile
+    private var lastFilterSignature: Pair<Long, Set<String>>? = null
 
     override fun observeSongs(): Flow<List<Song>> {
         return songDao.observeAllSongs().map { entities ->
@@ -47,15 +55,52 @@ class SongRepositoryImpl(
             val settings = settingsPreferencesRepository?.getSettings()
             val minDurationMs = (settings?.minTrackDurationSeconds ?: 10).toLong() * 1_000L
             val excludedFolders = settings?.excludedFolders ?: emptySet()
+            val filterSignature = minDurationMs to excludedFolders
+
+            val currentGeneration = MediaStoreAudioScanner.getExternalMediaGeneration(appContext)
+            if (currentGeneration != null &&
+                currentGeneration == lastSyncedGeneration &&
+                filterSignature == lastFilterSignature
+            ) {
+                val cachedCount = songDao.getSongCount()
+                if (cachedCount > 0) {
+                    return@withContext Result.success(cachedCount)
+                }
+            }
+
             val scannedSongs = mediaStoreScanner.scanAudioFiles(
                 minDurationMs = minDurationMs,
                 excludedFolders = excludedFolders
             )
-            val timestamp = System.currentTimeMillis()
-            val entities = scannedSongs.map { it.toEntity(timestamp) }
-            songDao.replaceAllSongs(entities)
-            playlistDao?.deleteOrphanedPlaylistSongs()
-            Result.success(entities.size)
+            val existingMeta = songDao.getAllScanMeta().associate { meta ->
+                meta.id to ScanFingerprint(
+                    dateModifiedSeconds = meta.dateModifiedSeconds,
+                    sizeBytes = meta.sizeBytes
+                )
+            }
+            val diff = computeIncrementalScanDiff(
+                existing = existingMeta,
+                scanned = scannedSongs,
+                idSelector = { it.id },
+                dateModifiedSelector = { it.dateModifiedSeconds },
+                sizeBytesSelector = { it.sizeBytes }
+            )
+
+            if (diff.hasChanges) {
+                val timestamp = System.currentTimeMillis()
+                val entitiesToUpsert = diff.toUpsert.map { it.toEntity(timestamp) }
+                songDao.applyIncrementalSync(
+                    toUpsert = entitiesToUpsert,
+                    toDeleteIds = diff.toDeleteIds
+                )
+                if (diff.toDeleteIds.isNotEmpty()) {
+                    playlistDao?.deleteOrphanedPlaylistSongs()
+                }
+            }
+
+            lastSyncedGeneration = currentGeneration
+            lastFilterSignature = filterSignature
+            Result.success(scannedSongs.size)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -65,6 +110,8 @@ class SongRepositoryImpl(
 
     override suspend fun clearCacheAndRescan(): Result<Int> = withContext(Dispatchers.IO) {
         try {
+            lastSyncedGeneration = null
+            lastFilterSignature = null
             songDao.clearAllSongs()
             rescanDeviceAudio()
         } catch (e: CancellationException) {
@@ -103,6 +150,7 @@ class SongRepositoryImpl(
 
     override suspend fun purgeDeletedSong(songId: Long) {
         withContext(Dispatchers.IO) {
+            lastSyncedGeneration = null
             songDao.deleteSongById(songId)
             songDao.unlikeSong(songId)
             historyDao?.deleteSongHistoryAndStats(songId)

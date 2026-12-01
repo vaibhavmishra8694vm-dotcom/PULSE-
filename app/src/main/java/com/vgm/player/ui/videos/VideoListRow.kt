@@ -1,5 +1,6 @@
 package com.vgm.player.ui.videos
 
+import android.graphics.Bitmap
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -99,7 +100,8 @@ fun VideoListRow(
             .data(video.contentUri)
             .videoFrameMillis(frameMs)
             .size(320, 180)
-            .crossfade(true)
+            .bitmapConfig(Bitmap.Config.RGB_565)
+            .crossfade(false)
             .build()
     }
 
@@ -438,7 +440,11 @@ fun VideoListSkeleton(
             contentPadding = PaddingValues(top = 8.dp, bottom = bottomOverlayPadding + 16.dp),
             userScrollEnabled = false
         ) {
-            items(count = rowCount, key = { "video_skeleton_$it" }) {
+            items(
+                count = rowCount,
+                key = { "video_skeleton_$it" },
+                contentType = { "video_skeleton" }
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

@@ -1,5 +1,6 @@
 package com.vgm.player.ui.drawer
 
+import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -39,6 +40,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -131,7 +133,7 @@ fun ListeningStatsScreen(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 if (isPrivateSession) {
-                    item {
+                    item(key = "private_session_notice", contentType = "notice_banner") {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -157,7 +159,7 @@ fun ListeningStatsScreen(
                 }
 
                 // KPI Summary Row (borderless neutral tonal pills)
-                item {
+                item(key = "stats_kpi_row", contentType = "kpi_row") {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -189,7 +191,7 @@ fun ListeningStatsScreen(
                 }
 
                 if (stats.mostPlayedSongs.isEmpty() && stats.topArtists.isEmpty()) {
-                    item {
+                    item(key = "stats_empty", contentType = "empty_state") {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -221,7 +223,7 @@ fun ListeningStatsScreen(
                 }
 
                 if (stats.topArtists.isNotEmpty()) {
-                    item {
+                    item(key = "stats_top_artists_header", contentType = "section_header") {
                         Text(
                             text = stringResource(R.string.stats_top_artists),
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
@@ -229,13 +231,17 @@ fun ListeningStatsScreen(
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
                         )
                     }
-                    itemsIndexed(stats.topArtists, key = { _, item -> "artist_${item.artist}" }) { idx, artistStat ->
+                    itemsIndexed(
+                        items = stats.topArtists,
+                        key = { _, item -> "artist_${item.artist}" },
+                        contentType = { _, _ -> "top_artist_row" }
+                    ) { idx, artistStat ->
                         TopArtistStatRow(rank = idx + 1, stat = artistStat)
                     }
                 }
 
                 if (stats.mostPlayedSongs.isNotEmpty()) {
-                    item {
+                    item(key = "stats_most_played_header", contentType = "section_header") {
                         HorizontalDivider(
                             thickness = 0.5.dp,
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
@@ -248,7 +254,11 @@ fun ListeningStatsScreen(
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
                         )
                     }
-                    itemsIndexed(stats.mostPlayedSongs, key = { _, item -> "song_${item.songId}" }) { idx, songStat ->
+                    itemsIndexed(
+                        items = stats.mostPlayedSongs,
+                        key = { _, item -> "song_${item.songId}" },
+                        contentType = { _, _ -> "most_played_song_row" }
+                    ) { idx, songStat ->
                         MostPlayedSongRow(
                             rank = idx + 1,
                             stat = songStat,
@@ -257,7 +267,7 @@ fun ListeningStatsScreen(
                     }
                 }
 
-                item { Spacer(modifier = Modifier.height(24.dp)) }
+                item(key = "stats_bottom_spacer", contentType = "spacer") { Spacer(modifier = Modifier.height(24.dp)) }
             }
         }
     }
@@ -330,8 +340,16 @@ private fun TopArtistStatRow(
             contentAlignment = Alignment.Center
         ) {
             if (!stat.sampleArtUri.isNullOrBlank()) {
+                val request = remember(stat.sampleArtUri) {
+                    ImageRequest.Builder(context)
+                        .data(stat.sampleArtUri)
+                        .bitmapConfig(Bitmap.Config.RGB_565)
+                        .crossfade(false)
+                        .size(144)
+                        .build()
+                }
                 SubcomposeAsyncImage(
-                    model = ImageRequest.Builder(context).data(stat.sampleArtUri).crossfade(true).build(),
+                    model = request,
                     contentDescription = stat.artist,
                     contentScale = ContentScale.Crop,
                     error = {
@@ -393,8 +411,16 @@ private fun MostPlayedSongRow(
             contentAlignment = Alignment.Center
         ) {
             if (!stat.albumArtUri.isNullOrBlank()) {
+                val request = remember(stat.albumArtUri) {
+                    ImageRequest.Builder(context)
+                        .data(stat.albumArtUri)
+                        .bitmapConfig(Bitmap.Config.RGB_565)
+                        .crossfade(false)
+                        .size(144)
+                        .build()
+                }
                 SubcomposeAsyncImage(
-                    model = ImageRequest.Builder(context).data(stat.albumArtUri).crossfade(true).build(),
+                    model = request,
                     contentDescription = stat.title,
                     contentScale = ContentScale.Crop,
                     error = {

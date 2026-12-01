@@ -500,7 +500,8 @@ class ExampleRobolectricTest {
                 VgmDatabase.MIGRATION_6_7,
                 VgmDatabase.MIGRATION_7_8,
                 VgmDatabase.MIGRATION_8_9,
-                VgmDatabase.MIGRATION_9_10
+                VgmDatabase.MIGRATION_9_10,
+                VgmDatabase.MIGRATION_10_11
             )
             .allowMainThreadQueries()
             .build()
@@ -860,7 +861,8 @@ class ExampleRobolectricTest {
                 VgmDatabase.MIGRATION_6_7,
                 VgmDatabase.MIGRATION_7_8,
                 VgmDatabase.MIGRATION_8_9,
-                VgmDatabase.MIGRATION_9_10
+                VgmDatabase.MIGRATION_9_10,
+                VgmDatabase.MIGRATION_10_11
             )
             .allowMainThreadQueries()
             .build()
@@ -1075,7 +1077,8 @@ class ExampleRobolectricTest {
             .addMigrations(
                 VgmDatabase.MIGRATION_7_8,
                 VgmDatabase.MIGRATION_8_9,
-                VgmDatabase.MIGRATION_9_10
+                VgmDatabase.MIGRATION_9_10,
+                VgmDatabase.MIGRATION_10_11
             )
             .allowMainThreadQueries()
             .build()
@@ -1429,7 +1432,11 @@ class ExampleRobolectricTest {
         v8Helper.writableDatabase.close()
 
         val migratedDb = Room.databaseBuilder(context, VgmDatabase::class.java, dbName)
-            .addMigrations(VgmDatabase.MIGRATION_8_9, VgmDatabase.MIGRATION_9_10)
+            .addMigrations(
+                VgmDatabase.MIGRATION_8_9,
+                VgmDatabase.MIGRATION_9_10,
+                VgmDatabase.MIGRATION_10_11
+            )
             .allowMainThreadQueries()
             .build()
 
@@ -1605,7 +1612,7 @@ class ExampleRobolectricTest {
         v9Helper.writableDatabase.close()
 
         val migratedDb = Room.databaseBuilder(context, VgmDatabase::class.java, dbName)
-            .addMigrations(VgmDatabase.MIGRATION_9_10)
+            .addMigrations(VgmDatabase.MIGRATION_9_10, VgmDatabase.MIGRATION_10_11)
             .allowMainThreadQueries()
             .build()
 

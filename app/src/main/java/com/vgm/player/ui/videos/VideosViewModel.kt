@@ -1,5 +1,6 @@
 package com.vgm.player.ui.videos
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -21,11 +22,10 @@ import com.vgm.player.domain.model.VideoSortDirection
 import com.vgm.player.domain.model.VideoSortField
 import com.vgm.player.domain.model.VideoSortPreference
 import com.vgm.player.domain.model.VideoTrackPrefs
-import com.vgm.player.domain.model.buildFavoriteVideos
-import com.vgm.player.domain.model.buildRecentPlayedVideos
-import com.vgm.player.domain.model.buildRecentlyAddedVideos
 import com.vgm.player.domain.repository.VideoRepository
 import com.vgm.player.ui.videos.player.engine.VideoEnginePreference
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -55,6 +56,7 @@ enum class VideoFilterPill(val tag: String) {
     NETWORK("network")
 }
 
+@Immutable
 data class VideosUiState(
     val permissionState: VideoPermissionState = VideoPermissionState.RATIONALE,
     val hasCompletedInitialLoad: Boolean = false,
@@ -98,30 +100,7 @@ private data class VideoLibraryCombinedSnapshot(
 fun sortVideos(
     videos: List<Video>,
     preference: VideoSortPreference
-): List<Video> {
-    if (videos.size <= 1) return videos
-    val comparator = when (preference.field) {
-        VideoSortField.NAME -> compareBy<Video> { it.title.lowercase(Locale.ROOT) }
-            .thenBy { it.displayName.lowercase(Locale.ROOT) }
-            .thenBy { it.id }
-
-        VideoSortField.DATE -> compareBy<Video> { it.dateAddedSeconds }
-            .thenBy { it.title.lowercase(Locale.ROOT) }
-            .thenBy { it.id }
-
-        VideoSortField.SIZE -> compareBy<Video> { it.sizeBytes }
-            .thenBy { it.title.lowercase(Locale.ROOT) }
-            .thenBy { it.id }
-
-        VideoSortField.DURATION -> compareBy<Video> { it.durationMs }
-            .thenBy { it.title.lowercase(Locale.ROOT) }
-            .thenBy { it.id }
-    }
-    return when (preference.direction) {
-        VideoSortDirection.ASC -> videos.sortedWith(comparator)
-        VideoSortDirection.DESC -> videos.sortedWith(comparator.reversed())
-    }
-}
+): List<Video> = VideosCatalogPipeline.sortVideosFast(videos, preference)
 
 fun filterRecentVideos(
     videos: List<Video>,
@@ -187,152 +166,87 @@ fun buildVideoFolders(
     }
 }
 
-private fun buildHiddenFoldersList(
-    rawVideos: List<Video>,
-    hiddenFolderKeys: Set<String>
-): List<HiddenFolderItem> {
-    if (hiddenFolderKeys.isEmpty()) return emptyList()
-    val grouped = rawVideos.groupBy { it.normalizedFolderKey }
-    return hiddenFolderKeys
-        .map { it.trim().lowercase(Locale.ROOT) }
-        .filter { it.isNotEmpty() }
-        .distinct()
-        .map { key ->
-            val matchedVideos = grouped[key].orEmpty()
-            val sample = matchedVideos.firstOrNull()
-            val displayName = sample?.folderName?.trim()?.takeIf { it.isNotBlank() }
-                ?: key.trimEnd('/').substringAfterLast('/').ifBlank { key }
-            val path = sample?.folderPath?.trim()?.takeIf { it.isNotBlank() } ?: key
-            HiddenFolderItem(
-                folderKey = key,
-                displayName = displayName,
-                path = path,
-                videoCount = matchedVideos.size
-            )
-        }
-        .sortedBy { it.displayName.lowercase(Locale.ROOT) }
-}
-
 @OptIn(FlowPreview::class)
 class VideosViewModel(
     private val videoRepository: VideoRepository,
     private val videoPreferencesRepository: VideoPreferencesRepository,
-    private val nowEpochSecondsProvider: () -> Long = { System.currentTimeMillis() / 1000L }
+    private val nowEpochSecondsProvider: () -> Long = { System.currentTimeMillis() / 1000L },
+    private val computeDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(VideosUiState())
     val uiState: StateFlow<VideosUiState> = _uiState.asStateFlow()
 
     private val searchQueryFlow = MutableStateFlow("")
+    private val debouncedSearchQueryFlow = searchQueryFlow
+        .debounce { query -> if (query.isBlank()) 0L else 200L }
+        .distinctUntilChanged()
+
+    private val catalogPipeline = VideosCatalogPipeline(nowEpochSecondsProvider)
     private var hasReceivedFirstDbEmission = false
     private var hasCompletedInitialScan = false
     private var hasStartedInitialScan = false
     private var isRescanRunning = false
 
     init {
-        viewModelScope.launch {
-            searchQueryFlow
-                .debounce(200L)
-                .distinctUntilChanged()
-                .collect { debounced ->
-                    _uiState.update { state ->
-                        val query = debounced.trim()
-                        val filtered = if (query.isBlank()) {
-                            state.visibleVideos
-                        } else {
-                            state.visibleVideos.filter {
-                                it.title.contains(query, ignoreCase = true) ||
-                                    it.displayName.contains(query, ignoreCase = true)
-                            }
-                        }
-                        state.copy(
-                            debouncedSearchQuery = debounced,
-                            searchResults = filtered
-                        )
-                    }
-                }
+        val repositorySnapshotFlow = combine(
+            videoRepository.observeVideos(),
+            videoPreferencesRepository.videoPreferences,
+            videoRepository.observeFavoriteVideoIdsOrdered(),
+            videoRepository.observeVideoHistory(),
+            videoRepository.observeNetworkStreams()
+        ) { videos, prefs, favoriteIdsOrdered, historyEntries, networkStreams ->
+            VideoLibraryCombinedSnapshot(
+                rawVideos = videos,
+                prefs = prefs,
+                favoriteIdsOrdered = favoriteIdsOrdered,
+                historyEntries = historyEntries,
+                networkStreams = networkStreams
+            )
         }
 
         viewModelScope.launch {
             combine(
-                videoRepository.observeVideos(),
-                videoPreferencesRepository.videoPreferences,
-                videoRepository.observeFavoriteVideoIdsOrdered(),
-                videoRepository.observeVideoHistory(),
-                videoRepository.observeNetworkStreams()
-            ) { videos, prefs, favoriteIdsOrdered, historyEntries, networkStreams ->
-                VideoLibraryCombinedSnapshot(
-                    rawVideos = videos,
-                    prefs = prefs,
-                    favoriteIdsOrdered = favoriteIdsOrdered,
-                    historyEntries = historyEntries,
-                    networkStreams = networkStreams
+                repositorySnapshotFlow,
+                debouncedSearchQueryFlow
+            ) { snapshot, debouncedQuery ->
+                catalogPipeline.compute(
+                    rawVideos = snapshot.rawVideos,
+                    prefs = snapshot.prefs,
+                    favoriteIdsOrdered = snapshot.favoriteIdsOrdered,
+                    historyEntries = snapshot.historyEntries,
+                    networkStreams = snapshot.networkStreams,
+                    debouncedSearchQuery = debouncedQuery
                 )
-            }.collect { snapshot ->
-                hasReceivedFirstDbEmission = true
-                applyLibrarySnapshot(snapshot)
             }
+                .flowOn(computeDispatcher)
+                .collect { computed ->
+                    hasReceivedFirstDbEmission = true
+                    applyComputedCatalog(computed)
+                }
         }
     }
 
-    private fun applyLibrarySnapshot(snapshot: VideoLibraryCombinedSnapshot) {
-        val rawVideos = snapshot.rawVideos
-        val prefs = snapshot.prefs
-        val normalizedHidden = prefs.hiddenFolderKeys.map { it.trim().lowercase(Locale.ROOT) }.toSet()
-        val visibleUnsorted = rawVideos.filter { it.normalizedFolderKey !in normalizedHidden }
-        val sortedVisible = sortVideos(visibleUnsorted, prefs.sortPreference)
-        val recentlyAdded = buildRecentlyAddedVideos(
-            visibleVideos = visibleUnsorted,
-            nowEpochSeconds = nowEpochSecondsProvider()
-        )
-        val recentPlayed = buildRecentPlayedVideos(
-            visibleVideos = visibleUnsorted,
-            historyEntries = snapshot.historyEntries
-        )
-        val favoriteVideos = buildFavoriteVideos(
-            visibleVideos = visibleUnsorted,
-            favoriteVideoIdsOrdered = snapshot.favoriteIdsOrdered
-        )
-        val favoriteIdSet = snapshot.favoriteIdsOrdered.toSet()
-        val folders = buildVideoFolders(
-            videos = rawVideos,
-            hiddenFolderKeys = prefs.hiddenFolderKeys,
-            seenVideoIds = prefs.seenVideoIds,
-            sortPreference = prefs.sortPreference
-        )
-        val hiddenFolders = buildHiddenFoldersList(
-            rawVideos = rawVideos,
-            hiddenFolderKeys = prefs.hiddenFolderKeys
-        )
-        val visibleIdSet = sortedVisible.map { it.id }.toSet()
-
+    private fun applyComputedCatalog(computed: ComputedVideoCatalog) {
         _uiState.update { current ->
-            val trimmedQuery = current.debouncedSearchQuery.trim()
-            val searchMatches = if (trimmedQuery.isBlank()) {
-                sortedVisible
-            } else {
-                sortedVisible.filter {
-                    it.title.contains(trimmedQuery, ignoreCase = true) ||
-                        it.displayName.contains(trimmedQuery, ignoreCase = true)
-                }
-            }
-            val prunedSelection = current.selectedVideoIds.intersect(visibleIdSet)
-            val keepSelectionMode = current.isSelectionMode && sortedVisible.isNotEmpty()
+            val prunedSelection = current.selectedVideoIds.intersect(computed.visibleIdSet)
+            val keepSelectionMode = current.isSelectionMode && computed.visibleVideos.isNotEmpty()
 
             current.copy(
                 hasCompletedInitialLoad = current.hasCompletedInitialLoad ||
                     (hasReceivedFirstDbEmission && hasCompletedInitialScan),
-                sortPreference = prefs.sortPreference,
-                videoPreferences = prefs,
-                visibleVideos = sortedVisible,
-                recentVideos = recentlyAdded,
-                recentPlayedVideos = recentPlayed,
-                favoriteVideos = favoriteVideos,
-                folders = folders,
-                hiddenFolders = hiddenFolders,
-                searchResults = searchMatches,
-                favoriteVideoIds = favoriteIdSet,
-                networkStreams = snapshot.networkStreams,
+                sortPreference = computed.prefs.sortPreference,
+                videoPreferences = computed.prefs,
+                debouncedSearchQuery = computed.debouncedSearchQuery,
+                visibleVideos = computed.visibleVideos,
+                recentVideos = computed.recentVideos,
+                recentPlayedVideos = computed.recentPlayedVideos,
+                favoriteVideos = computed.favoriteVideos,
+                folders = computed.folders,
+                hiddenFolders = computed.hiddenFolders,
+                searchResults = computed.searchResults,
+                favoriteVideoIds = computed.favoriteVideoIds,
+                networkStreams = computed.networkStreams,
                 isSelectionMode = keepSelectionMode,
                 selectedVideoIds = if (keepSelectionMode) prunedSelection else emptySet()
             )
@@ -938,7 +852,8 @@ class VideosViewModel(
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
                 return VideosViewModel(
                     videoRepository = videoRepository,
-                    videoPreferencesRepository = videoPreferencesRepository
+                    videoPreferencesRepository = videoPreferencesRepository,
+                    computeDispatcher = Dispatchers.Default
                 ) as T
             }
         }

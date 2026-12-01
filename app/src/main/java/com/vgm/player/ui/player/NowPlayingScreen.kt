@@ -60,6 +60,7 @@ import com.vgm.player.domain.model.SongLyrics
 import com.vgm.player.player.AudioOutputCategory
 import com.vgm.player.player.AudioOutputHelper
 import com.vgm.player.ui.components.AmbientGlassBackground
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 @Composable
@@ -93,7 +94,8 @@ fun NowPlayingScreen(
     onConsumeExternalSnackbar: () -> Unit = {},
     dynamicAlbumArtColors: Boolean = true,
     keepScreenOn: Boolean = false,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    playbackPositionMsFlow: StateFlow<Long>? = null
 ) {
     val currentSong = playerState.currentSong
 
@@ -322,12 +324,14 @@ fun NowPlayingScreen(
                                     onOpenAudioOutput = { showAudioOutputDialog = true },
                                     onShare = { onShare(currentSong) },
                                     onOpenQueue = onOpenQueue,
+                                    playbackPositionMsFlow = playbackPositionMsFlow,
                                     modifier = Modifier.fillMaxWidth()
                                 )
 
                                 LyricsPreviewCard(
                                     lyrics = songLyrics,
-                                    positionMs = playerState.positionMs,
+                                    fallbackPositionMs = playerState.positionMs,
+                                    playbackPositionMsFlow = playbackPositionMsFlow,
                                     onClick = { showFullLyrics = true },
                                     modifier = Modifier.fillMaxWidth()
                                 )
@@ -414,6 +418,7 @@ fun NowPlayingScreen(
                             onOpenAudioOutput = { showAudioOutputDialog = true },
                             onShare = { onShare(currentSong) },
                             onOpenQueue = onOpenQueue,
+                            playbackPositionMsFlow = playbackPositionMsFlow,
                             modifier = Modifier.fillMaxWidth()
                         )
 
@@ -421,7 +426,8 @@ fun NowPlayingScreen(
 
                         LyricsPreviewCard(
                             lyrics = songLyrics,
-                            positionMs = playerState.positionMs,
+                            fallbackPositionMs = playerState.positionMs,
+                            playbackPositionMsFlow = playbackPositionMsFlow,
                             onClick = { showFullLyrics = true },
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -472,7 +478,8 @@ fun NowPlayingScreen(
                     onNext = {
                         slideDirection = 1
                         onNext()
-                    }
+                    },
+                    playbackPositionMsFlow = playbackPositionMsFlow
                 )
             }
         }

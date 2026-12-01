@@ -1,5 +1,8 @@
 package com.vgm.player.domain.model
 
+import androidx.compose.runtime.Immutable
+
+@Immutable
 data class VideoFolder(
     val key: String,
     val name: String,

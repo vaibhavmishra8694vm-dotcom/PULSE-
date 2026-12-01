@@ -14,6 +14,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.vgm.player.R
 import com.vgm.player.domain.model.AbRepeatState
 import com.vgm.player.domain.model.AppSettings
@@ -54,14 +55,7 @@ internal fun VideoPlayerEffects(
     val lifecycleOwner = LocalLifecycleOwner.current
     val engine = state.engine
 
-    // Release DSP controller on exit
-    DisposableEffect(state.videoDspController) {
-        onDispose {
-            state.videoDspController.release()
-        }
-    }
-
-    // Bind hardware Equalizer & BassBoost (ExoPlayer audio session) and engine-native EQ (VLC)
+    // Bind hardware Equalizer & BassBoost lazily only when EQ is enabled (or already initialized)
     LaunchedEffect(
         engine,
         state.videoAudioSessionId,
@@ -70,14 +64,14 @@ internal fun VideoPlayerEffects(
         appSettings.bassBoostStrength
     ) {
         val sessionId = state.videoAudioSessionId
-        if (sessionId != null && sessionId > 0) {
+        if (appSettings.equalizerEnabled && sessionId != null && sessionId > 0) {
             state.videoDspController.bindToAudioSession(sessionId)
             state.videoDspController.updateSettings(
-                enabled = appSettings.equalizerEnabled,
+                enabled = true,
                 bandLevelsMb = appSettings.equalizerBandsMb.toIntArray(),
                 bassBoostStrength = appSettings.bassBoostStrength
             )
-        } else {
+        } else if (state.isDspInitialized) {
             state.videoDspController.release()
         }
         engine.applyEqualizer(
@@ -87,18 +81,12 @@ internal fun VideoPlayerEffects(
         )
     }
 
-    // Cancel sleep timer on exit
-    DisposableEffect(state.sleepTimerManager) {
-        onDispose {
-            state.sleepTimerManager.cancel()
-        }
-    }
-
-    // Release active VideoEngine cleanly on screen exit (mid-playback engine swaps release the old engine directly)
+    // Release active VideoEngine, DSP, sleep timer, and Activity reference cleanly on screen exit
     DisposableEffect(Unit) {
         onDispose {
             state.saveCurrentProgressNow()
             runCatching { state.engine.release() }
+            state.releaseNonEngineResources()
         }
     }
 
@@ -171,7 +159,7 @@ internal fun VideoPlayerEffects(
                         state.saveCurrentProgressNow(explicitVideoId = finishedVideo.id, explicitPos = 0L)
                     }
                     if (state.sleepTimerState.mode == SleepTimerMode.END_OF_TRACK) {
-                        state.sleepTimerManager.cancel()
+                        if (state.isSleepTimerInitialized) state.sleepTimerManager.cancel()
                         state.controlsVisible = true
                         state.showTransientFeedback(
                             VideoGestureFeedback.StatusBadge(
@@ -485,24 +473,35 @@ internal fun VideoPlayerEffects(
         engine.setSubtitleStyle(state.videoPreferences.subtitleStyle)
     }
 
-    // Position polling + AB Repeat loop enforcement
-    LaunchedEffect(engine, state.isPlaying, state.abRepeatState) {
-        while (isActive) {
-            val pos = engine.currentPositionMs
-            val dur = engine.durationMs
-            if (!state.isSeekBarDragging) {
-                state.positionMs = pos
+    // Lifecycle-aware position polling + AB Repeat loop enforcement:
+    // Zero background ticking when STOPPED, and no continuous ticks when controls are hidden and AB repeat is off.
+    LaunchedEffect(
+        lifecycleOwner,
+        engine,
+        state.isPlaying,
+        state.controlsVisible,
+        state.abRepeatState
+    ) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val shouldContinuouslyPoll =
+                state.isPlaying && (state.controlsVisible || state.abRepeatState.isLooping)
+            while (isActive) {
+                val pos = engine.currentPositionMs
+                val dur = engine.durationMs
+                if (!state.isSeekBarDragging) {
+                    state.positionMs = pos
+                }
+                if (dur > 0L) {
+                    state.durationMs = dur
+                }
+                val jumpTarget = resolveAbRepeatJumpTargetMs(state.abRepeatState, pos)
+                if (jumpTarget != null && state.isPlaying) {
+                    engine.seekTo(jumpTarget)
+                    state.positionMs = jumpTarget
+                }
+                if (!shouldContinuouslyPoll) break
+                delay(if (state.abRepeatState.isLooping) 120L else 250L)
             }
-            if (dur > 0L) {
-                state.durationMs = dur
-            }
-            val jumpTarget = resolveAbRepeatJumpTargetMs(state.abRepeatState, pos)
-            if (jumpTarget != null && state.isPlaying) {
-                engine.seekTo(jumpTarget)
-                state.positionMs = jumpTarget
-            }
-            if (!state.isPlaying) break
-            delay(if (state.abRepeatState.isLooping) 120L else 250L)
         }
     }
 

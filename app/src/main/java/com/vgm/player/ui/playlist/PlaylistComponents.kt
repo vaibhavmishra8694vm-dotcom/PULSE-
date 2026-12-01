@@ -1,5 +1,6 @@
 package com.vgm.player.ui.playlist
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -196,7 +197,8 @@ private fun CollageTileImage(
     val request = remember(artUri, imageSizePx) {
         ImageRequest.Builder(context)
             .data(artUri)
-            .crossfade(true)
+            .bitmapConfig(Bitmap.Config.RGB_565)
+            .crossfade(false)
             .size(imageSizePx)
             .build()
     }
@@ -451,7 +453,8 @@ fun AddToPlaylistBottomSheet(
                 ) {
                     items(
                         items = playlists,
-                        key = { playlist -> "sheet_playlist_${playlist.id}" }
+                        key = { playlist -> "sheet_playlist_${playlist.id}" },
+                        contentType = { "sheet_playlist_row" }
                     ) { playlist ->
                         val alreadyAdded = playlist.songs.any { it.id == song.id }
                         val countLabel = when (playlist.songCount) {

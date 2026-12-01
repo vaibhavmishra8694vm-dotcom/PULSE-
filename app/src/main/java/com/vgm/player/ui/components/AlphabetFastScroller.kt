@@ -55,12 +55,19 @@ fun AlphabetFastScroller(
     descending: Boolean,
     activeLetter: Char?,
     onJumpToIndex: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    precomputedIndexMap: Map<Char, Int>? = null
 ) {
     val letters = remember(descending) {
         if (descending) ALPHABET_INDEX_DESC else ALPHABET_INDEX_ASC
     }
-    val letterIndexMap = remember(songs) { buildAlphabetIndexMap(songs) }
+    val letterIndexMap = remember(songs, precomputedIndexMap) {
+        if (precomputedIndexMap != null && precomputedIndexMap.isNotEmpty()) {
+            precomputedIndexMap
+        } else {
+            buildAlphabetIndexMap(songs)
+        }
+    }
 
     var railHeightPx by remember { mutableIntStateOf(1) }
     var draggingLetter by remember { mutableStateOf<Char?>(null) }

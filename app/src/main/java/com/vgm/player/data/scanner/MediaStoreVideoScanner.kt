@@ -211,6 +211,7 @@ class MediaStoreVideoScanner(
             MediaStore.Video.Media.HEIGHT,
             MediaStore.Video.Media.BUCKET_DISPLAY_NAME,
             MediaStore.Video.Media.DATE_ADDED,
+            MediaStore.Video.Media.DATE_MODIFIED,
             MediaStore.Video.Media.MIME_TYPE,
             MediaStore.Video.Media.DATA
         )
@@ -237,6 +238,7 @@ class MediaStoreVideoScanner(
                 val heightCol = cursor.getColumnIndex(MediaStore.Video.Media.HEIGHT)
                 val bucketCol = cursor.getColumnIndex(MediaStore.Video.Media.BUCKET_DISPLAY_NAME)
                 val dateAddedCol = cursor.getColumnIndex(MediaStore.Video.Media.DATE_ADDED)
+                val dateModifiedCol = cursor.getColumnIndex(MediaStore.Video.Media.DATE_MODIFIED)
                 val mimeTypeCol = cursor.getColumnIndex(MediaStore.Video.Media.MIME_TYPE)
                 val dataCol = cursor.getColumnIndex(MediaStore.Video.Media.DATA)
                 val relativePathCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -266,6 +268,7 @@ class MediaStoreVideoScanner(
                     val width = if (widthCol >= 0) cursor.getInt(widthCol).coerceAtLeast(0) else 0
                     val height = if (heightCol >= 0) cursor.getInt(heightCol).coerceAtLeast(0) else 0
                     val dateAdded = if (dateAddedCol >= 0) cursor.getLong(dateAddedCol).coerceAtLeast(0L) else 0L
+                    val dateModified = if (dateModifiedCol >= 0) cursor.getLong(dateModifiedCol).coerceAtLeast(0L) else 0L
                     val mimeType = if (mimeTypeCol >= 0) cursor.getString(mimeTypeCol)?.takeIf { it.isNotBlank() } else null
                     val filePath = if (dataCol >= 0) cursor.getString(dataCol)?.takeIf { it.isNotBlank() } else null
                     val relativePath = if (relativePathCol >= 0) cursor.getString(relativePathCol)?.trim() else null
@@ -295,7 +298,8 @@ class MediaStoreVideoScanner(
                             dateAddedSeconds = dateAdded,
                             contentUri = contentUri,
                             mimeType = mimeType,
-                            filePath = filePath
+                            filePath = filePath,
+                            dateModifiedSeconds = dateModified
                         )
                     )
                 }
@@ -320,6 +324,7 @@ class MediaStoreVideoScanner(
             MediaStore.Files.FileColumns.DISPLAY_NAME,
             MediaStore.Files.FileColumns.SIZE,
             MediaStore.Files.FileColumns.DATE_ADDED,
+            MediaStore.Files.FileColumns.DATE_MODIFIED,
             MediaStore.Files.FileColumns.MIME_TYPE,
             MediaStore.Files.FileColumns.DATA
         )
@@ -372,6 +377,7 @@ class MediaStoreVideoScanner(
                 val heightCol = cursor.getColumnIndex(MediaStore.MediaColumns.HEIGHT)
                 val bucketCol = cursor.getColumnIndex(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME)
                 val dateAddedCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATE_ADDED)
+                val dateModifiedCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATE_MODIFIED)
                 val mimeTypeCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.MIME_TYPE)
                 val dataCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATA)
                 val relativePathCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -404,6 +410,7 @@ class MediaStoreVideoScanner(
                     val width = if (widthCol >= 0) cursor.getInt(widthCol).coerceAtLeast(0) else 0
                     val height = if (heightCol >= 0) cursor.getInt(heightCol).coerceAtLeast(0) else 0
                     val dateAdded = if (dateAddedCol >= 0) cursor.getLong(dateAddedCol).coerceAtLeast(0L) else 0L
+                    val dateModified = if (dateModifiedCol >= 0) cursor.getLong(dateModifiedCol).coerceAtLeast(0L) else 0L
                     val mimeType = if (mimeTypeCol >= 0) cursor.getString(mimeTypeCol)?.takeIf { it.isNotBlank() } else null
                     val relativePath = if (relativePathCol >= 0) cursor.getString(relativePathCol)?.trim() else null
 
@@ -429,7 +436,8 @@ class MediaStoreVideoScanner(
                             dateAddedSeconds = dateAdded,
                             contentUri = contentUri,
                             mimeType = mimeType,
-                            filePath = filePath
+                            filePath = filePath,
+                            dateModifiedSeconds = dateModified
                         )
                     )
                 }
