@@ -665,4 +665,20 @@
     <string name="videos_network_credentials_dialog_title">URL contains credentials</string>
     <string name="videos_network_credentials_dialog_body">This stream link includes an embedded username or password. Credentials in URLs may be exposed on the network. Do you want to play it anyway?</string>
     <string name="videos_network_credentials_play_anyway">Play anyway</string>
+
+    <!-- Step F5: Playback reliability, partial media access & local crash note -->
+    <string name="video_bg_play_unavailable">Background playback could not start right now. Keep the app in foreground to continue watching.</string>
+    <string name="videos_partial_permission_title">Limited video access</string>
+    <string name="videos_partial_permission_body">Only selected videos are visible right now. Select more videos or allow full access in system settings.</string>
+    <string name="videos_partial_permission_select_more">Select more</string>
+    <string name="settings_about_crash_details_title">Crash details</string>
+    <string name="settings_about_crash_details_subtitle_available">Last local crash note saved on this device</string>
+    <string name="settings_about_crash_details_subtitle_none">No crash recorded on this device</string>
+    <string name="crash_details_dialog_title">Local crash details</string>
+    <string name="crash_details_empty_message">No crashes have been recorded on this device.</string>
+    <string name="crash_details_privacy_note">Stored locally on this device only. Contains app version, UTC time, and stack trace without file names or personal data. Nothing is ever sent.</string>
+    <string name="crash_details_copy_button">Copy</string>
+    <string name="crash_details_copied_message">Copied to clipboard</string>
+    <string name="crash_details_clear_button">Clear</string>
+    <string name="crash_details_close_button">Close</string>
 </resources>

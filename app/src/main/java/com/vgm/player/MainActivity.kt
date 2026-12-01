@@ -63,6 +63,7 @@ import com.vgm.player.ui.library.PermissionState
 import com.vgm.player.ui.permission.AudioPermissionHelper
 import com.vgm.player.ui.permission.PermissionDeniedScreen
 import com.vgm.player.ui.permission.PermissionRationaleScreen
+import com.vgm.player.ui.permission.VideoAccessLevel
 import com.vgm.player.ui.permission.VideoPermissionHelper
 import com.vgm.player.ui.theme.VgmPlayerTheme
 import com.vgm.player.ui.videos.VideoPermissionState
@@ -220,9 +221,13 @@ fun VgmPlayerRoot(
     }
 
     val videoPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { isGranted ->
-        videosViewModel?.onPermissionResult(isGranted)
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { _ ->
+        val accessLevel = VideoPermissionHelper.getVideoAccessLevel(context)
+        videosViewModel?.onPermissionResult(
+            granted = accessLevel != VideoAccessLevel.NONE,
+            isPartialAccess = accessLevel == VideoAccessLevel.PARTIAL
+        )
     }
 
     val videoFileActionController = rememberVideoFileActionController(
@@ -374,7 +379,11 @@ fun VgmPlayerRoot(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         val currentlyGranted = AudioPermissionHelper.hasAudioPermission(context)
         viewModel.syncPermissionStatus(currentlyGranted)
-        videosViewModel?.syncPermissionStatus(VideoPermissionHelper.hasVideoPermission(context))
+        val videoAccessLevel = VideoPermissionHelper.getVideoAccessLevel(context)
+        videosViewModel?.syncPermissionStatus(
+            currentlyGranted = videoAccessLevel != VideoAccessLevel.NONE,
+            isPartialAccess = videoAccessLevel == VideoAccessLevel.PARTIAL
+        )
     }
 
     // Persist playback index and position when app goes to background
@@ -583,12 +592,14 @@ fun VgmPlayerRoot(
                         videosUiState = videosUiState,
                         isVideoTrashSupported = videoFileActionController.isTrashSupported,
                         onVideosTabOpened = {
+                            val videoAccessLevel = VideoPermissionHelper.getVideoAccessLevel(context)
                             videosViewModel?.onVideosTabOpened(
-                                VideoPermissionHelper.hasVideoPermission(context)
+                                hasPermission = videoAccessLevel != VideoAccessLevel.NONE,
+                                isPartialAccess = videoAccessLevel == VideoAccessLevel.PARTIAL
                             )
                         },
                         onRequestVideoPermission = {
-                            videoPermissionLauncher.launch(VideoPermissionHelper.getRequiredVideoPermission())
+                            videoPermissionLauncher.launch(VideoPermissionHelper.getRequiredVideoPermissions())
                         },
                         onOpenAppSettings = {
                             AudioPermissionHelper.openAppSettings(context)

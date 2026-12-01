@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -42,11 +44,14 @@ import com.vgm.player.domain.model.HiddenFolderItem
 import com.vgm.player.domain.model.SubtitleStyleSettings
 import com.vgm.player.domain.model.VideoAspectRatioMode
 import com.vgm.player.domain.model.VideoOrientationMode
+import com.vgm.player.security.LocalCrashReporter
 import com.vgm.player.ui.components.AmbientGlassBackground
 import com.vgm.player.ui.components.VgmQuietEmptyState
 import com.vgm.player.ui.theme.VgmSpacing
 import com.vgm.player.ui.theme.VgmTheme
 import com.vgm.player.ui.videos.player.engine.VideoEnginePreference
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Suppress("UNUSED_PARAMETER")
 @Composable
@@ -113,6 +118,15 @@ fun SettingsScreen(
     var showVideoEngineDialog by rememberSaveable { mutableStateOf(false) }
     var showClearVideoResumeDialog by rememberSaveable { mutableStateOf(false) }
     var showHiddenVideoFoldersDialog by rememberSaveable { mutableStateOf(false) }
+    var showCrashDetailsDialog by rememberSaveable { mutableStateOf(false) }
+
+    val context = LocalContext.current
+    var hasCrashNote by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        hasCrashNote = withContext(Dispatchers.IO) {
+            LocalCrashReporter.hasCrashNote(context)
+        }
+    }
 
     val colors = VgmTheme.colors
     val primaryColor = colors.accent
@@ -171,7 +185,9 @@ fun SettingsScreen(
         onSetKeepScreenOnNowPlaying = onSetKeepScreenOnNowPlaying,
         onSetPrivateSession = onSetPrivateSession,
         onShowClearHistoryDialog = { showClearHistoryDialog = true },
-        onShowLicensesDialog = { showLicensesDialog = true }
+        onShowLicensesDialog = { showLicensesDialog = true },
+        hasCrashNote = hasCrashNote,
+        onShowCrashDetailsDialog = { showCrashDetailsDialog = true }
     )
 
     val trimmedQuery = searchQuery.trim()
@@ -401,6 +417,12 @@ fun SettingsScreen(
             hiddenFolders = hiddenVideoFolders,
             onUnhideFolder = onUnhideVideoFolder,
             onDismiss = { showHiddenVideoFoldersDialog = false }
+        )
+    }
+    if (showCrashDetailsDialog) {
+        CrashDetailsDialog(
+            onCrashNoteCleared = { hasCrashNote = false },
+            onDismiss = { showCrashDetailsDialog = false }
         )
     }
 }

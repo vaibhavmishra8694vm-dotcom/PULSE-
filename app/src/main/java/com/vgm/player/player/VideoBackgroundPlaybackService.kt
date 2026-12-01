@@ -78,20 +78,27 @@ object VideoBackgroundSessionBridge {
     @Volatile
     internal var activeVlcServiceRef: VlcBackgroundPlaybackService? = null
 
-    fun startBackgroundPlayback(context: Context, handoff: BackgroundVideoHandoff) {
+    fun startBackgroundPlayback(context: Context, handoff: BackgroundVideoHandoff): Boolean {
         pendingHandoff = handoff
-        if (handoff.engineType == EngineType.VLC) {
+        val appContext = context.applicationContext
+        val intent = if (handoff.engineType == EngineType.VLC) {
             activeServiceRef?.stopBackgroundPlayback()
-            val intent = Intent(context.applicationContext, VlcBackgroundPlaybackService::class.java).apply {
+            Intent(appContext, VlcBackgroundPlaybackService::class.java).apply {
                 action = VlcBackgroundPlaybackService.ACTION_START
             }
-            ContextCompat.startForegroundService(context.applicationContext, intent)
         } else {
             activeVlcServiceRef?.stopBackgroundPlayback()
-            val intent = Intent(context.applicationContext, VideoBackgroundPlaybackService::class.java).apply {
+            Intent(appContext, VideoBackgroundPlaybackService::class.java).apply {
                 action = ACTION_START_BACKGROUND_VIDEO
             }
-            ContextCompat.startForegroundService(context.applicationContext, intent)
+        }
+        return runCatching {
+            ContextCompat.startForegroundService(appContext, intent)
+            true
+        }.getOrElse {
+            pendingHandoff = null
+            _isRunning.value = false
+            false
         }
     }
 

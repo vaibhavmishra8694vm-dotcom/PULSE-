@@ -118,14 +118,15 @@ class MediaStoreAudioScanner(
 
         var scannedSongs: MutableList<Song> = mutableListOf()
 
-        contentResolver.query(
-            collectionUri,
-            projectionList.toTypedArray(),
-            selection,
-            selectionArgs,
-            sortOrder
-        )?.use { cursor ->
-            scannedSongs = ArrayList(cursor.count.coerceAtLeast(0))
+        runCatching {
+            contentResolver.query(
+                collectionUri,
+                projectionList.toTypedArray(),
+                selection,
+                selectionArgs,
+                sortOrder
+            )?.use { cursor ->
+                scannedSongs = ArrayList(cursor.count.coerceAtLeast(0))
             val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
             val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
             val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
@@ -242,6 +243,7 @@ class MediaStoreAudioScanner(
                     )
                 )
             }
+            }
         }
 
         scannedSongs
@@ -273,26 +275,28 @@ class MediaStoreAudioScanner(
         }
 
         val folderCounts = LinkedHashMap<String, Int>()
-        contentResolver.query(
-            collectionUri,
-            projectionList.toTypedArray(),
-            selection,
-            null,
-            null
-        )?.use { cursor ->
-            @Suppress("DEPRECATION")
-            val dataCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
-            val relativePathCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
-            } else {
-                -1
-            }
+        runCatching {
+            contentResolver.query(
+                collectionUri,
+                projectionList.toTypedArray(),
+                selection,
+                null,
+                null
+            )?.use { cursor ->
+                @Suppress("DEPRECATION")
+                val dataCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
+                val relativePathCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
+                } else {
+                    -1
+                }
 
-            while (cursor.moveToNext()) {
-                val dataPath = if (dataCol >= 0) cursor.getString(dataCol)?.trim() else null
-                val relativePath = if (relativePathCol >= 0) cursor.getString(relativePathCol)?.trim() else null
-                val folderPath = extractFolderPath(dataPath, relativePath) ?: continue
-                folderCounts[folderPath] = (folderCounts[folderPath] ?: 0) + 1
+                while (cursor.moveToNext()) {
+                    val dataPath = if (dataCol >= 0) cursor.getString(dataCol)?.trim() else null
+                    val relativePath = if (relativePathCol >= 0) cursor.getString(relativePathCol)?.trim() else null
+                    val folderPath = extractFolderPath(dataPath, relativePath) ?: continue
+                    folderCounts[folderPath] = (folderCounts[folderPath] ?: 0) + 1
+                }
             }
         }
 

@@ -181,6 +181,12 @@ fun VideosTabScreen(
             )
 
             VideoPermissionState.GRANTED -> {
+                if (uiState.isPartialMediaAccess && uiState.selectedPill != VideoFilterPill.NETWORK) {
+                    VideoPartialAccessBanner(
+                        onSelectMore = onRequestVideoPermission,
+                        onOpenSettings = onOpenAppSettings
+                    )
+                }
                 if (!uiState.hasCompletedInitialLoad) {
                     VideoListSkeleton(bottomOverlayPadding = bottomOverlayPadding)
                 } else {

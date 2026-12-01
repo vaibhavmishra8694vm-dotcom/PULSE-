@@ -111,6 +111,9 @@ class PlaybackService : MediaSessionService() {
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying) {
+                    VideoBackgroundSessionBridge.stopIfRunning()
+                }
                 wakeLockHelper.setPlaying(isPlaying)
                 val needsTicker = isPlaying && (crossfadeSeconds > 0 || (!gaplessPlayback && fadeInUntilPositionMs > 0L))
                 if (needsTicker) {
@@ -118,7 +121,9 @@ class PlaybackService : MediaSessionService() {
                     mainHandler.post(crossfadeTicker)
                 } else {
                     mainHandler.removeCallbacks(crossfadeTicker)
-                    player.volume = 1.0f
+                    if (!isPlaying) {
+                        player.volume = 1.0f
+                    }
                 }
             }
 

@@ -172,7 +172,10 @@ class VlcBackgroundPlaybackService : Service() {
                     lastKnownPosMs = handoff.positionMs.coerceAtLeast(0L)
                     allowInsecureHttpStreams = handoff.allowInsecureHttpStreams
 
-                    startForegroundCompat(buildNotification())
+                    if (!startForegroundCompat(buildNotification())) {
+                        stopBackgroundPlayback()
+                        return START_NOT_STICKY
+                    }
                     VideoBackgroundSessionBridge.markRunning(true)
                     playIndex(currentIndex, startPosMs = lastKnownPosMs, playImmediately = handoff.playWhenReady)
                 } else {
@@ -357,16 +360,19 @@ class VlcBackgroundPlaybackService : Service() {
         stopSelf()
     }
 
-    private fun startForegroundCompat(notification: Notification) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
-        }
+    private fun startForegroundCompat(notification: Notification): Boolean {
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+            true
+        }.getOrDefault(false)
     }
 
     private fun updateNotification() {

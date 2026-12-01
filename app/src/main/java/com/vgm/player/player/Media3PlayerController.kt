@@ -28,6 +28,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -86,7 +87,13 @@ class Media3PlayerController(
             },
             onTimerExpired = {
                 mediaController?.pause()
+                mediaController?.volume = 1.0f
                 persistSnapshotOnly()
+            },
+            onFadeVolume = { volume ->
+                mediaController?.let { ctrl ->
+                    runCatching { ctrl.volume = volume.coerceIn(0f, 1f) }
+                }
             }
         )
     }
@@ -270,27 +277,33 @@ class Media3PlayerController(
                         queueDao.getSavedQueueItems() to queueDao.getSnapshot()
                     }
 
-                    if (savedItems.isNotEmpty() &&
+                    val plan = QueueRestorePlanner.buildPlan(
+                        savedItems = savedItems,
+                        snapshot = snapshot,
+                        shuffleEnabled = controller.shuffleModeEnabled,
+                        repeatMode = controller.repeatMode.toDomainRepeatMode()
+                    )
+                    if (plan != null &&
                         controller.mediaItemCount == 0 &&
                         queueManager.isEmpty &&
                         pendingAction == null
                     ) {
-                        val songs = savedItems.map { it.toDomain() }
-                        val startIndex = (snapshot?.currentIndex ?: 0).coerceIn(0, songs.lastIndex)
-                        val startPosition = (snapshot?.positionMs ?: 0L).coerceAtLeast(0L)
-                        val restoredSource = snapshot?.playbackSource
-                            ?.takeIf { it.isNotBlank() }
-                            ?: PlayerState.DEFAULT_PLAYBACK_SOURCE
-
-                        queueManager.replaceAll(songs)
-                        _playerState.update { it.copy(playbackSource = restoredSource) }
-                        controller.playWhenReady = false
-                        controller.setMediaItems(songs.map { it.toMediaItem() }, startIndex, startPosition)
+                        queueManager.replaceAll(plan.songs)
+                        _playerState.update { it.copy(playbackSource = plan.playbackSource) }
+                        controller.playWhenReady = plan.playWhenReady
+                        controller.setMediaItems(
+                            plan.songs.map { it.toMediaItem() },
+                            plan.startIndex,
+                            plan.startPositionMs
+                        )
                         controller.prepare()
-                        if (controller.shuffleModeEnabled && songs.size > 1) {
+                        if (plan.shuffleEnabled && plan.songs.size > 1) {
                             sendCustomShuffleOrder(
                                 controller,
-                                ExplicitShuffleOrder.createShuffledKeepingCurrentFirst(songs.size, startIndex)
+                                ExplicitShuffleOrder.createShuffledKeepingCurrentFirst(
+                                    plan.songs.size,
+                                    plan.startIndex
+                                )
                             )
                         }
                     }
@@ -312,6 +325,7 @@ class Media3PlayerController(
         val normalizedSource = playbackSource.trim().ifEmpty { PlayerState.DEFAULT_PLAYBACK_SOURCE }
 
         executeWhenConnected { controller ->
+            VideoBackgroundSessionBridge.stopIfRunning()
             historyTracker.resetTrackDeduplication()
             autoplayTriggeredForSongId = null
             queueManager.replaceAll(effectiveQueue)
@@ -394,6 +408,7 @@ class Media3PlayerController(
 
     override fun resume() {
         executeWhenConnected { controller ->
+            VideoBackgroundSessionBridge.stopIfRunning()
             if (controller.playbackState == Player.STATE_IDLE && controller.mediaItemCount > 0) {
                 controller.prepare()
             } else if (controller.playbackState == Player.STATE_ENDED && controller.mediaItemCount > 0) {
@@ -407,13 +422,21 @@ class Media3PlayerController(
         runOnMainThread {
             val controller = mediaController
             if (controller == null) {
-                pendingAction = { ready -> if (ready.isPlaying) ready.pause() else ready.play() }
+                pendingAction = { ready ->
+                    if (ready.isPlaying) {
+                        ready.pause()
+                    } else {
+                        VideoBackgroundSessionBridge.stopIfRunning()
+                        ready.play()
+                    }
+                }
                 connect()
                 return@runOnMainThread
             }
             if (controller.isPlaying) {
                 controller.pause()
             } else {
+                VideoBackgroundSessionBridge.stopIfRunning()
                 if (controller.playbackState == Player.STATE_IDLE && controller.mediaItemCount > 0) {
                     controller.prepare()
                 } else if (controller.playbackState == Player.STATE_ENDED && controller.mediaItemCount > 0) {
@@ -428,6 +451,7 @@ class Media3PlayerController(
         runOnMainThread {
             val controller = mediaController ?: return@runOnMainThread
             if (controller.hasNextMediaItem()) {
+                VideoBackgroundSessionBridge.stopIfRunning()
                 controller.seekToNextMediaItem()
                 controller.prepare()
                 controller.play()
@@ -483,6 +507,7 @@ class Media3PlayerController(
         executeWhenConnected { controller ->
             val rawIndex = queueManager.indexOfQueueId(queueId)
             if (rawIndex !in 0 until controller.mediaItemCount) return@executeWhenConnected
+            VideoBackgroundSessionBridge.stopIfRunning()
             controller.seekTo(rawIndex, 0L)
             controller.prepare()
             controller.play()
@@ -823,6 +848,7 @@ class Media3PlayerController(
             mediaController = null
             controllerFuture?.let { MediaController.releaseFuture(it) }
             controllerFuture = null
+            controllerScope.cancel()
         }
     }
 

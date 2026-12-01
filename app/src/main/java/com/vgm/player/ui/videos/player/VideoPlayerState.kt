@@ -225,9 +225,17 @@ internal class VideoPlayerState(
             onStateUpdate = { transform -> sleepTimerState = transform(sleepTimerState) },
             onTimerExpired = {
                 engine.pause()
+                if (!isMuted) {
+                    engine.setVolume(1.0f)
+                }
                 showTransientFeedback(
                     VideoGestureFeedback.StatusBadge(this.context.getString(R.string.video_timer_expired))
                 )
+            },
+            onFadeVolume = { volume ->
+                if (!isMuted) {
+                    engine.setVolume(volume.coerceIn(0f, 1f))
+                }
             }
         )
     }
@@ -693,7 +701,7 @@ internal class VideoPlayerState(
             val wasPlaying = engine.isPlaying || engine.playWhenReady
             saveCurrentProgressNow(explicitPos = pos)
             engine.pause()
-            VideoBackgroundSessionBridge.startBackgroundPlayback(
+            val started = VideoBackgroundSessionBridge.startBackgroundPlayback(
                 context = context,
                 handoff = BackgroundVideoHandoff(
                     queue = queue,
@@ -707,10 +715,21 @@ internal class VideoPlayerState(
                     allowInsecureHttpStreams = videoPreferences.allowInsecureHttpStreams
                 )
             )
-            showTransientFeedback(
-                VideoGestureFeedback.StatusBadge(context.getString(R.string.video_bg_play_started))
-            )
-            activity?.moveTaskToBack(true)
+            if (started) {
+                showTransientFeedback(
+                    VideoGestureFeedback.StatusBadge(context.getString(R.string.video_bg_play_started))
+                )
+                activity?.moveTaskToBack(true)
+            } else {
+                isHandingOffToBackground = false
+                if (wasPlaying) {
+                    engine.play()
+                }
+                coroutineScope.launch {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    snackbarHostState.showSnackbar(context.getString(R.string.video_bg_play_unavailable))
+                }
+            }
         }
     }
 

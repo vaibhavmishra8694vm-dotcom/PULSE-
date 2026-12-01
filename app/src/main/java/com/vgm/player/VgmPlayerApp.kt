@@ -9,6 +9,7 @@ import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.vgm.player.di.AppContainer
 import com.vgm.player.di.DefaultAppContainer
+import com.vgm.player.security.LocalCrashReporter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 
@@ -20,6 +21,7 @@ class VgmPlayerApp : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        LocalCrashReporter.install(this)
         if (BuildConfig.DEBUG) {
             enableDebugStrictMode()
         }

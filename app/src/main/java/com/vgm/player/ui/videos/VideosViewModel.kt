@@ -59,6 +59,7 @@ enum class VideoFilterPill(val tag: String) {
 @Immutable
 data class VideosUiState(
     val permissionState: VideoPermissionState = VideoPermissionState.RATIONALE,
+    val isPartialMediaAccess: Boolean = false,
     val hasCompletedInitialLoad: Boolean = false,
     val isRefreshing: Boolean = false,
     val selectedPill: VideoFilterPill = VideoFilterPill.FOLDERS,
@@ -253,9 +254,14 @@ class VideosViewModel(
         }
     }
 
-    fun onVideosTabOpened(hasPermission: Boolean) {
+    fun onVideosTabOpened(hasPermission: Boolean, isPartialAccess: Boolean = false) {
         if (hasPermission) {
-            _uiState.update { it.copy(permissionState = VideoPermissionState.GRANTED) }
+            _uiState.update {
+                it.copy(
+                    permissionState = VideoPermissionState.GRANTED,
+                    isPartialMediaAccess = isPartialAccess
+                )
+            }
             triggerInitialScanIfNeeded()
         } else {
             _uiState.update { current ->
@@ -264,19 +270,30 @@ class VideosViewModel(
                 } else {
                     VideoPermissionState.RATIONALE
                 }
-                current.copy(permissionState = nextState)
+                current.copy(permissionState = nextState, isPartialMediaAccess = false)
             }
         }
     }
 
-    fun onPermissionResult(granted: Boolean) {
+    fun onPermissionResult(granted: Boolean, isPartialAccess: Boolean = false) {
         if (granted) {
-            _uiState.update { it.copy(permissionState = VideoPermissionState.GRANTED) }
-            triggerInitialScanIfNeeded()
+            val wasAlreadyGranted = _uiState.value.permissionState == VideoPermissionState.GRANTED
+            _uiState.update {
+                it.copy(
+                    permissionState = VideoPermissionState.GRANTED,
+                    isPartialMediaAccess = isPartialAccess
+                )
+            }
+            if (wasAlreadyGranted) {
+                rescanVideos()
+            } else {
+                triggerInitialScanIfNeeded()
+            }
         } else {
             _uiState.update {
                 it.copy(
                     permissionState = VideoPermissionState.DENIED,
+                    isPartialMediaAccess = false,
                     hasCompletedInitialLoad = true,
                     isRefreshing = false
                 )
@@ -284,17 +301,28 @@ class VideosViewModel(
         }
     }
 
-    fun syncPermissionStatus(currentlyGranted: Boolean) {
+    fun syncPermissionStatus(currentlyGranted: Boolean, isPartialAccess: Boolean = false) {
         val currentState = _uiState.value.permissionState
-        if (currentlyGranted && currentState != VideoPermissionState.GRANTED) {
-            _uiState.update { it.copy(permissionState = VideoPermissionState.GRANTED) }
-            triggerInitialScanIfNeeded()
-        } else if (!currentlyGranted && currentState == VideoPermissionState.GRANTED) {
+        if (currentlyGranted) {
+            val partialChanged = _uiState.value.isPartialMediaAccess != isPartialAccess
+            _uiState.update {
+                it.copy(
+                    permissionState = VideoPermissionState.GRANTED,
+                    isPartialMediaAccess = isPartialAccess
+                )
+            }
+            if (currentState != VideoPermissionState.GRANTED) {
+                triggerInitialScanIfNeeded()
+            } else if (partialChanged) {
+                rescanVideos()
+            }
+        } else if (currentState == VideoPermissionState.GRANTED) {
             hasStartedInitialScan = false
             hasCompletedInitialScan = false
             _uiState.update {
                 it.copy(
                     permissionState = VideoPermissionState.DENIED,
+                    isPartialMediaAccess = false,
                     isRefreshing = false,
                     isSelectionMode = false,
                     selectedVideoIds = emptySet(),

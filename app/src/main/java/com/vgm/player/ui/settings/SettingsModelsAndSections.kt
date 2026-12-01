@@ -5,6 +5,7 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Brightness6
 import androidx.compose.material.icons.rounded.BrightnessMedium
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.DeleteSweep
@@ -363,7 +364,9 @@ internal fun buildAllSettingsGroups(
     onSetKeepScreenOnNowPlaying: (Boolean) -> Unit,
     onSetPrivateSession: (Boolean) -> Unit,
     onShowClearHistoryDialog: () -> Unit,
-    onShowLicensesDialog: () -> Unit
+    onShowLicensesDialog: () -> Unit,
+    hasCrashNote: Boolean = false,
+    onShowCrashDetailsDialog: () -> Unit = {}
 ): List<SettingGroupSpec> {
     return listOf(
         SettingGroupSpec(
@@ -568,6 +571,20 @@ internal fun buildAllSettingsGroups(
                     icon = Icons.Rounded.Description,
                     iconTint = neutralIconColor,
                     onClick = onShowLicensesDialog
+                ),
+                SettingRowSpec(
+                    id = "crash_details",
+                    title = stringResource(R.string.settings_about_crash_details_title),
+                    subtitle = stringResource(
+                        if (hasCrashNote) {
+                            R.string.settings_about_crash_details_subtitle_available
+                        } else {
+                            R.string.settings_about_crash_details_subtitle_none
+                        }
+                    ),
+                    icon = Icons.Rounded.BugReport,
+                    iconTint = if (hasCrashNote) primaryColor else neutralIconColor,
+                    onClick = onShowCrashDetailsDialog
                 )
             )
         )

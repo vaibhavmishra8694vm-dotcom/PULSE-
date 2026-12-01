@@ -6,12 +6,52 @@ import androidx.media3.session.MediaController
 import com.vgm.player.data.local.PlaybackSnapshotEntity
 import com.vgm.player.data.local.QueueDao
 import com.vgm.player.data.local.toQueueEntity
+import com.vgm.player.data.local.QueueItemEntity
+import com.vgm.player.domain.model.PlayerState
 import com.vgm.player.domain.model.QueueItem
 import com.vgm.player.domain.model.RemovedQueueItem
+import com.vgm.player.domain.model.RepeatMode
 import com.vgm.player.domain.model.Song
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+
+internal data class RestoredQueuePlan(
+    val songs: List<Song>,
+    val startIndex: Int,
+    val startPositionMs: Long,
+    val playbackSource: String,
+    val shuffleEnabled: Boolean,
+    val repeatMode: RepeatMode,
+    val playWhenReady: Boolean = false
+)
+
+internal object QueueRestorePlanner {
+    fun buildPlan(
+        savedItems: List<QueueItemEntity>,
+        snapshot: PlaybackSnapshotEntity?,
+        shuffleEnabled: Boolean,
+        repeatMode: RepeatMode
+    ): RestoredQueuePlan? {
+        if (savedItems.isEmpty()) return null
+        val songs = savedItems.sortedBy { it.position }.map { it.toDomain() }
+        val startIndex = (snapshot?.currentIndex ?: 0).coerceIn(0, songs.lastIndex)
+        val startPositionMs = (snapshot?.positionMs ?: 0L).coerceAtLeast(0L)
+        val restoredSource = snapshot?.playbackSource
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: PlayerState.DEFAULT_PLAYBACK_SOURCE
+        return RestoredQueuePlan(
+            songs = songs,
+            startIndex = startIndex,
+            startPositionMs = startPositionMs,
+            playbackSource = restoredSource,
+            shuffleEnabled = shuffleEnabled,
+            repeatMode = repeatMode,
+            playWhenReady = false
+        )
+    }
+}
 
 internal data class QueueEntry(
     val queueId: Long,
