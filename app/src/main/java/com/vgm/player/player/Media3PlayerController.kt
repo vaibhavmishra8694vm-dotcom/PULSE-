@@ -2,7 +2,6 @@ package com.vgm.player.player
 
 import android.content.ComponentName
 import android.content.Context
-import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import androidx.core.content.ContextCompat
@@ -11,7 +10,6 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.session.MediaController
-import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
 import com.vgm.player.R
 import com.vgm.player.data.local.QueueDao
@@ -32,45 +30,43 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 class Media3PlayerController(
     context: Context,
-    private val playbackPreferencesRepository: PlaybackPreferencesRepository,
-    private val queueDao: QueueDao,
-    private val settingsPreferencesRepository: SettingsPreferencesRepository? = null,
+    internal val playbackPreferencesRepository: PlaybackPreferencesRepository,
+    internal val queueDao: QueueDao,
+    internal val settingsPreferencesRepository: SettingsPreferencesRepository? = null,
     listeningHistoryRepository: ListeningHistoryRepository? = null,
-    private val songRepository: SongRepository? = null
+    internal val songRepository: SongRepository? = null
 ) : PlayerController {
 
-    private val appContext = context.applicationContext
+    internal val appContext = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
     private val mainExecutor = ContextCompat.getMainExecutor(appContext)
-    private val controllerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    internal val controllerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    private val _playerState = MutableStateFlow(PlayerState())
-    override val playerState: StateFlow<PlayerState> = _playerState.asStateFlow()
+    internal val playerStateFlow = MutableStateFlow(PlayerState())
+    override val playerState: StateFlow<PlayerState> = playerStateFlow.asStateFlow()
 
-    private val _playbackPositionMs = MutableStateFlow(0L)
-    override val playbackPositionMs: StateFlow<Long> = _playbackPositionMs.asStateFlow()
+    internal val playbackPositionFlow = MutableStateFlow(0L)
+    override val playbackPositionMs: StateFlow<Long> = playbackPositionFlow.asStateFlow()
 
     private var controllerFuture: ListenableFuture<MediaController>? = null
-    private var mediaController: MediaController? = null
-    private var pendingAction: ((MediaController) -> Unit)? = null
-    private var hasInitializedSession = false
+    internal var mediaController: MediaController? = null
+    internal var pendingAction: ((MediaController) -> Unit)? = null
+    internal var hasInitializedSession = false
     private var lastPeriodicPersistMs = 0L
-    private var latestSettings: AppSettings = AppSettings()
-    private var autoplayTriggeredForSongId: Long? = null
+    internal var latestSettings: AppSettings = AppSettings()
+    internal var autoplayTriggeredForSongId: Long? = null
     private var sleepTimerInitialized = false
 
-    private val queueManager by lazy(LazyThreadSafetyMode.NONE) {
+    internal val queueManager by lazy(LazyThreadSafetyMode.NONE) {
         PlaybackQueueManager(controllerScope, queueDao)
     }
 
-    private val historyTracker by lazy(LazyThreadSafetyMode.NONE) {
+    internal val historyTracker by lazy(LazyThreadSafetyMode.NONE) {
         ListeningHistoryTracker(
             scope = controllerScope,
             listeningHistoryRepository = listeningHistoryRepository,
@@ -83,12 +79,12 @@ class Media3PlayerController(
         SleepTimerManager(
             scope = controllerScope,
             onStateUpdate = { transform ->
-                _playerState.update { it.copy(sleepTimer = transform(it.sleepTimer)) }
+                playerStateFlow.update { it.copy(sleepTimer = transform(it.sleepTimer)) }
             },
             onTimerExpired = {
                 mediaController?.pause()
                 mediaController?.volume = 1.0f
-                persistSnapshotOnly()
+                persistSnapshotOnlyInternal()
             },
             onFadeVolume = { volume ->
                 mediaController?.let { ctrl ->
@@ -111,7 +107,7 @@ class Media3PlayerController(
 
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            syncStateFromController()
+            syncStateFromControllerInternal()
             if (isPlaying) {
                 historyTracker.markPlaybackTickNow()
                 queueManager.resolveCurrentSong(mediaController)?.let { activeSong ->
@@ -119,23 +115,23 @@ class Media3PlayerController(
                 }
             } else {
                 historyTracker.flush()
-                persistSnapshotOnly()
+                persistSnapshotOnlyInternal()
             }
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (playbackState == Player.STATE_ENDED) {
                 historyTracker.flush()
-                if (_playerState.value.sleepTimer.mode == SleepTimerMode.END_OF_TRACK) {
+                if (playerStateFlow.value.sleepTimer.mode == SleepTimerMode.END_OF_TRACK) {
                     mediaController?.pause()
                     sleepTimerManager.cancel()
                 } else if (latestSettings.autoplaySimilarTracks &&
                     mediaController?.repeatMode == Player.REPEAT_MODE_OFF
                 ) {
-                    triggerAutoplaySimilarTracksIfNeeded()
+                    triggerAutoplaySimilarTracksIfNeededInternal()
                 }
             }
-            syncStateFromController()
+            syncStateFromControllerInternal()
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -143,7 +139,7 @@ class Media3PlayerController(
             historyTracker.resetTrackDeduplication()
             autoplayTriggeredForSongId = null
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
-                _playerState.value.sleepTimer.mode == SleepTimerMode.END_OF_TRACK
+                playerStateFlow.value.sleepTimer.mode == SleepTimerMode.END_OF_TRACK
             ) {
                 mediaController?.let { controller ->
                     controller.pause()
@@ -151,24 +147,24 @@ class Media3PlayerController(
                 }
                 sleepTimerManager.cancel()
             }
-            syncStateFromController()
+            syncStateFromControllerInternal()
             val activeSong = queueManager.resolveCurrentSong(mediaController)
             if (activeSong != null && mediaController?.isPlaying == true) {
                 historyTracker.markPlaybackTickNow()
                 historyTracker.recordTrackStarted(activeSong)
             }
-            persistSnapshotOnly()
+            persistSnapshotOnlyInternal()
         }
 
-        override fun onTimelineChanged(timeline: Timeline, reason: Int) = syncStateFromController()
-        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = syncStateFromController()
-        override fun onRepeatModeChanged(repeatMode: Int) = syncStateFromController()
+        override fun onTimelineChanged(timeline: Timeline, reason: Int) = syncStateFromControllerInternal()
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = syncStateFromControllerInternal()
+        override fun onRepeatModeChanged(repeatMode: Int) = syncStateFromControllerInternal()
 
         override fun onPositionDiscontinuity(
             oldPosition: Player.PositionInfo,
             newPosition: Player.PositionInfo,
             reason: Int
-        ) = syncStateFromController()
+        ) = syncStateFromControllerInternal()
 
         override fun onPlayerError(error: PlaybackException) {
             val controller = mediaController
@@ -185,14 +181,14 @@ class Media3PlayerController(
             if (!hasNext && controller != null) {
                 controller.playWhenReady = false
             }
-            _playerState.update {
+            playerStateFlow.update {
                 it.copy(
                     errorMessage = message,
                     isBuffering = false,
                     isPlaying = if (hasNext) it.isPlaying else false
                 )
             }
-            syncStateFromController()
+            syncStateFromControllerInternal()
         }
     }
 
@@ -223,7 +219,7 @@ class Media3PlayerController(
                             controller.addListener(playerListener)
                             val action = pendingAction
                             pendingAction = null
-                            restoreSessionOnConnect(controller, action)
+                            restoreSessionOnConnectInternal(controller, action)
                         }
                         .onFailure {
                             controllerFuture = null
@@ -232,90 +228,6 @@ class Media3PlayerController(
                 },
                 mainExecutor
             )
-        }
-    }
-
-    private fun restoreSessionOnConnect(
-        controller: MediaController,
-        pendingOnConnect: ((MediaController) -> Unit)?
-    ) {
-        controllerScope.launch {
-            if (!hasInitializedSession || controller.mediaItemCount == 0) {
-                hasInitializedSession = true
-                runCatching { playbackPreferencesRepository.getPlaybackPreferences() }.getOrNull()?.let { prefs ->
-                    controller.shuffleModeEnabled = prefs.shuffleEnabled
-                    controller.repeatMode = prefs.repeatMode.toMedia3RepeatMode()
-                }
-            }
-
-            settingsPreferencesRepository?.let { repo ->
-                runCatching { repo.getSettings() }.getOrNull()?.let { loaded ->
-                    latestSettings = loaded
-                }
-            }
-            applySettingsToController(controller, latestSettings)
-
-            if (controller.mediaItemCount == 0) {
-                val memorySongs = queueManager.entries.map { it.song }
-                if (memorySongs.isNotEmpty()) {
-                    val savedPos = _playerState.value.positionMs.coerceAtLeast(0L)
-                    val currentId = _playerState.value.currentSong?.id
-                    val rawIdx = memorySongs.indexOfFirst { it.id == currentId }
-                        .takeIf { it >= 0 }
-                        ?: _playerState.value.currentQueueIndex.coerceIn(0, memorySongs.lastIndex)
-                    controller.playWhenReady = false
-                    controller.setMediaItems(memorySongs.map { it.toMediaItem() }, rawIdx, savedPos)
-                    controller.prepare()
-                    if (controller.shuffleModeEnabled && memorySongs.size > 1) {
-                        sendCustomShuffleOrder(
-                            controller,
-                            ExplicitShuffleOrder.createShuffledKeepingCurrentFirst(memorySongs.size, rawIdx)
-                        )
-                    }
-                } else if (queueManager.isEmpty) {
-                    val (savedItems, snapshot) = withContext(Dispatchers.IO) {
-                        queueDao.getSavedQueueItems() to queueDao.getSnapshot()
-                    }
-
-                    val plan = QueueRestorePlanner.buildPlan(
-                        savedItems = savedItems,
-                        snapshot = snapshot,
-                        shuffleEnabled = controller.shuffleModeEnabled,
-                        repeatMode = controller.repeatMode.toDomainRepeatMode()
-                    )
-                    if (plan != null &&
-                        controller.mediaItemCount == 0 &&
-                        queueManager.isEmpty &&
-                        pendingAction == null
-                    ) {
-                        queueManager.replaceAll(plan.songs)
-                        _playerState.update { it.copy(playbackSource = plan.playbackSource) }
-                        controller.playWhenReady = plan.playWhenReady
-                        controller.setMediaItems(
-                            plan.songs.map { it.toMediaItem() },
-                            plan.startIndex,
-                            plan.startPositionMs
-                        )
-                        controller.prepare()
-                        if (plan.shuffleEnabled && plan.songs.size > 1) {
-                            sendCustomShuffleOrder(
-                                controller,
-                                ExplicitShuffleOrder.createShuffledKeepingCurrentFirst(
-                                    plan.songs.size,
-                                    plan.startIndex
-                                )
-                            )
-                        }
-                    }
-                }
-            }
-
-            _playerState.value.activeAudioDeviceId?.let { sendAudioOutputCommand(controller, it) }
-            if (pendingOnConnect != null) {
-                pendingOnConnect(controller)
-            } else {
-                syncStateFromController()
-            }
         }
     }
 
@@ -329,7 +241,7 @@ class Media3PlayerController(
             historyTracker.resetTrackDeduplication()
             autoplayTriggeredForSongId = null
             queueManager.replaceAll(effectiveQueue)
-            _playerState.update { it.copy(playbackSource = normalizedSource) }
+            playerStateFlow.update { it.copy(playbackSource = normalizedSource) }
             controller.setMediaItems(effectiveQueue.map { it.toMediaItem() }, startIndex, 0L)
             if (controller.shuffleModeEnabled && effectiveQueue.size > 1) {
                 sendCustomShuffleOrder(
@@ -341,7 +253,7 @@ class Media3PlayerController(
             controller.prepare()
             controller.play()
 
-            syncStateFromController()
+            syncStateFromControllerInternal()
             historyTracker.markPlaybackTickNow()
             historyTracker.recordTrackStarted(song)
             queueManager.persistFullQueueState(startIndex, 0L, normalizedSource)
@@ -370,11 +282,11 @@ class Media3PlayerController(
             controller.addMediaItem(insertRawIdx, song.toMediaItem())
             newShuffleOrder?.let { sendCustomShuffleOrder(controller, it) }
 
-            syncStateFromController()
+            syncStateFromControllerInternal()
             queueManager.persistFullQueueState(
                 currentIndex = controller.currentMediaItemIndex.coerceAtLeast(0),
                 positionMs = controller.currentPosition.coerceAtLeast(0L),
-                playbackSource = _playerState.value.playbackSource
+                playbackSource = playerStateFlow.value.playbackSource
             )
         }
     }
@@ -390,11 +302,11 @@ class Media3PlayerController(
             controller.addMediaItem(song.toMediaItem())
             newShuffleOrder?.let { sendCustomShuffleOrder(controller, it) }
 
-            syncStateFromController()
+            syncStateFromControllerInternal()
             queueManager.persistFullQueueState(
                 currentIndex = controller.currentMediaItemIndex.coerceAtLeast(0),
                 positionMs = controller.currentPosition.coerceAtLeast(0L),
-                playbackSource = _playerState.value.playbackSource
+                playbackSource = playerStateFlow.value.playbackSource
             )
         }
     }
@@ -402,7 +314,7 @@ class Media3PlayerController(
     override fun pause() {
         runOnMainThread {
             mediaController?.pause()
-            persistSnapshotOnly()
+            persistSnapshotOnlyInternal()
         }
     }
 
@@ -470,9 +382,9 @@ class Media3PlayerController(
             val controller = mediaController ?: return@runOnMainThread
             val clamped = positionMs.coerceAtLeast(0L)
             controller.seekTo(clamped)
-            _playbackPositionMs.value = clamped
-            _playerState.update { it.copy(positionMs = clamped) }
-            persistSnapshotOnly(explicitPositionMs = clamped)
+            playbackPositionFlow.value = clamped
+            playerStateFlow.update { it.copy(positionMs = clamped) }
+            persistSnapshotOnlyInternal(explicitPositionMs = clamped)
         }
     }
 
@@ -490,7 +402,7 @@ class Media3PlayerController(
                 )
             }
             controllerScope.launch { playbackPreferencesRepository.setShuffleEnabled(newShuffle) }
-            syncStateFromController()
+            syncStateFromControllerInternal()
         }
     }
 
@@ -499,7 +411,7 @@ class Media3PlayerController(
             val nextMode = controller.repeatMode.toDomainRepeatMode().next()
             controller.repeatMode = nextMode.toMedia3RepeatMode()
             controllerScope.launch { playbackPreferencesRepository.setRepeatMode(nextMode) }
-            syncStateFromController()
+            syncStateFromControllerInternal()
         }
     }
 
@@ -511,8 +423,8 @@ class Media3PlayerController(
             controller.seekTo(rawIndex, 0L)
             controller.prepare()
             controller.play()
-            syncStateFromController()
-            persistSnapshotOnly(explicitIndex = rawIndex, explicitPositionMs = 0L)
+            syncStateFromControllerInternal()
+            persistSnapshotOnlyInternal(explicitIndex = rawIndex, explicitPositionMs = 0L)
         }
     }
 
@@ -530,11 +442,11 @@ class Media3PlayerController(
             )
             newShuffleOrder?.let { sendCustomShuffleOrder(controller, it) }
 
-            syncStateFromController()
+            syncStateFromControllerInternal()
             queueManager.persistFullQueueState(
                 currentIndex = controller.currentMediaItemIndex.coerceAtLeast(0),
                 positionMs = controller.currentPosition.coerceAtLeast(0L),
-                playbackSource = _playerState.value.playbackSource
+                playbackSource = playerStateFlow.value.playbackSource
             )
         }
     }
@@ -575,11 +487,11 @@ class Media3PlayerController(
             }
         }
 
-        syncStateFromController()
+        syncStateFromControllerInternal()
         queueManager.persistFullQueueState(
             currentIndex = controller.currentMediaItemIndex.coerceAtLeast(0),
             positionMs = controller.currentPosition.coerceAtLeast(0L),
-            playbackSource = _playerState.value.playbackSource
+            playbackSource = playerStateFlow.value.playbackSource
         )
         return plan.removedItem
     }
@@ -593,8 +505,8 @@ class Media3PlayerController(
                 controller.setMediaItems(listOf(removed.song.toMediaItem()), 0, posMs)
                 controller.prepare()
                 if (removed.wasCurrent) controller.play()
-                syncStateFromController()
-                queueManager.persistFullQueueState(0, posMs, _playerState.value.playbackSource)
+                syncStateFromControllerInternal()
+                queueManager.persistFullQueueState(0, posMs, playerStateFlow.value.playbackSource)
                 return@executeWhenConnected
             }
 
@@ -608,11 +520,11 @@ class Media3PlayerController(
             )
             newShuffleOrder?.let { sendCustomShuffleOrder(controller, it) }
 
-            syncStateFromController()
+            syncStateFromControllerInternal()
             queueManager.persistFullQueueState(
                 currentIndex = controller.currentMediaItemIndex.coerceAtLeast(0),
                 positionMs = controller.currentPosition.coerceAtLeast(0L),
-                playbackSource = _playerState.value.playbackSource
+                playbackSource = playerStateFlow.value.playbackSource
             )
         }
     }
@@ -628,7 +540,7 @@ class Media3PlayerController(
     }
 
     override fun setAudioOutputDevice(deviceId: Int?) {
-        _playerState.update { it.copy(activeAudioDeviceId = deviceId) }
+        playerStateFlow.update { it.copy(activeAudioDeviceId = deviceId) }
         executeWhenConnected { sendAudioOutputCommand(it, deviceId) }
     }
 
@@ -636,7 +548,7 @@ class Media3PlayerController(
         runOnMainThread {
             val controller = mediaController ?: return@runOnMainThread
             if (queueManager.isEmpty || controller.mediaItemCount == 0) return@runOnMainThread
-            persistSnapshotOnly(
+            persistSnapshotOnlyInternal(
                 explicitIndex = controller.currentMediaItemIndex.coerceAtLeast(0),
                 explicitPositionMs = controller.currentPosition.coerceAtLeast(0L)
             )
@@ -648,16 +560,16 @@ class Media3PlayerController(
             pendingAction = null
             if (sleepTimerInitialized) sleepTimerManager.cancel()
             queueManager.clearEntries()
-            val preservedShuffle = mediaController?.shuffleModeEnabled ?: _playerState.value.shuffleEnabled
+            val preservedShuffle = mediaController?.shuffleModeEnabled ?: playerStateFlow.value.shuffleEnabled
             val preservedRepeat = mediaController?.repeatMode?.toDomainRepeatMode()
-                ?: _playerState.value.repeatMode
-            val preservedDeviceId = _playerState.value.activeAudioDeviceId
+                ?: playerStateFlow.value.repeatMode
+            val preservedDeviceId = playerStateFlow.value.activeAudioDeviceId
             mediaController?.let { controller ->
                 controller.stop()
                 controller.clearMediaItems()
             }
-            _playbackPositionMs.value = 0L
-            _playerState.value = PlayerState(
+            playbackPositionFlow.value = 0L
+            playerStateFlow.value = PlayerState(
                 shuffleEnabled = preservedShuffle,
                 repeatMode = preservedRepeat,
                 activeAudioDeviceId = preservedDeviceId
@@ -672,9 +584,9 @@ class Media3PlayerController(
             if (controller.mediaItemCount == 0) return@runOnMainThread
             val currentPos = controller.currentPosition.coerceAtLeast(0L)
             val controllerDuration = controller.duration.takeIf { it > 0L }
-            _playbackPositionMs.value = currentPos
-            if (controllerDuration != null && controllerDuration != _playerState.value.durationMs) {
-                _playerState.update { state ->
+            playbackPositionFlow.value = currentPos
+            if (controllerDuration != null && controllerDuration != playerStateFlow.value.durationMs) {
+                playerStateFlow.update { state ->
                     state.copy(durationMs = controllerDuration)
                 }
             }
@@ -683,7 +595,7 @@ class Media3PlayerController(
                 historyTracker.accumulateTick(queueManager.resolveCurrentSong(controller), now)
                 if (now - lastPeriodicPersistMs >= 5_000L) {
                     lastPeriodicPersistMs = now
-                    persistSnapshotOnly(
+                    persistSnapshotOnlyInternal(
                         explicitIndex = controller.currentMediaItemIndex.coerceAtLeast(0),
                         explicitPositionMs = currentPos
                     )
@@ -692,151 +604,14 @@ class Media3PlayerController(
         }
     }
 
-    override fun reconcileLibrarySongs(validSongIds: Set<Long>) {
-        runOnMainThread {
-            val controller = mediaController ?: return@runOnMainThread
-            if (queueManager.isEmpty || controller.mediaItemCount == 0) return@runOnMainThread
+    override fun reconcileLibrarySongs(validSongIds: Set<Long>) =
+        reconcileLibrarySongsInternal(validSongIds)
 
-            val entries = queueManager.entries
-            val missingEntries = entries.filter { it.song.id !in validSongIds }
-            if (missingEntries.isEmpty()) return@runOnMainThread
-
-            val currentSong = queueManager.resolveCurrentSong(controller)
-            val currentMissing = currentSong != null && currentSong.id !in validSongIds
-
-            if (!currentMissing) {
-                // Only upcoming/previous tracks were deleted; prune cleanly without interrupting active audio
-                missingEntries.asReversed().forEach { missing ->
-                    removeQueueItem(missing.queueId)
-                }
-                return@runOnMainThread
-            }
-
-            val orderedQueue = _playerState.value.orderedQueue
-            val currentOrdIdx = _playerState.value.currentQueueIndex
-            val nextValidSong = (
-                orderedQueue.drop((currentOrdIdx + 1).coerceAtLeast(0)) +
-                    orderedQueue.take(currentOrdIdx.coerceAtLeast(0))
-                )
-                .map { it.song }
-                .firstOrNull { it.id in validSongIds }
-
-            val remainingSongs = entries.map { it.song }.filter { it.id in validSongIds }
-            if (remainingSongs.isEmpty() || nextValidSong == null) {
-                val removedTitle = currentSong?.title ?: "Track"
-                stop()
-                _playerState.update {
-                    it.copy(
-                        errorMessage = appContext.getString(
-                            R.string.playback_error_removed_stopped,
-                            removedTitle
-                        )
-                    )
-                }
-                return@runOnMainThread
-            }
-
-            val wasPlaying = controller.isPlaying || controller.playWhenReady
-            val nextRawIdx = remainingSongs.indexOfFirst { it.id == nextValidSong.id }.coerceAtLeast(0)
-            historyTracker.resetTrackDeduplication()
-            autoplayTriggeredForSongId = null
-            queueManager.replaceAll(remainingSongs)
-            controller.playWhenReady = wasPlaying
-            controller.setMediaItems(remainingSongs.map { it.toMediaItem() }, nextRawIdx, 0L)
-            if (controller.shuffleModeEnabled && remainingSongs.size > 1) {
-                sendCustomShuffleOrder(
-                    controller,
-                    ExplicitShuffleOrder.createShuffledKeepingCurrentFirst(remainingSongs.size, nextRawIdx)
-                )
-            }
-            controller.prepare()
-            if (wasPlaying) {
-                controller.play()
-            }
-            syncStateFromController()
-            queueManager.persistFullQueueState(nextRawIdx, 0L, _playerState.value.playbackSource)
-            _playerState.update {
-                it.copy(
-                    errorMessage = appContext.getString(
-                        R.string.playback_error_removed_skipped,
-                        currentSong?.title ?: "Track"
-                    )
-                )
-            }
-        }
-    }
-
-    override fun removeSongFromQueuePermanently(songId: Long) {
-        runOnMainThread {
-            val entries = queueManager.entries
-            val matchingEntries = entries.filter { it.song.id == songId }
-            if (matchingEntries.isEmpty()) return@runOnMainThread
-
-            val controller = mediaController
-            if (controller == null || controller.mediaItemCount == 0) {
-                val remaining = entries.map { it.song }.filterNot { it.id == songId }
-                if (remaining.isEmpty()) {
-                    stop()
-                } else {
-                    queueManager.replaceAll(remaining)
-                    queueManager.persistFullQueueState(
-                        currentIndex = 0,
-                        positionMs = 0L,
-                        playbackSource = _playerState.value.playbackSource
-                    )
-                }
-                return@runOnMainThread
-            }
-
-            val currentSong = queueManager.resolveCurrentSong(controller)
-            val isDeletingCurrent = currentSong?.id == songId
-
-            if (!isDeletingCurrent) {
-                matchingEntries.asReversed().forEach { entry ->
-                    removeQueueItem(entry.queueId)
-                }
-                return@runOnMainThread
-            }
-
-            val orderedQueue = _playerState.value.orderedQueue
-            val currentOrdIdx = _playerState.value.currentQueueIndex
-            val nextValidSong = (
-                orderedQueue.drop((currentOrdIdx + 1).coerceAtLeast(0)) +
-                    orderedQueue.take(currentOrdIdx.coerceAtLeast(0))
-                )
-                .map { it.song }
-                .firstOrNull { it.id != songId }
-
-            val remainingSongs = entries.map { it.song }.filterNot { it.id == songId }
-            if (remainingSongs.isEmpty() || nextValidSong == null) {
-                stop()
-                return@runOnMainThread
-            }
-
-            val wasPlaying = controller.isPlaying || controller.playWhenReady
-            val nextRawIdx = remainingSongs.indexOfFirst { it.id == nextValidSong.id }.coerceAtLeast(0)
-            historyTracker.resetTrackDeduplication()
-            autoplayTriggeredForSongId = null
-            queueManager.replaceAll(remainingSongs)
-            controller.playWhenReady = wasPlaying
-            controller.setMediaItems(remainingSongs.map { it.toMediaItem() }, nextRawIdx, 0L)
-            if (controller.shuffleModeEnabled && remainingSongs.size > 1) {
-                sendCustomShuffleOrder(
-                    controller,
-                    ExplicitShuffleOrder.createShuffledKeepingCurrentFirst(remainingSongs.size, nextRawIdx)
-                )
-            }
-            controller.prepare()
-            if (wasPlaying) {
-                controller.play()
-            }
-            syncStateFromController()
-            queueManager.persistFullQueueState(nextRawIdx, 0L, _playerState.value.playbackSource)
-        }
-    }
+    override fun removeSongFromQueuePermanently(songId: Long) =
+        removeSongFromQueuePermanentlyInternal(songId)
 
     override fun clearError() {
-        _playerState.update { it.copy(errorMessage = null) }
+        playerStateFlow.update { it.copy(errorMessage = null) }
     }
 
     override fun release() {
@@ -852,62 +627,6 @@ class Media3PlayerController(
         }
     }
 
-    private fun applySettingsToController(controller: MediaController, settings: AppSettings) {
-        if (controller.playbackParameters.speed != settings.playbackSpeed) {
-            controller.setPlaybackSpeed(settings.playbackSpeed)
-        }
-        controller.sendCustomCommand(
-            SessionCommand(PlaybackDspHelper.ACTION_UPDATE_AUDIO_BEHAVIOR, Bundle.EMPTY),
-            PlaybackDspHelper.buildAudioBehaviorArgs(
-                gaplessPlayback = settings.gaplessPlayback,
-                crossfadeSeconds = settings.crossfadeSeconds,
-                audioFocusAndHeadset = settings.audioFocusAndHeadset
-            )
-        )
-        controller.sendCustomCommand(
-            SessionCommand(PlaybackDspHelper.ACTION_APPLY_DSP, Bundle.EMPTY),
-            PlaybackDspHelper.buildApplyDspArgs(
-                enabled = settings.equalizerEnabled,
-                bandLevelsMb = settings.equalizerBandsMb,
-                bassBoostStrength = settings.bassBoostStrength
-            )
-        )
-    }
-
-    private fun triggerAutoplaySimilarTracksIfNeeded() {
-        val repo = songRepository ?: return
-        val currentSong = queueManager.resolveCurrentSong(mediaController) ?: return
-        if (autoplayTriggeredForSongId == currentSong.id) return
-        autoplayTriggeredForSongId = currentSong.id
-        val queuedIds = queueManager.entries.map { it.song.id }.toSet()
-
-        controllerScope.launch {
-            val allLibrarySongs = runCatching { repo.observeSongs().first() }.getOrNull().orEmpty()
-            if (allLibrarySongs.isEmpty()) return@launch
-            val sameArtist = allLibrarySongs.filter {
-                it.id !in queuedIds && it.artist.equals(currentSong.artist, ignoreCase = true)
-            }
-            val sameAlbum = allLibrarySongs.filter {
-                it.id !in queuedIds && it.album.equals(currentSong.album, ignoreCase = true)
-            }
-            val remaining = allLibrarySongs.filter { it.id !in queuedIds }.shuffled()
-            val candidates = (sameArtist + sameAlbum + remaining).distinctBy { it.id }.take(15)
-            if (candidates.isEmpty()) return@launch
-
-            play(song = candidates.first(), queue = candidates, playbackSource = "Autoplay Similar")
-        }
-    }
-
-    private fun sendAudioOutputCommand(controller: MediaController, deviceId: Int?) {
-        val args = Bundle().apply {
-            putInt(AudioOutputHelper.EXTRA_AUDIO_DEVICE_ID, deviceId ?: AudioOutputHelper.DEVICE_ID_DEFAULT)
-        }
-        controller.sendCustomCommand(
-            SessionCommand(AudioOutputHelper.ACTION_SET_AUDIO_OUTPUT, Bundle.EMPTY),
-            args
-        )
-    }
-
     private fun executeWhenConnected(action: (MediaController) -> Unit) {
         runOnMainThread {
             val controller = mediaController
@@ -920,81 +639,7 @@ class Media3PlayerController(
         }
     }
 
-    private fun sendCustomShuffleOrder(controller: MediaController, orderedRawIndices: IntArray) {
-        val args = Bundle().apply {
-            putIntArray(ExplicitShuffleOrder.EXTRA_SHUFFLE_ORDER, orderedRawIndices)
-        }
-        controller.sendCustomCommand(
-            SessionCommand(ExplicitShuffleOrder.ACTION_SET_SHUFFLE_ORDER, Bundle.EMPTY),
-            args
-        )
-    }
-
-    private fun syncStateFromController() {
-        val controller = mediaController ?: return
-        val shuffleEnabled = controller.shuffleModeEnabled
-        val repeatMode = controller.repeatMode.toDomainRepeatMode()
-
-        if (controller.mediaItemCount == 0) {
-            queueManager.clearEntries()
-            _playbackPositionMs.value = 0L
-            _playerState.update { state ->
-                PlayerState(
-                    shuffleEnabled = shuffleEnabled,
-                    repeatMode = repeatMode,
-                    sleepTimer = state.sleepTimer,
-                    activeAudioDeviceId = state.activeAudioDeviceId,
-                    errorMessage = state.errorMessage
-                )
-            }
-            return
-        }
-
-        queueManager.reconcileFromControllerIfNeeded(controller)
-        val orderedRawIndices = queueManager.buildOrderedMediaIndices(controller)
-        val orderedQueue = queueManager.buildOrderedQueueItems(orderedRawIndices)
-
-        val currentMediaIdx = controller.currentMediaItemIndex
-        val currentOrderedIdx = orderedQueue.indexOfFirst { it.mediaIndex == currentMediaIdx }
-        val currentSong = if (currentOrderedIdx in orderedQueue.indices) {
-            orderedQueue[currentOrderedIdx].song
-        } else {
-            queueManager.resolveCurrentSong(controller)
-        }
-
-        val controllerDuration = controller.duration.takeIf { it > 0L }
-            ?: currentSong?.durationMs
-            ?: 0L
-        val currentPos = controller.currentPosition.coerceAtLeast(0L)
-        _playbackPositionMs.value = currentPos
-
-        _playerState.update { state ->
-            state.copy(
-                currentSong = currentSong,
-                isPlaying = controller.isPlaying,
-                positionMs = currentPos,
-                durationMs = controllerDuration,
-                isBuffering = controller.playbackState == Player.STATE_BUFFERING,
-                queue = queueManager.entries.map { it.song },
-                orderedQueue = orderedQueue,
-                currentQueueIndex = currentOrderedIdx,
-                shuffleEnabled = shuffleEnabled,
-                repeatMode = repeatMode
-            )
-        }
-    }
-
-    private fun persistSnapshotOnly(explicitIndex: Int? = null, explicitPositionMs: Long? = null) {
-        val controller = mediaController ?: return
-        if (controller.mediaItemCount == 0) return
-        queueManager.persistSnapshotOnly(
-            currentIndex = (explicitIndex ?: controller.currentMediaItemIndex).coerceAtLeast(0),
-            positionMs = (explicitPositionMs ?: controller.currentPosition).coerceAtLeast(0L),
-            playbackSource = _playerState.value.playbackSource
-        )
-    }
-
-    private fun runOnMainThread(block: () -> Unit) {
+    internal fun runOnMainThread(block: () -> Unit) {
         if (Looper.myLooper() == Looper.getMainLooper()) block() else mainHandler.post(block)
     }
 }

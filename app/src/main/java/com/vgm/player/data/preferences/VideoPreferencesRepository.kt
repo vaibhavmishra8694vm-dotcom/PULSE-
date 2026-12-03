@@ -87,6 +87,7 @@ interface VideoPreferencesRepository {
     suspend fun setDeleteDirectlySkipTrash(enabled: Boolean) = Unit
     suspend fun setShowNewBadgeOnFolders(enabled: Boolean) = Unit
     suspend fun setAllowInsecureHttpStreams(enabled: Boolean) = Unit
+    suspend fun resetAllToDefaults() = Unit
 }
 
 class DataStoreVideoPreferencesRepository(
@@ -317,6 +318,36 @@ class DataStoreVideoPreferencesRepository(
     override suspend fun setAllowInsecureHttpStreams(enabled: Boolean) {
         context.videoPreferencesDataStore.edit { prefs ->
             prefs[Keys.ALLOW_INSECURE_HTTP_STREAMS] = enabled
+        }
+    }
+
+    override suspend fun resetAllToDefaults() {
+        context.videoPreferencesDataStore.edit { prefs ->
+            prefs.remove(Keys.SORT_FIELD)
+            prefs.remove(Keys.SORT_DIRECTION)
+            prefs.remove(Keys.HIDDEN_FOLDERS)
+            prefs.remove(Keys.DECODER_MODE)
+            prefs.remove(Keys.ASPECT_RATIO_MODE)
+            prefs.remove(Keys.ORIENTATION_MODE)
+            prefs.remove(Keys.REPEAT_MODE)
+            prefs.remove(Keys.AUTO_PLAY_NEXT)
+            prefs.remove(Keys.NIGHT_MODE_ENABLED)
+            prefs.remove(Keys.NIGHT_MODE_STRENGTH)
+            prefs.remove(Keys.REMEMBER_BRIGHTNESS)
+            prefs.remove(Keys.SAVED_BRIGHTNESS)
+            prefs.remove(Keys.DOUBLE_TAP_SEEK_SECONDS)
+            prefs.remove(Keys.BACKGROUND_PLAY_ENABLED)
+            prefs.remove(Keys.SUBTITLE_TEXT_SIZE_SP)
+            prefs.remove(Keys.SUBTITLE_TEXT_COLOR)
+            prefs.remove(Keys.SUBTITLE_BACKGROUND)
+            prefs.remove(Keys.SUBTITLE_BOTTOM_PADDING_DP)
+            prefs.remove(Keys.LONG_PRESS_SPEED)
+            prefs.remove(Keys.LONG_PRESS_RAMP_UP)
+            prefs.remove(Keys.ENGINE_PREFERENCE)
+            prefs.remove(Keys.REMEMBER_PLAYBACK_POSITION)
+            prefs.remove(Keys.DELETE_DIRECTLY_SKIP_TRASH)
+            prefs.remove(Keys.SHOW_NEW_BADGE_ON_FOLDERS)
+            prefs.remove(Keys.ALLOW_INSECURE_HTTP_STREAMS)
         }
     }
 }

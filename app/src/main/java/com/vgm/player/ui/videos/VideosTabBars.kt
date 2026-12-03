@@ -56,6 +56,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -135,7 +136,11 @@ internal fun VideosTopArea(
                             )
                         }
                         Text(
-                            text = stringResource(R.string.videos_selected_count, selectedCount),
+                            text = pluralStringResource(
+                                R.plurals.videos_selected_count,
+                                selectedCount,
+                                selectedCount
+                            ),
                             style = MaterialTheme.typography.titleMedium,
                             color = colors.textPrimary,
                             modifier = Modifier.weight(1f).padding(horizontal = VgmSpacing.Xs),
@@ -194,7 +199,11 @@ internal fun VideosTopArea(
                             )
                         }
                         Text(
-                            text = stringResource(R.string.videos_selected_count, selectedCount),
+                            text = pluralStringResource(
+                                R.plurals.videos_selected_count,
+                                selectedCount,
+                                selectedCount
+                            ),
                             style = MaterialTheme.typography.titleMedium,
                             color = colors.textPrimary,
                             modifier = Modifier.weight(1f).padding(horizontal = VgmSpacing.Xs),

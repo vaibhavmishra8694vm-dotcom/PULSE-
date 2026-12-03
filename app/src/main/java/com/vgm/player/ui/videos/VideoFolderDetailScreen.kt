@@ -39,6 +39,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -124,7 +125,11 @@ fun VideoFolderDetailScreen(
                     }
 
                     Text(
-                        text = stringResource(R.string.videos_selected_count, selectedVideos.size),
+                        text = pluralStringResource(
+                            R.plurals.videos_selected_count,
+                            selectedVideos.size,
+                            selectedVideos.size
+                        ),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -239,11 +244,11 @@ fun VideoFolderDetailScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        val countLabel = if (videos.size == 1) {
-                            stringResource(R.string.videos_count_single)
-                        } else {
-                            stringResource(R.string.videos_count_plural, videos.size)
-                        }
+                        val countLabel = pluralStringResource(
+                            R.plurals.video_count,
+                            videos.size,
+                            videos.size
+                        )
                         Text(
                             text = countLabel,
                             style = MaterialTheme.typography.bodySmall,

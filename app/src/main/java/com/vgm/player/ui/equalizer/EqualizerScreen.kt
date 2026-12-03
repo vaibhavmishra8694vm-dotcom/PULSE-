@@ -49,6 +49,7 @@ import com.vgm.player.domain.model.DEFAULT_EQUALIZER_BANDS
 import com.vgm.player.domain.model.EqualizerPresetOption
 import com.vgm.player.ui.components.AmbientGlassBackground
 import com.vgm.player.ui.components.VgmFilterPill
+import com.vgm.player.ui.settings.equalizerPresetLabel
 import com.vgm.player.ui.theme.VgmIconSize
 import com.vgm.player.ui.theme.VgmShapes
 import com.vgm.player.ui.theme.VgmSpacing
@@ -156,7 +157,7 @@ fun EqualizerScreen(
                             color = colors.textPrimary
                         )
                         Text(
-                            text = "Real-time 5-band equalizer & bass boost",
+                            text = stringResource(R.string.equalizer_master_subtitle),
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.textSecondary
                         )
@@ -201,7 +202,7 @@ fun EqualizerScreen(
                         EqualizerPresetOption.entries.forEach { preset ->
                             val selected = settings.equalizerPreset == preset
                             VgmFilterPill(
-                                label = preset.displayName,
+                                label = equalizerPresetLabel(preset),
                                 selected = selected,
                                 onClick = {
                                     view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)

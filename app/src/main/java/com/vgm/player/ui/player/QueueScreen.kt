@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.vgm.player.R
@@ -129,9 +130,26 @@ fun QueueScreen(
         }
     }
 
-    val summaryText = remember(localQueue) {
-        PlayerState.formatQueueSummary(localQueue.map { it.song })
+    val totalQueueDurationMs = remember(localQueue) {
+        localQueue.sumOf { it.song.durationMs.coerceAtLeast(0L) }
     }
+    val songCountLabel = pluralStringResource(R.plurals.song_count, localQueue.size, localQueue.size)
+    val totalQueueMinutes = (totalQueueDurationMs / 60_000L).toInt()
+    val durationSummaryLabel = when {
+        totalQueueDurationMs <= 0L -> stringResource(R.string.duration_zero_min)
+        totalQueueMinutes < 1 -> stringResource(R.string.duration_less_than_min)
+        totalQueueMinutes >= 60 -> {
+            val hours = totalQueueMinutes / 60
+            val mins = totalQueueMinutes % 60
+            if (mins == 0) {
+                stringResource(R.string.duration_hr, hours)
+            } else {
+                stringResource(R.string.duration_hr_min, hours, mins)
+            }
+        }
+        else -> stringResource(R.string.duration_min, totalQueueMinutes)
+    }
+    val summaryText = "$songCountLabel • $durationSummaryLabel"
     val previousItems = remember(localQueue, currentIndexInLocal) {
         if (currentIndexInLocal > 0) localQueue.subList(0, currentIndexInLocal) else emptyList()
     }
@@ -395,7 +413,11 @@ fun QueueScreen(
             },
             text = {
                 Text(
-                    text = stringResource(R.string.queue_clear_dialog_body, localQueue.size),
+                    text = pluralStringResource(
+                        R.plurals.queue_clear_dialog_body,
+                        localQueue.size,
+                        localQueue.size
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary
                 )

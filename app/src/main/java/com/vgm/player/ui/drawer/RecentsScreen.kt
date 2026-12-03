@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -112,7 +113,11 @@ fun RecentsScreen(
                         color = colors.textPrimary
                     )
                     Text(
-                        text = "${recentPlays.size} recent plays",
+                        text = pluralStringResource(
+                            R.plurals.recents_count,
+                            recentPlays.size,
+                            recentPlays.size
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.textSecondary
                     )
@@ -253,14 +258,15 @@ private fun RecentPlayRow(
     }
 }
 
+@Composable
 private fun formatPlayedTimestamp(timestampMs: Long): String {
     val diff = (System.currentTimeMillis() - timestampMs).coerceAtLeast(0L)
     val mins = diff / 60_000L
     val hours = mins / 60L
     return when {
-        mins < 1 -> "Just now"
-        mins < 60 -> "${mins}m ago"
-        hours < 24 -> "${hours}h ago"
-        else -> SimpleDateFormat("MMM d, HH:mm", Locale.US).format(Date(timestampMs))
+        mins < 1 -> stringResource(R.string.recents_just_now)
+        mins < 60 -> stringResource(R.string.recents_minutes_ago, mins.toInt())
+        hours < 24 -> stringResource(R.string.recents_hours_ago, hours.toInt())
+        else -> SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(Date(timestampMs))
     }
 }

@@ -77,6 +77,7 @@ fun SettingsScreen(
     onSetKeepScreenOnNowPlaying: (Boolean) -> Unit,
     onSetPrivateSession: (Boolean) -> Unit,
     onClearListeningHistoryAndStats: () -> Unit,
+    onResetAllSettings: () -> Unit = {},
     videoPreferences: VideoPreferences = VideoPreferences(),
     hiddenVideoFolders: List<HiddenFolderItem> = emptyList(),
     isVideoTrashSupported: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R,
@@ -119,6 +120,7 @@ fun SettingsScreen(
     var showClearVideoResumeDialog by rememberSaveable { mutableStateOf(false) }
     var showHiddenVideoFoldersDialog by rememberSaveable { mutableStateOf(false) }
     var showCrashDetailsDialog by rememberSaveable { mutableStateOf(false) }
+    var showResetSettingsDialog by rememberSaveable { mutableStateOf(false) }
 
     val context = LocalContext.current
     var hasCrashNote by remember { mutableStateOf(false) }
@@ -185,6 +187,7 @@ fun SettingsScreen(
         onSetKeepScreenOnNowPlaying = onSetKeepScreenOnNowPlaying,
         onSetPrivateSession = onSetPrivateSession,
         onShowClearHistoryDialog = { showClearHistoryDialog = true },
+        onShowResetSettingsDialog = { showResetSettingsDialog = true },
         onShowLicensesDialog = { showLicensesDialog = true },
         hasCrashNote = hasCrashNote,
         onShowCrashDetailsDialog = { showCrashDetailsDialog = true }
@@ -423,6 +426,12 @@ fun SettingsScreen(
         CrashDetailsDialog(
             onCrashNoteCleared = { hasCrashNote = false },
             onDismiss = { showCrashDetailsDialog = false }
+        )
+    }
+    if (showResetSettingsDialog) {
+        ResetSettingsConfirmationDialog(
+            onConfirm = onResetAllSettings,
+            onDismiss = { showResetSettingsDialog = false }
         )
     }
 }

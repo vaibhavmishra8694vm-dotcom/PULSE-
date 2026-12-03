@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -121,7 +122,7 @@ fun ListeningStatsScreen(
                         color = colors.textPrimary
                     )
                     Text(
-                        text = "Local offline playback insights",
+                        text = stringResource(R.string.stats_subtitle_offline),
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.textSecondary
                     )
@@ -353,8 +354,9 @@ private fun TopArtistStatRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            val playsLabel = pluralStringResource(R.plurals.stats_play_count, stat.playCount, stat.playCount)
             Text(
-                text = "${stat.playCount} plays • ${formatListeningDuration(stat.totalListenedMs)}",
+                text = "$playsLabel • ${formatListeningDuration(stat.totalListenedMs)}",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.textSecondary,
                 maxLines = 1
@@ -426,8 +428,9 @@ private fun MostPlayedSongRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            val playsLabel = pluralStringResource(R.plurals.stats_play_count, stat.playCount, stat.playCount)
             Text(
-                text = "${stat.artist} • ${stat.playCount} plays",
+                text = "${stat.artist} • $playsLabel",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.textSecondary,
                 maxLines = 1,
@@ -444,18 +447,19 @@ private fun MostPlayedSongRow(
     }
 }
 
+@Composable
 private fun formatListeningDuration(ms: Long): String {
-    if (ms <= 0L) return "0m"
+    if (ms <= 0L) return stringResource(R.string.duration_short_zero)
     val totalMinutes = (ms / 60_000L).toInt()
     if (totalMinutes < 1) {
         val secs = (ms / 1000L).toInt().coerceAtLeast(1)
-        return "${secs}s"
+        return stringResource(R.string.duration_short_sec, secs)
     }
     val hours = totalMinutes / 60
     val mins = totalMinutes % 60
     return if (hours > 0) {
-        String.format(Locale.US, "%dh %dm", hours, mins)
+        stringResource(R.string.duration_short_hr_min, hours, mins)
     } else {
-        String.format(Locale.US, "%dm", mins)
+        stringResource(R.string.duration_short_min, mins)
     }
 }

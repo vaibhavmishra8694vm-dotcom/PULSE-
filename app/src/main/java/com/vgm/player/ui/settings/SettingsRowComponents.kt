@@ -249,7 +249,7 @@ internal fun QuickToggleTile(
             text = title,
             style = MaterialTheme.typography.titleSmall,
             color = colors.textPrimary,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
     }
@@ -373,7 +373,7 @@ internal fun SettingRowItem(
                     text = row.title,
                     style = MaterialTheme.typography.titleSmall,
                     color = if (row.enabled) colors.textPrimary else colors.textTertiary,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(2.dp))
@@ -381,7 +381,7 @@ internal fun SettingRowItem(
                     text = row.subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = if (row.enabled) colors.textSecondary else colors.textTertiary,
-                    maxLines = 2,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -446,12 +446,12 @@ private fun ThemeSelectorSettingRow(
                     text = row.title,
                     style = MaterialTheme.typography.titleSmall,
                     color = colors.textPrimary,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = selectedMode.displayName,
+                    text = themeModeLabel(selectedMode),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.accent,
                     maxLines = 1,
@@ -527,7 +527,8 @@ private fun ThemeSelectorSettingRow(
                                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
                                 ),
                                 color = pillFg,
-                                maxLines = 1,
+                                maxLines = 2,
+                                textAlign = TextAlign.Center,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }

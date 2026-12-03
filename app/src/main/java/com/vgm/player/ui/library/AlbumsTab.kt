@@ -32,6 +32,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -143,11 +144,7 @@ private fun AlbumGridCard(
             .build()
     }
 
-    val songCountLabel = if (album.songCount == 1) {
-        stringResource(R.string.song_count_single)
-    } else {
-        stringResource(R.string.song_count_header, album.songCount)
-    }
+    val songCountLabel = pluralStringResource(R.plurals.song_count, album.songCount, album.songCount)
 
     Column(
         modifier = Modifier

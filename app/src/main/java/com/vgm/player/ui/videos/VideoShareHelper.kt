@@ -49,7 +49,11 @@ fun shareVideos(
             }
             val chooser = Intent.createChooser(
                 sendIntent,
-                context.getString(R.string.videos_share_multi_title, uris.size)
+                context.resources.getQuantityString(
+                    R.plurals.videos_share_multi_title_plural,
+                    uris.size,
+                    uris.size
+                )
             )
             context.startActivity(chooser)
         }

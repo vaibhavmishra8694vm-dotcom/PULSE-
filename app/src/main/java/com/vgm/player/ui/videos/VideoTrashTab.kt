@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -109,11 +110,16 @@ fun VideoTrashTabContent(
 
     val totalSizeBytes = remember(trashedVideos) { trashedVideos.sumOf { it.sizeBytes } }
     val formattedTotalSize = remember(totalSizeBytes) { formatTrashByteSize(totalSizeBytes) }
-    val summaryText = if (trashedVideos.size == 1) {
-        stringResource(R.string.videos_trash_summary_single, formattedTotalSize)
-    } else {
-        stringResource(R.string.videos_trash_summary, trashedVideos.size, formattedTotalSize)
-    }
+    val trashCountLabel = pluralStringResource(
+        R.plurals.videos_trash_items_count,
+        trashedVideos.size,
+        trashedVideos.size
+    )
+    val summaryText = stringResource(
+        R.string.videos_trash_summary_format,
+        trashCountLabel,
+        formattedTotalSize
+    )
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -213,8 +219,9 @@ fun VideoTrashTabContent(
             },
             text = {
                 Text(
-                    text = stringResource(
-                        R.string.videos_trash_empty_confirm_body,
+                    text = pluralStringResource(
+                        R.plurals.videos_trash_empty_confirm_body_plural,
+                        trashedVideos.size,
                         trashedVideos.size,
                         formattedTotalSize
                     ),
@@ -270,10 +277,10 @@ private fun TrashedVideoRow(
             .build()
     }
 
-    val daysLeftLabel = when {
-        item.daysLeft <= 0 -> stringResource(R.string.videos_trash_expires_today)
-        item.daysLeft == 1 -> stringResource(R.string.videos_trash_days_left_one)
-        else -> stringResource(R.string.videos_trash_days_left_plural, item.daysLeft)
+    val daysLeftLabel = if (item.daysLeft <= 0) {
+        stringResource(R.string.videos_trash_expires_today)
+    } else {
+        pluralStringResource(R.plurals.videos_trash_days_left, item.daysLeft, item.daysLeft)
     }
     val sizeLabel = remember(item.sizeBytes) { formatTrashByteSize(item.sizeBytes) }
     val rowBackground = if (isSelectionMode && isSelected) {
@@ -432,7 +439,11 @@ fun TrashDeleteForeverDialog(
     val body = if (items.size == 1) {
         stringResource(R.string.videos_trash_delete_forever_single_body, items.first().title)
     } else {
-        stringResource(R.string.videos_trash_delete_forever_multi_body, items.size)
+        pluralStringResource(
+            R.plurals.videos_trash_delete_forever_multi_body_plural,
+            items.size,
+            items.size
+        )
     }
     AlertDialog(
         onDismissRequest = onDismiss,

@@ -62,6 +62,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -136,11 +137,7 @@ internal fun PlaylistDetailHeader(
     val totalDurationFormatted = remember(songs) {
         Song.formatDuration(songs.sumOf { it.durationMs })
     }
-    val countLabel = when (songs.size) {
-        0 -> stringResource(R.string.song_count_zero)
-        1 -> stringResource(R.string.song_count_single)
-        else -> stringResource(R.string.song_count_header, songs.size)
-    }
+    val countLabel = pluralStringResource(R.plurals.song_count, songs.size, songs.size)
     val metaText = if (songs.isEmpty()) countLabel else "$countLabel • $totalDurationFormatted"
 
     Column(

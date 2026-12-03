@@ -36,6 +36,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -180,16 +181,8 @@ private fun ArtistListRowCard(
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(3.dp))
-            val songsPart = if (artist.songCount == 1) {
-                stringResource(R.string.song_count_single)
-            } else {
-                stringResource(R.string.song_count_header, artist.songCount)
-            }
-            val albumsPart = if (artist.albumCount == 1) {
-                stringResource(R.string.album_count_single)
-            } else {
-                stringResource(R.string.album_count_header, artist.albumCount)
-            }
+            val songsPart = pluralStringResource(R.plurals.song_count, artist.songCount, artist.songCount)
+            val albumsPart = pluralStringResource(R.plurals.album_count, artist.albumCount, artist.albumCount)
             Text(
                 text = stringResource(R.string.artist_meta_format, songsPart, albumsPart),
                 style = MaterialTheme.typography.bodySmall,

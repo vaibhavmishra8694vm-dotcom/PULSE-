@@ -681,4 +681,227 @@
     <string name="crash_details_copied_message">Copied to clipboard</string>
     <string name="crash_details_clear_button">Clear</string>
     <string name="crash_details_close_button">Close</string>
+
+    <!-- Step F5b: Reset settings and English plurals -->
+    <string name="settings_reset_title">Reset all settings to default</string>
+    <string name="settings_reset_subtitle">Restore app preferences to defaults without deleting your library or playlists</string>
+    <string name="settings_reset_dialog_title">Reset all settings?</string>
+    <string name="settings_reset_dialog_body">This resets theme, playback, Equalizer, sort, and video settings back to defaults. Your library, playlists, favorites, history, and play queue will stay untouched.</string>
+    <string name="settings_reset_confirm_button">Reset</string>
+    <string name="settings_reset_done_snackbar">All settings reset to default</string>
+
+    <string name="history_cleared_snackbar">Listening history &amp; stats cleared</string>
+    <string name="error_rescan_library_failed">Failed to rescan audio library</string>
+    <string name="error_scan_audio_failed">Failed to scan local audio</string>
+
+    <string name="settings_theme_system_default">System default</string>
+    <string name="settings_keep_screen_on_title">Keep screen on in Now Playing</string>
+    <string name="settings_keep_screen_on_subtitle">Prevent display sleep while viewing Now Playing</string>
+    <string name="settings_listener_profile_title">Listener profile</string>
+    <string name="settings_gapless_title">Gapless playback</string>
+    <string name="settings_gapless_subtitle">Transition seamlessly between consecutive tracks</string>
+    <string name="settings_crossfade_title">Crossfade</string>
+    <string name="settings_crossfade_off_subtitle">Off • 0s–12s transition fade</string>
+    <string name="settings_crossfade_active_subtitle">%1$ds fade across track changes</string>
+    <string name="settings_crossfade_dialog_title">Crossfade duration</string>
+    <string name="settings_crossfade_dialog_off">Off • Tracks transition without overlap</string>
+    <string name="settings_crossfade_dialog_active">%1$ds smooth audio fade across tracks</string>
+    <string name="settings_seconds_short">%1$ds</string>
+    <string name="settings_autoplay_title">Autoplay similar tracks</string>
+    <string name="settings_autoplay_subtitle">Continue playing similar local songs when queue ends</string>
+    <string name="settings_audio_focus_title">Audio focus &amp; headset</string>
+    <string name="settings_audio_focus_subtitle">Pause on headphone disconnect and yield for calls</string>
+    <string name="settings_equalizer_title">Equalizer &amp; bass boost</string>
+    <string name="settings_equalizer_active_subtitle">Active • %1$s</string>
+    <string name="settings_equalizer_off_subtitle">Off • 5-band Equalizer &amp; bass boost</string>
+    <string name="settings_playback_speed_title">Playback speed</string>
+    <string name="settings_playback_speed_normal">1.0x (Normal)</string>
+    <string name="settings_min_duration_title">Minimum track duration</string>
+    <string name="settings_min_duration_subtitle">Hide clips shorter than %1$s</string>
+    <string name="settings_min_duration_dialog_hint">Hide short sound effects or voice clips shorter than:</string>
+    <string name="settings_excluded_folders_title">Excluded folders</string>
+    <string name="settings_excluded_folders_none">No folders hidden</string>
+    <string name="settings_excluded_folders_dialog_hint">Checked folders are hidden from your library scan.</string>
+    <string name="settings_excluded_folders_empty">No audio folders detected yet</string>
+    <string name="settings_rescan_library_title">Rescan library</string>
+    <string name="settings_rescan_library_subtitle">Rebuild index fresh from device storage</string>
+    <string name="settings_private_session_title">Private session</string>
+    <string name="settings_private_session_subtitle">Pause recording tracks to Recents and Stats</string>
+    <string name="settings_clear_history_title">Clear listening history &amp; stats</string>
+    <string name="settings_clear_history_subtitle">Erase local recent plays and play count analytics</string>
+    <string name="settings_version_title">Version</string>
+    <string name="settings_version_subtitle">VGM Player v%1$s (%2$d) • Offline local engine</string>
+    <string name="settings_supported_formats_title">Supported formats</string>
+    <string name="settings_supported_formats_subtitle">Audio: MP3, FLAC, OGG, WAV, M4A, OPUS • Video: MP4, MKV, AVI, WMV, FLV, TS &amp; more</string>
+    <string name="settings_open_source_title">Open source licenses</string>
+    <string name="settings_open_source_subtitle">AndroidX, Jetpack Compose &amp; libVLC</string>
+    <string name="apply_button">Apply</string>
+    <string name="done_button">Done</string>
+
+    <string name="profile_accent_electric_teal">Electric Teal</string>
+    <string name="profile_accent_cyber_violet">Cyber Violet</string>
+    <string name="profile_accent_emerald_mint">Emerald Mint</string>
+    <string name="profile_accent_amber_gold">Amber Gold</string>
+    <string name="profile_accent_coral_rose">Coral Rose</string>
+    <string name="profile_accent_cobalt_blue">Cobalt Blue</string>
+
+    <string name="eq_preset_flat">Flat</string>
+    <string name="eq_preset_bass_boost">Bass Boost</string>
+    <string name="eq_preset_vgm_arcade">VGM Chiptune</string>
+    <string name="eq_preset_orchestral">Orchestral</string>
+    <string name="eq_preset_vocal_clear">Vocal Clarity</string>
+    <string name="eq_preset_rock_synth">Synth / Rock</string>
+    <string name="eq_preset_custom">Custom</string>
+    <string name="equalizer_master_subtitle">Real-time 5-band Equalizer &amp; bass boost</string>
+
+    <string name="drawer_private_session_active">Private session active</string>
+    <string name="stats_subtitle_offline">Local offline playback insights</string>
+    <string name="recents_just_now">Just now</string>
+    <string name="recents_minutes_ago">%1$dm ago</string>
+    <string name="recents_hours_ago">%1$dh ago</string>
+    <string name="duration_zero_min">0 min</string>
+    <string name="duration_less_than_min">&lt; 1 min</string>
+    <string name="duration_short_zero">0m</string>
+    <string name="duration_short_sec">%1$ds</string>
+    <string name="duration_short_min">%1$dm</string>
+    <string name="duration_short_hr_min">%1$dh %2$dm</string>
+    <string name="duration_hr">%1$d hr</string>
+    <string name="duration_min">%1$d min</string>
+    <string name="duration_hr_min">%1$d hr %2$d min</string>
+    <string name="videos_trash_summary_format">%1$s • %2$s</string>
+    <string name="folder_files_format">%1$s • %2$s</string>
+
+    <!-- Plurals -->
+    <plurals name="song_count">
+        <item quantity="one">1 song</item>
+        <item quantity="other">%1$d songs</item>
+    </plurals>
+    <plurals name="album_count">
+        <item quantity="one">1 album</item>
+        <item quantity="other">%1$d albums</item>
+    </plurals>
+    <plurals name="artist_count">
+        <item quantity="one">1 artist</item>
+        <item quantity="other">%1$d artists</item>
+    </plurals>
+    <plurals name="liked_songs_count">
+        <item quantity="one">1 liked track</item>
+        <item quantity="other">%1$d liked tracks</item>
+    </plurals>
+    <plurals name="queue_clear_dialog_body">
+        <item quantity="one">This will remove 1 song from the queue and stop playback.</item>
+        <item quantity="other">This will remove all %1$d songs from the queue and stop playback.</item>
+    </plurals>
+    <plurals name="sleep_timer_minutes_count">
+        <item quantity="one">1 minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+    <plurals name="sleep_timer_min_left">
+        <item quantity="one">1 min left</item>
+        <item quantity="other">%1$d min left</item>
+    </plurals>
+    <plurals name="sleep_timer_sec_left">
+        <item quantity="one">1 sec left</item>
+        <item quantity="other">%1$d sec left</item>
+    </plurals>
+    <plurals name="settings_seconds_count">
+        <item quantity="one">1 second</item>
+        <item quantity="other">%1$d seconds</item>
+    </plurals>
+    <plurals name="settings_excluded_folders_count">
+        <item quantity="one">1 folder hidden from library</item>
+        <item quantity="other">%1$d folders hidden from library</item>
+    </plurals>
+    <plurals name="settings_hidden_folders_count">
+        <item quantity="one">1 hidden folder</item>
+        <item quantity="other">%1$d hidden folders</item>
+    </plurals>
+    <plurals name="settings_files_count">
+        <item quantity="one">1 file</item>
+        <item quantity="other">%1$d files</item>
+    </plurals>
+    <plurals name="recents_count">
+        <item quantity="one">1 recent play</item>
+        <item quantity="other">%1$d recent plays</item>
+    </plurals>
+    <plurals name="stats_play_count">
+        <item quantity="one">1 play</item>
+        <item quantity="other">%1$d plays</item>
+    </plurals>
+    <plurals name="cache_cleared_found_tracks">
+        <item quantity="one">Cache cleared • 1 track found</item>
+        <item quantity="other">Cache cleared • %1$d tracks found</item>
+    </plurals>
+    <plurals name="scanned_tracks_count">
+        <item quantity="one">Scanned 1 local track</item>
+        <item quantity="other">Scanned %1$d local tracks</item>
+    </plurals>
+    <plurals name="video_count">
+        <item quantity="one">1 video</item>
+        <item quantity="other">%1$d videos</item>
+    </plurals>
+    <plurals name="videos_recent_added_count">
+        <item quantity="one">1 video added</item>
+        <item quantity="other">%1$d videos added</item>
+    </plurals>
+    <plurals name="videos_favorites_count">
+        <item quantity="one">1 favorite video</item>
+        <item quantity="other">%1$d favorite videos</item>
+    </plurals>
+    <plurals name="videos_selected_count">
+        <item quantity="one">1 item selected</item>
+        <item quantity="other">%1$d items selected</item>
+    </plurals>
+    <plurals name="videos_refreshed_found_count">
+        <item quantity="one">Refreshed • 1 video found</item>
+        <item quantity="other">Refreshed • %1$d videos found</item>
+    </plurals>
+    <plurals name="videos_selected_favorites_added">
+        <item quantity="one">Added 1 video to Favorites</item>
+        <item quantity="other">Added %1$d videos to Favorites</item>
+    </plurals>
+    <plurals name="videos_deleted_count">
+        <item quantity="one">1 video deleted</item>
+        <item quantity="other">%1$d videos deleted</item>
+    </plurals>
+    <plurals name="videos_moved_to_trash_count">
+        <item quantity="one">Moved 1 video to trash</item>
+        <item quantity="other">Moved %1$d videos to trash</item>
+    </plurals>
+    <plurals name="videos_trash_restored_count">
+        <item quantity="one">Restored 1 video</item>
+        <item quantity="other">Restored %1$d videos</item>
+    </plurals>
+    <plurals name="videos_trash_deleted_forever_count">
+        <item quantity="one">Permanently deleted 1 video</item>
+        <item quantity="other">Permanently deleted %1$d videos</item>
+    </plurals>
+    <plurals name="videos_trash_items_count">
+        <item quantity="one">1 video in trash</item>
+        <item quantity="other">%1$d videos in trash</item>
+    </plurals>
+    <plurals name="videos_trash_days_left">
+        <item quantity="one">1 day left</item>
+        <item quantity="other">%1$d days left</item>
+    </plurals>
+    <plurals name="videos_delete_multi_body_plural">
+        <item quantity="one">1 selected video will be removed from this device and cannot be recovered.</item>
+        <item quantity="other">%1$d selected videos will be removed from this device and cannot be recovered.</item>
+    </plurals>
+    <plurals name="videos_trash_multi_body_plural">
+        <item quantity="one">Move 1 video to trash? You can restore it from the Trash tab before it expires.</item>
+        <item quantity="other">Move %1$d videos to trash? You can restore them from the Trash tab before they expire.</item>
+    </plurals>
+    <plurals name="videos_trash_delete_forever_multi_body_plural">
+        <item quantity="one">Permanently delete 1 trashed video? This cannot be undone.</item>
+        <item quantity="other">Permanently delete %1$d trashed videos? This cannot be undone.</item>
+    </plurals>
+    <plurals name="videos_trash_empty_confirm_body_plural">
+        <item quantity="one">Permanently delete %1$d trashed video (%2$s)? This cannot be undone.</item>
+        <item quantity="other">Permanently delete all %1$d trashed videos (%2$s)? This cannot be undone.</item>
+    </plurals>
+    <plurals name="videos_share_multi_title_plural">
+        <item quantity="one">Share 1 video</item>
+        <item quantity="other">Share %1$d videos</item>
+    </plurals>
 </resources>

@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -93,11 +94,11 @@ internal fun VideoFoldersContent(
             contentPadding = PaddingValues(top = VgmSpacing.Xs, bottom = bottomOverlayPadding + VgmSpacing.Lg)
         ) {
             item(key = "videos_recent_shortcut", contentType = "recent_row") {
-                val recentSubtitle = when (recentCount) {
-                    0 -> stringResource(R.string.videos_recent_added_zero)
-                    1 -> stringResource(R.string.videos_recent_added_single)
-                    else -> stringResource(R.string.videos_recent_added_count, recentCount)
-                }
+                val recentSubtitle = pluralStringResource(
+                    R.plurals.videos_recent_added_count,
+                    recentCount,
+                    recentCount
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -168,11 +169,7 @@ private fun VideoFolderRow(
 ) {
     val colors = VgmTheme.colors
     var menuExpanded by remember { mutableStateOf(false) }
-    val countText = if (folder.videoCount == 1) {
-        stringResource(R.string.videos_count_single)
-    } else {
-        stringResource(R.string.videos_count_plural, folder.videoCount)
-    }
+    val countText = pluralStringResource(R.plurals.video_count, folder.videoCount, folder.videoCount)
 
     Row(
         modifier = Modifier

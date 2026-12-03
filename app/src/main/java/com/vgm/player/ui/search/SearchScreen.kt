@@ -42,6 +42,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -410,11 +411,7 @@ private fun SearchAlbumRow(
             .size(168)
             .build()
     }
-    val songCountLabel = if (album.songCount == 1) {
-        stringResource(R.string.song_count_single)
-    } else {
-        stringResource(R.string.song_count_header, album.songCount)
-    }
+    val songCountLabel = pluralStringResource(R.plurals.song_count, album.songCount, album.songCount)
 
     Row(
         modifier = Modifier
@@ -486,16 +483,8 @@ private fun SearchArtistRow(
             .size(168)
             .build()
     }
-    val songsPart = if (artist.songCount == 1) {
-        stringResource(R.string.song_count_single)
-    } else {
-        stringResource(R.string.song_count_header, artist.songCount)
-    }
-    val albumsPart = if (artist.albumCount == 1) {
-        stringResource(R.string.album_count_single)
-    } else {
-        stringResource(R.string.album_count_header, artist.albumCount)
-    }
+    val songsPart = pluralStringResource(R.plurals.song_count, artist.songCount, artist.songCount)
+    val albumsPart = pluralStringResource(R.plurals.album_count, artist.albumCount, artist.albumCount)
 
     Row(
         modifier = Modifier

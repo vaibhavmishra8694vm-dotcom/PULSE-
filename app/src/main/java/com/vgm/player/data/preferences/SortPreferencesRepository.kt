@@ -20,6 +20,7 @@ internal val Context.vgmDataStore: DataStore<Preferences> by preferencesDataStor
 interface SortPreferencesRepository {
     val sortOption: Flow<SortOption>
     suspend fun setSortOption(sortOption: SortOption)
+    suspend fun resetToDefault() {}
 }
 
 class DataStoreSortPreferencesRepository(
@@ -46,6 +47,12 @@ class DataStoreSortPreferencesRepository(
     override suspend fun setSortOption(sortOption: SortOption) {
         context.vgmDataStore.edit { preferences ->
             preferences[Keys.SORT_OPTION] = sortOption.name
+        }
+    }
+
+    override suspend fun resetToDefault() {
+        context.vgmDataStore.edit { preferences ->
+            preferences.remove(Keys.SORT_OPTION)
         }
     }
 }

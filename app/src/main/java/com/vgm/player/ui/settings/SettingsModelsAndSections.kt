@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.vgm.player.BuildConfig
 import com.vgm.player.R
@@ -323,11 +324,12 @@ internal fun buildVideoSettingsGroup(
                     SettingRowSpec(
                         id = "video_hidden_folders",
                         title = stringResource(R.string.settings_video_hidden_folders_title),
-                        subtitle = when (hiddenVideoFolders.size) {
-                            0 -> stringResource(R.string.settings_video_hidden_folders_none)
-                            1 -> stringResource(R.string.settings_video_hidden_folders_count_single)
-                            else -> stringResource(
-                                R.string.settings_video_hidden_folders_count_plural,
+                        subtitle = if (hiddenVideoFolders.isEmpty()) {
+                            stringResource(R.string.settings_video_hidden_folders_none)
+                        } else {
+                            pluralStringResource(
+                                R.plurals.settings_hidden_folders_count,
+                                hiddenVideoFolders.size,
                                 hiddenVideoFolders.size
                             )
                         },
@@ -364,6 +366,7 @@ internal fun buildAllSettingsGroups(
     onSetKeepScreenOnNowPlaying: (Boolean) -> Unit,
     onSetPrivateSession: (Boolean) -> Unit,
     onShowClearHistoryDialog: () -> Unit,
+    onShowResetSettingsDialog: () -> Unit = {},
     onShowLicensesDialog: () -> Unit,
     hasCrashNote: Boolean = false,
     onShowCrashDetailsDialog: () -> Unit = {}
@@ -375,7 +378,7 @@ internal fun buildAllSettingsGroups(
                 SettingRowSpec(
                     id = "app_theme",
                     title = stringResource(R.string.settings_theme_title),
-                    subtitle = settings.themeMode.displayName,
+                    subtitle = themeModeLabel(settings.themeMode),
                     icon = Icons.Rounded.BrightnessMedium,
                     iconTint = neutralIconColor,
                     themeMode = settings.themeMode,
@@ -392,8 +395,8 @@ internal fun buildAllSettingsGroups(
                 ),
                 SettingRowSpec(
                     id = "keep_screen_on",
-                    title = "Keep screen on in Now Playing",
-                    subtitle = "Prevent display sleep while viewing Now Playing",
+                    title = stringResource(R.string.settings_keep_screen_on_title),
+                    subtitle = stringResource(R.string.settings_keep_screen_on_subtitle),
                     icon = Icons.Rounded.ScreenLockPortrait,
                     iconTint = neutralIconColor,
                     checked = settings.keepScreenOnNowPlaying,
@@ -406,8 +409,8 @@ internal fun buildAllSettingsGroups(
             rows = listOf(
                 SettingRowSpec(
                     id = "listener_profile",
-                    title = "Listener profile",
-                    subtitle = "${settings.displayName} • ${settings.profileAccent.displayName}",
+                    title = stringResource(R.string.settings_listener_profile_title),
+                    subtitle = "${settings.displayName} • ${profileAccentLabel(settings.profileAccent)}",
                     icon = Icons.Rounded.Person,
                     iconTint = profileAccent,
                     onClick = onOpenProfileEditor
@@ -419,8 +422,8 @@ internal fun buildAllSettingsGroups(
             rows = listOf(
                 SettingRowSpec(
                     id = "gapless_playback",
-                    title = "Gapless playback",
-                    subtitle = "Transition seamlessly between consecutive tracks",
+                    title = stringResource(R.string.settings_gapless_title),
+                    subtitle = stringResource(R.string.settings_gapless_subtitle),
                     icon = Icons.Rounded.GraphicEq,
                     iconTint = neutralIconColor,
                     checked = settings.gaplessPlayback,
@@ -428,11 +431,14 @@ internal fun buildAllSettingsGroups(
                 ),
                 SettingRowSpec(
                     id = "crossfade",
-                    title = "Crossfade",
+                    title = stringResource(R.string.settings_crossfade_title),
                     subtitle = if (settings.crossfadeSeconds == 0) {
-                        "Off • 0s–12s transition fade"
+                        stringResource(R.string.settings_crossfade_off_subtitle)
                     } else {
-                        "${settings.crossfadeSeconds}s fade across track changes"
+                        stringResource(
+                            R.string.settings_crossfade_active_subtitle,
+                            settings.crossfadeSeconds
+                        )
                     },
                     icon = Icons.Rounded.Waves,
                     iconTint = if (settings.crossfadeSeconds > 0) primaryColor else neutralIconColor,
@@ -440,8 +446,8 @@ internal fun buildAllSettingsGroups(
                 ),
                 SettingRowSpec(
                     id = "autoplay_similar",
-                    title = "Autoplay similar tracks",
-                    subtitle = "Continue playing similar local songs when queue ends",
+                    title = stringResource(R.string.settings_autoplay_title),
+                    subtitle = stringResource(R.string.settings_autoplay_subtitle),
                     icon = Icons.AutoMirrored.Rounded.QueueMusic,
                     iconTint = neutralIconColor,
                     checked = settings.autoplaySimilarTracks,
@@ -449,8 +455,8 @@ internal fun buildAllSettingsGroups(
                 ),
                 SettingRowSpec(
                     id = "audio_focus_headset",
-                    title = "Audio focus & headset",
-                    subtitle = "Pause on headphone disconnect and yield for calls",
+                    title = stringResource(R.string.settings_audio_focus_title),
+                    subtitle = stringResource(R.string.settings_audio_focus_subtitle),
                     icon = Icons.Rounded.Headphones,
                     iconTint = neutralIconColor,
                     checked = settings.audioFocusAndHeadset,
@@ -464,11 +470,14 @@ internal fun buildAllSettingsGroups(
             rows = listOf(
                 SettingRowSpec(
                     id = "equalizer_dsp",
-                    title = "Equalizer & bass boost",
+                    title = stringResource(R.string.settings_equalizer_title),
                     subtitle = if (settings.equalizerEnabled) {
-                        "Active • ${settings.equalizerPreset.displayName}"
+                        stringResource(
+                            R.string.settings_equalizer_active_subtitle,
+                            equalizerPresetLabel(settings.equalizerPreset)
+                        )
                     } else {
-                        "Off • 5-band EQ & bass boost"
+                        stringResource(R.string.settings_equalizer_off_subtitle)
                     },
                     icon = Icons.Rounded.Equalizer,
                     iconTint = if (settings.equalizerEnabled) primaryColor else neutralIconColor,
@@ -476,7 +485,7 @@ internal fun buildAllSettingsGroups(
                 ),
                 SettingRowSpec(
                     id = "playback_speed",
-                    title = "Playback speed",
+                    title = stringResource(R.string.settings_playback_speed_title),
                     subtitle = formatSpeedLabel(settings.playbackSpeed),
                     icon = Icons.Rounded.Speed,
                     iconTint = neutralIconColor,
@@ -489,19 +498,30 @@ internal fun buildAllSettingsGroups(
             rows = listOf(
                 SettingRowSpec(
                     id = "min_track_duration",
-                    title = "Minimum track duration",
-                    subtitle = "Hide clips shorter than ${settings.minTrackDurationSeconds} seconds",
+                    title = stringResource(R.string.settings_min_duration_title),
+                    subtitle = stringResource(
+                        R.string.settings_min_duration_subtitle,
+                        pluralStringResource(
+                            R.plurals.settings_seconds_count,
+                            settings.minTrackDurationSeconds,
+                            settings.minTrackDurationSeconds
+                        )
+                    ),
                     icon = Icons.Rounded.Timer,
                     iconTint = neutralIconColor,
                     onClick = onShowMinDurationDialog
                 ),
                 SettingRowSpec(
                     id = "excluded_folders",
-                    title = "Excluded folders",
+                    title = stringResource(R.string.settings_excluded_folders_title),
                     subtitle = if (settings.excludedFolders.isEmpty()) {
-                        "No folders hidden"
+                        stringResource(R.string.settings_excluded_folders_none)
                     } else {
-                        "${settings.excludedFolders.size} folder(s) hidden from library"
+                        pluralStringResource(
+                            R.plurals.settings_excluded_folders_count,
+                            settings.excludedFolders.size,
+                            settings.excludedFolders.size
+                        )
                     },
                     icon = Icons.Rounded.FolderOff,
                     iconTint = neutralIconColor,
@@ -509,8 +529,8 @@ internal fun buildAllSettingsGroups(
                 ),
                 SettingRowSpec(
                     id = "clear_cache_rescan",
-                    title = "Rescan library",
-                    subtitle = "Rebuild index fresh from device storage",
+                    title = stringResource(R.string.settings_rescan_library_title),
+                    subtitle = stringResource(R.string.settings_rescan_library_subtitle),
                     icon = Icons.Rounded.Refresh,
                     iconTint = neutralIconColor,
                     onClick = onClearCacheAndRescan
@@ -522,8 +542,8 @@ internal fun buildAllSettingsGroups(
             rows = listOf(
                 SettingRowSpec(
                     id = "private_session",
-                    title = "Private session",
-                    subtitle = "Pause recording tracks to Recents and Stats",
+                    title = stringResource(R.string.settings_private_session_title),
+                    subtitle = stringResource(R.string.settings_private_session_subtitle),
                     icon = Icons.Rounded.Lock,
                     iconTint = if (settings.privateSession) primaryColor else neutralIconColor,
                     checked = settings.privateSession,
@@ -531,11 +551,19 @@ internal fun buildAllSettingsGroups(
                 ),
                 SettingRowSpec(
                     id = "clear_history_stats",
-                    title = "Clear listening history & stats",
-                    subtitle = "Erase local recent plays and play count analytics",
+                    title = stringResource(R.string.settings_clear_history_title),
+                    subtitle = stringResource(R.string.settings_clear_history_subtitle),
                     icon = Icons.Rounded.DeleteSweep,
                     iconTint = errorColor,
                     onClick = onShowClearHistoryDialog
+                ),
+                SettingRowSpec(
+                    id = "reset_all_settings",
+                    title = stringResource(R.string.settings_reset_title),
+                    subtitle = stringResource(R.string.settings_reset_subtitle),
+                    icon = Icons.Rounded.RestartAlt,
+                    iconTint = errorColor,
+                    onClick = onShowResetSettingsDialog
                 )
             )
         ),
@@ -544,15 +572,19 @@ internal fun buildAllSettingsGroups(
             rows = listOf(
                 SettingRowSpec(
                     id = "app_version",
-                    title = "Version",
-                    subtitle = "VGM Player v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) • Offline local engine",
+                    title = stringResource(R.string.settings_version_title),
+                    subtitle = stringResource(
+                        R.string.settings_version_subtitle,
+                        BuildConfig.VERSION_NAME,
+                        BuildConfig.VERSION_CODE
+                    ),
                     icon = Icons.Rounded.Info,
                     iconTint = neutralIconColor
                 ),
                 SettingRowSpec(
                     id = "supported_formats",
-                    title = "Supported formats",
-                    subtitle = "Audio: MP3, FLAC, OGG, WAV, M4A, OPUS • Video: MP4, MKV, AVI, WMV, FLV, TS & more",
+                    title = stringResource(R.string.settings_supported_formats_title),
+                    subtitle = stringResource(R.string.settings_supported_formats_subtitle),
                     icon = Icons.Rounded.LibraryMusic,
                     iconTint = neutralIconColor
                 ),
@@ -566,8 +598,8 @@ internal fun buildAllSettingsGroups(
                 ),
                 SettingRowSpec(
                     id = "open_source_licenses",
-                    title = "Open source licenses",
-                    subtitle = "AndroidX, Jetpack Compose & libVLC",
+                    title = stringResource(R.string.settings_open_source_title),
+                    subtitle = stringResource(R.string.settings_open_source_subtitle),
                     icon = Icons.Rounded.Description,
                     iconTint = neutralIconColor,
                     onClick = onShowLicensesDialog

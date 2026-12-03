@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -507,7 +508,7 @@ fun VideoSleepTimerSheet(
                 val isSelected = timerState.mode == SleepTimerMode.DURATION &&
                     timerState.totalDurationMs == mins * 60_000L
                 TrackSelectionRow(
-                    label = stringResource(R.string.sleep_timer_minutes, mins),
+                    label = pluralStringResource(R.plurals.sleep_timer_minutes_count, mins, mins),
                     selected = isSelected,
                     onClick = {
                         onStartMinutes(mins)

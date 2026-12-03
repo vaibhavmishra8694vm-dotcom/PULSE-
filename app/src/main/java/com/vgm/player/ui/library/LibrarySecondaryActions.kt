@@ -100,10 +100,12 @@ internal class LibrarySecondaryActions(
         scope.launch { settingsPreferencesRepository?.setBassBoostStrength(strength) }
     }
 
-    fun clearListeningHistoryAndStats() {
+    fun clearListeningHistoryAndStats(
+        clearedMessage: String = "Listening history and stats cleared"
+    ) {
         scope.launch {
             listeningHistoryRepository?.clearAllHistoryAndStats()
-            onStatusMessage("Listening history and stats cleared")
+            onStatusMessage(clearedMessage)
         }
     }
 
@@ -144,7 +146,10 @@ internal class LibrarySecondaryActions(
         }
     }
 
-    fun createPlaylist(name: String) {
+    fun createPlaylist(
+        name: String,
+        createdMessage: ((String) -> String)? = null
+    ) {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
         scope.launch {
@@ -159,11 +164,15 @@ internal class LibrarySecondaryActions(
                 )
                 fallbackPlaylists.update { listOf(created) + it }
             }
-            onStatusMessage("Created \"$trimmed\"")
+            onStatusMessage(createdMessage?.invoke(trimmed) ?: "Created \"$trimmed\"")
         }
     }
 
-    fun renamePlaylist(playlistId: Long, newName: String) {
+    fun renamePlaylist(
+        playlistId: Long,
+        newName: String,
+        renamedMessage: ((String) -> String)? = null
+    ) {
         val trimmed = newName.trim()
         if (trimmed.isEmpty()) return
         scope.launch {
@@ -174,28 +183,38 @@ internal class LibrarySecondaryActions(
                     list.map { if (it.id == playlistId) it.copy(name = trimmed) else it }
                 }
             }
-            onStatusMessage("Renamed to \"$trimmed\"")
+            onStatusMessage(renamedMessage?.invoke(trimmed) ?: "Renamed to \"$trimmed\"")
         }
     }
 
-    fun deletePlaylist(playlist: Playlist) {
+    fun deletePlaylist(
+        playlist: Playlist,
+        deletedMessage: ((String) -> String)? = null
+    ) {
         scope.launch {
             if (playlistRepository != null) {
                 playlistRepository.deletePlaylist(playlist.id)
             } else {
                 fallbackPlaylists.update { list -> list.filterNot { it.id == playlist.id } }
             }
-            onStatusMessage("Deleted \"${playlist.name}\"")
+            onStatusMessage(deletedMessage?.invoke(playlist.name) ?: "Deleted \"${playlist.name}\"")
         }
     }
 
-    fun addSongToPlaylist(playlistId: Long, song: Song) {
+    fun addSongToPlaylist(
+        playlistId: Long,
+        song: Song,
+        addedMessage: ((String) -> String)? = null,
+        alreadyExistsMessage: ((String) -> String)? = null
+    ) {
         scope.launch {
             if (playlistRepository != null) {
                 val result = playlistRepository.addSongToPlaylist(playlistId, song.id) ?: return@launch
                 val msg = when (result.outcome) {
-                    AddToPlaylistOutcome.ADDED -> "Added to ${result.playlistName}"
-                    AddToPlaylistOutcome.ALREADY_EXISTS -> "Already in ${result.playlistName}"
+                    AddToPlaylistOutcome.ADDED -> addedMessage?.invoke(result.playlistName)
+                        ?: "Added to ${result.playlistName}"
+                    AddToPlaylistOutcome.ALREADY_EXISTS -> alreadyExistsMessage?.invoke(result.playlistName)
+                        ?: "Already in ${result.playlistName}"
                     AddToPlaylistOutcome.PLAYLIST_NOT_FOUND -> return@launch
                 }
                 onStatusMessage(msg)
@@ -206,10 +225,10 @@ internal class LibrarySecondaryActions(
                         if (pl.id != playlistId) {
                             pl
                         } else if (pl.songs.any { it.id == song.id }) {
-                            feedbackMsg = "Already in ${pl.name}"
+                            feedbackMsg = alreadyExistsMessage?.invoke(pl.name) ?: "Already in ${pl.name}"
                             pl
                         } else {
-                            feedbackMsg = "Added to ${pl.name}"
+                            feedbackMsg = addedMessage?.invoke(pl.name) ?: "Added to ${pl.name}"
                             pl.copy(songs = pl.songs + song)
                         }
                     }
@@ -219,7 +238,11 @@ internal class LibrarySecondaryActions(
         }
     }
 
-    fun createPlaylistAndAddSong(name: String, song: Song) {
+    fun createPlaylistAndAddSong(
+        name: String,
+        song: Song,
+        addedMessage: ((String) -> String)? = null
+    ) {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
         scope.launch {
@@ -234,7 +257,7 @@ internal class LibrarySecondaryActions(
                 )
                 fallbackPlaylists.update { listOf(created) + it }
             }
-            onStatusMessage("Added to $trimmed")
+            onStatusMessage(addedMessage?.invoke(trimmed) ?: "Added to $trimmed")
         }
     }
 

@@ -76,29 +76,29 @@ fun rememberVideoFileActionController(
     var pendingRenameConsent by remember { mutableStateOf<PendingVideoRenameConsent?>(null) }
     var pendingWritePermission by remember { mutableStateOf<PendingVideoWritePermission?>(null) }
 
-    fun formatDeletedMessage(count: Int): String = if (count <= 1) {
-        context.getString(R.string.videos_deleted_snackbar)
-    } else {
-        context.getString(R.string.videos_deleted_multi_snackbar, count)
-    }
+    fun formatDeletedMessage(count: Int): String = context.resources.getQuantityString(
+        R.plurals.videos_deleted_count,
+        count.coerceAtLeast(1),
+        count.coerceAtLeast(1)
+    )
 
-    fun formatTrashedMessage(count: Int): String = if (count <= 1) {
-        context.getString(R.string.videos_moved_to_trash_snackbar)
-    } else {
-        context.getString(R.string.videos_moved_to_trash_multi_snackbar, count)
-    }
+    fun formatTrashedMessage(count: Int): String = context.resources.getQuantityString(
+        R.plurals.videos_moved_to_trash_count,
+        count.coerceAtLeast(1),
+        count.coerceAtLeast(1)
+    )
 
-    fun formatRestoredMessage(count: Int): String = if (count <= 1) {
-        context.getString(R.string.videos_trash_restored_snackbar)
-    } else {
-        context.getString(R.string.videos_trash_restored_multi_snackbar, count)
-    }
+    fun formatRestoredMessage(count: Int): String = context.resources.getQuantityString(
+        R.plurals.videos_trash_restored_count,
+        count.coerceAtLeast(1),
+        count.coerceAtLeast(1)
+    )
 
-    fun formatDeletedForeverMessage(count: Int): String = if (count <= 1) {
-        context.getString(R.string.videos_trash_deleted_forever_snackbar)
-    } else {
-        context.getString(R.string.videos_trash_deleted_forever_multi_snackbar, count)
-    }
+    fun formatDeletedForeverMessage(count: Int): String = context.resources.getQuantityString(
+        R.plurals.videos_trash_deleted_forever_count,
+        count.coerceAtLeast(1),
+        count.coerceAtLeast(1)
+    )
 
     lateinit var launchDeleteConsent: (VideoDeleteOutcome.RequiresUserConsent) -> Unit
 

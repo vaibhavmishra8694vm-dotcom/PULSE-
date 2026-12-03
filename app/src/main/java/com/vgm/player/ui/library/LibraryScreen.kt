@@ -1,29 +1,22 @@
 package com.vgm.player.ui.library
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,12 +60,8 @@ import com.vgm.player.domain.model.VideoTrackPrefs
 import com.vgm.player.domain.model.createNetworkStreamVideo
 import com.vgm.player.ui.components.AmbientGlassBackground
 import com.vgm.player.ui.components.LocalGlassBlurIntensity
-import com.vgm.player.ui.components.VgmBottomDock
 import com.vgm.player.ui.components.VgmBottomTab
 import com.vgm.player.ui.drawer.VgmNavigationDrawerSheet
-import com.vgm.player.ui.player.MiniPlayerBar
-import com.vgm.player.ui.theme.VgmShapes
-import com.vgm.player.ui.theme.VgmTheme
 import com.vgm.player.ui.videos.VideoFilterPill
 import com.vgm.player.ui.videos.VideosUiState
 import com.vgm.player.ui.videos.player.engine.VideoEnginePreference
@@ -141,6 +130,7 @@ fun LibraryScreen(
     onSetEqualizerBandLevel: (Int, Int) -> Unit = { _, _ -> },
     onSetBassBoostStrength: (Int) -> Unit = {},
     onClearListeningHistoryAndStats: () -> Unit = {},
+    onResetAllSettings: () -> Unit = {},
     onPlayRecentRecord: (RecentPlayRecord) -> Unit = {},
     onPlayStatSong: (MostPlayedSongStat) -> Unit = {},
     onCreatePlaylist: (String) -> Unit = {},
@@ -300,36 +290,6 @@ fun LibraryScreen(
     val currentRoute = navBackStackEntry?.destination?.route
     val isTopLevelLibrary = currentRoute == ROUTE_LIBRARY || currentRoute == null
 
-    LaunchedEffect(selectedPill) { onToggleFavoritesFilter(selectedPill == LibraryFilterPill.FAVORITES) }
-    LaunchedEffect(selectedBottomTab) { if (selectedBottomTab == VgmBottomTab.VIDEOS) onVideosTabOpened() }
-    LaunchedEffect(resumeBackgroundVideoNonce) {
-        if (resumeBackgroundVideoNonce > 0 && currentRoute != ROUTE_VIDEO_PLAYER) {
-            navController.navigate("video_player/-1") { launchSingleTop = true }
-        }
-    }
-    LaunchedEffect(playerState.currentSong) {
-        if (playerState.currentSong == null) {
-            if (isQueueOpen) isQueueOpen = false
-            if (isNowPlayingOpen) isNowPlayingOpen = false
-        }
-    }
-    LaunchedEffect(playerState.errorMessage) {
-        val message = playerState.errorMessage
-        if (!message.isNullOrBlank()) {
-            snackbarHostState.showSnackbar(message = message, duration = SnackbarDuration.Short)
-            onDismissPlaybackError()
-        }
-    }
-    LaunchedEffect(uiState.queueFeedback) {
-        val feedback = uiState.queueFeedback ?: return@LaunchedEffect
-        val message = when (feedback.type) {
-            QueueFeedbackType.PLAY_NEXT -> context.getString(R.string.snackbar_playing_next, feedback.songTitle)
-            QueueFeedbackType.ADDED_TO_QUEUE -> context.getString(R.string.snackbar_added_to_queue, feedback.songTitle)
-        }
-        snackbarHostState.showSnackbar(message = message, duration = SnackbarDuration.Short)
-        onClearQueueFeedback()
-    }
-
     val activeSongId = playerState.currentSong?.id
     val isCurrentlyPlaying = playerState.isPlaying
     val isNowPlayingVisible = isNowPlayingOpen && playerState.currentSong != null
@@ -337,32 +297,37 @@ fun LibraryScreen(
     val isDrawerOverlayVisible = activeOverlay != DrawerOverlayDestination.NONE
     val isVideoPlayerVisible = currentRoute == ROUTE_VIDEO_PLAYER
 
-    LaunchedEffect(uiState.statusSnackbarMessage, isNowPlayingVisible, isQueueVisible) {
-        val statusMsg = uiState.statusSnackbarMessage ?: return@LaunchedEffect
-        if (!isNowPlayingVisible && !isQueueVisible) {
-            snackbarHostState.currentSnackbarData?.dismiss()
-            snackbarHostState.showSnackbar(message = statusMsg, duration = SnackbarDuration.Short)
-            onClearStatusSnackbar()
-        }
-    }
-    LaunchedEffect(videosUiState.snackbarMessage) {
-        val videoMsg = videosUiState.snackbarMessage ?: return@LaunchedEffect
-        snackbarHostState.currentSnackbarData?.dismiss()
-        snackbarHostState.showSnackbar(message = videoMsg, duration = SnackbarDuration.Short)
-        onClearVideoSnackbar()
-    }
-
-    BackHandler(enabled = drawerState.isOpen) { coroutineScope.launch { drawerState.close() } }
-    BackHandler(
-        enabled = isTopLevelLibrary && selectedBottomTab == VgmBottomTab.HOME && uiState.isSearchExpanded &&
-            !drawerState.isOpen && !isNowPlayingVisible && !isQueueVisible && !isDrawerOverlayVisible
-    ) { onCloseSearch() }
-    BackHandler(
-        enabled = isTopLevelLibrary && selectedBottomTab != VgmBottomTab.HOME &&
-            !drawerState.isOpen && !isNowPlayingVisible && !isQueueVisible && !isDrawerOverlayVisible &&
-            !isVideoPlayerVisible && !(selectedBottomTab == VgmBottomTab.VIDEOS &&
-                (videosUiState.isSelectionMode || videosUiState.isTrashSelectionMode || videosUiState.isSearchActive))
-    ) { selectedBottomTab = VgmBottomTab.HOME }
+    LibraryScreenEffects(
+        context = context,
+        navController = navController,
+        snackbarHostState = snackbarHostState,
+        coroutineScope = coroutineScope,
+        drawerState = drawerState,
+        uiState = uiState,
+        videosUiState = videosUiState,
+        playerState = playerState,
+        selectedBottomTab = selectedBottomTab,
+        selectedPill = selectedPill,
+        currentRoute = currentRoute,
+        isTopLevelLibrary = isTopLevelLibrary,
+        isNowPlayingVisible = isNowPlayingVisible,
+        isQueueVisible = isQueueVisible,
+        isDrawerOverlayVisible = isDrawerOverlayVisible,
+        isVideoPlayerVisible = isVideoPlayerVisible,
+        resumeBackgroundVideoNonce = resumeBackgroundVideoNonce,
+        onToggleFavoritesFilter = onToggleFavoritesFilter,
+        onVideosTabOpened = onVideosTabOpened,
+        onCloseNowPlayingAndQueue = {
+            if (isQueueOpen) isQueueOpen = false
+            if (isNowPlayingOpen) isNowPlayingOpen = false
+        },
+        onDismissPlaybackError = onDismissPlaybackError,
+        onClearQueueFeedback = onClearQueueFeedback,
+        onClearStatusSnackbar = onClearStatusSnackbar,
+        onClearVideoSnackbar = onClearVideoSnackbar,
+        onCloseSearch = onCloseSearch,
+        onReturnToHomeTab = { selectedBottomTab = VgmBottomTab.HOME }
+    )
 
     val isBottomDockVisible = !isNowPlayingVisible && !isQueueVisible && !isDrawerOverlayVisible && !isVideoPlayerVisible
     val hasMiniPlayer = playerState.currentSong != null
@@ -541,44 +506,23 @@ fun LibraryScreen(
                 }
 
                 if (isBottomDockVisible) {
-                    VgmBottomDock(
-                        selectedTab = selectedBottomTab,
+                    LibraryBottomDockHost(
+                        selectedBottomTab = selectedBottomTab,
                         onSelectTab = { tab ->
                             selectedBottomTab = tab
                             if (!isTopLevelLibrary) navController.popBackStack(ROUTE_LIBRARY, inclusive = false)
                         },
-                        modifier = Modifier.align(Alignment.BottomCenter),
-                        snackbarContent = {
-                            val themeColors = VgmTheme.colors
-                            SnackbarHost(
-                                hostState = snackbarHostState,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-                            ) { data ->
-                                Snackbar(
-                                    snackbarData = data,
-                                    shape = VgmShapes.Medium,
-                                    containerColor = themeColors.snackbarBackground,
-                                    contentColor = themeColors.snackbarContent,
-                                    actionColor = themeColors.accent
-                                )
-                            }
-                        },
-                        miniPlayerContent = {
-                            val activeMiniSong = playerState.currentSong
-                            val isMiniLiked = activeMiniSong != null && activeMiniSong.id in uiState.likedSongIds
-                            MiniPlayerBar(
-                                playerState = playerState,
-                                isLiked = isMiniLiked,
-                                hasBottomNavBelow = true,
-                                useDynamicColors = uiState.settings.dynamicAlbumArtColors,
-                                playbackPositionMsFlow = playbackPositionMsFlow,
-                                onTogglePlayPause = onTogglePlayPause,
-                                onToggleFavorite = { activeMiniSong?.let { onToggleFavorite(it) {} } },
-                                onNext = onNextTrack,
-                                onPrevious = onPreviousTrack,
-                                onClick = { if (playerState.currentSong != null) isNowPlayingOpen = true }
-                            )
-                        }
+                        snackbarHostState = snackbarHostState,
+                        playerState = playerState,
+                        likedSongIds = uiState.likedSongIds,
+                        dynamicAlbumArtColors = uiState.settings.dynamicAlbumArtColors,
+                        playbackPositionMsFlow = playbackPositionMsFlow,
+                        onTogglePlayPause = onTogglePlayPause,
+                        onToggleFavorite = onToggleFavorite,
+                        onNextTrack = onNextTrack,
+                        onPreviousTrack = onPreviousTrack,
+                        onOpenNowPlaying = { isNowPlayingOpen = true },
+                        modifier = Modifier.align(Alignment.BottomCenter)
                     )
                 }
 
@@ -645,6 +589,7 @@ fun LibraryScreen(
                     onPlayStatSong = onPlayStatSong,
                     onPlayRecentRecord = onPlayRecentRecord,
                     onClearListeningHistoryAndStats = onClearListeningHistoryAndStats,
+                    onResetAllSettings = onResetAllSettings,
                     onSetEqualizerEnabled = onSetEqualizerEnabled,
                     onSelectEqualizerPreset = onSelectEqualizerPreset,
                     onSetEqualizerBandLevel = onSetEqualizerBandLevel,

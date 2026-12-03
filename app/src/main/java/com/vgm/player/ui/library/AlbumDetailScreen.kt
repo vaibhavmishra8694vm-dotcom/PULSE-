@@ -40,6 +40,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -210,11 +211,7 @@ fun AlbumDetailScreen(
 
                         Spacer(modifier = Modifier.height(VgmSpacing.Xs))
 
-                        val countLabel = if (album.songCount == 1) {
-                            stringResource(R.string.song_count_single)
-                        } else {
-                            stringResource(R.string.song_count_header, album.songCount)
-                        }
+                        val countLabel = pluralStringResource(R.plurals.song_count, album.songCount, album.songCount)
                         Text(
                             text = "$countLabel · ${album.formattedTotalDuration}",
                             style = VgmTextStyles.TabularDuration,

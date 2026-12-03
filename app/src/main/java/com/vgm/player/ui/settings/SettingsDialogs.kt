@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,7 +73,7 @@ fun CrossfadeSliderDialog(
         containerColor = colors.surfaceElevated,
         title = {
             Text(
-                text = "Crossfade duration",
+                text = stringResource(R.string.settings_crossfade_dialog_title),
                 style = MaterialTheme.typography.titleLarge,
                 color = colors.textPrimary
             )
@@ -81,9 +82,9 @@ fun CrossfadeSliderDialog(
             Column(verticalArrangement = Arrangement.spacedBy(VgmSpacing.Md)) {
                 Text(
                     text = if (selectedInt == 0) {
-                        "Off • Tracks transition without overlap"
+                        stringResource(R.string.settings_crossfade_dialog_off)
                     } else {
-                        "${selectedInt}s smooth audio fade across tracks"
+                        stringResource(R.string.settings_crossfade_dialog_active, selectedInt)
                     },
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                     color = if (selectedInt > 0) colors.accent else colors.textSecondary
@@ -106,9 +107,21 @@ fun CrossfadeSliderDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("Off", style = VgmTextStyles.TabularBadge, color = colors.textSecondary)
-                    Text("6s", style = VgmTextStyles.TabularBadge, color = colors.textSecondary)
-                    Text("12s", style = VgmTextStyles.TabularBadge, color = colors.textSecondary)
+                    Text(
+                        stringResource(R.string.settings_off),
+                        style = VgmTextStyles.TabularBadge,
+                        color = colors.textSecondary
+                    )
+                    Text(
+                        stringResource(R.string.settings_seconds_short, 6),
+                        style = VgmTextStyles.TabularBadge,
+                        color = colors.textSecondary
+                    )
+                    Text(
+                        stringResource(R.string.settings_seconds_short, 12),
+                        style = VgmTextStyles.TabularBadge,
+                        color = colors.textSecondary
+                    )
                 }
             }
         },
@@ -125,7 +138,7 @@ fun CrossfadeSliderDialog(
                 ),
                 modifier = Modifier.testTag("crossfade_dialog_apply")
             ) {
-                Text("Apply", fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.apply_button), fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
@@ -149,7 +162,7 @@ fun PlaybackSpeedDialog(
         containerColor = colors.surfaceElevated,
         title = {
             Text(
-                text = "Playback speed",
+                text = stringResource(R.string.settings_playback_speed_title),
                 style = MaterialTheme.typography.titleLarge,
                 color = colors.textPrimary
             )
@@ -214,7 +227,7 @@ fun MinDurationFilterDialog(
         containerColor = colors.surfaceElevated,
         title = {
             Text(
-                text = "Minimum track duration",
+                text = stringResource(R.string.settings_min_duration_title),
                 style = MaterialTheme.typography.titleLarge,
                 color = colors.textPrimary
             )
@@ -222,7 +235,7 @@ fun MinDurationFilterDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = "Hide short sound effects or voice clips shorter than:",
+                    text = stringResource(R.string.settings_min_duration_dialog_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textSecondary,
                     modifier = Modifier.padding(bottom = VgmSpacing.Sm)
@@ -254,7 +267,7 @@ fun MinDurationFilterDialog(
                         )
                         Spacer(modifier = Modifier.width(VgmSpacing.Sm))
                         Text(
-                            text = "$seconds seconds",
+                            text = pluralStringResource(R.plurals.settings_seconds_count, seconds, seconds),
                             style = MaterialTheme.typography.bodyLarge.copy(
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                             ),
@@ -286,7 +299,7 @@ fun ExcludedFoldersDialog(
         containerColor = colors.surfaceElevated,
         title = {
             Text(
-                text = "Excluded folders",
+                text = stringResource(R.string.settings_excluded_folders_title),
                 style = MaterialTheme.typography.titleLarge,
                 color = colors.textPrimary
             )
@@ -294,7 +307,7 @@ fun ExcludedFoldersDialog(
         text = {
             Column {
                 Text(
-                    text = "Checked folders are hidden from your library scan.",
+                    text = stringResource(R.string.settings_excluded_folders_dialog_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textSecondary
                 )
@@ -329,7 +342,7 @@ fun ExcludedFoldersDialog(
                             )
                             Spacer(modifier = Modifier.height(VgmSpacing.Sm))
                             Text(
-                                text = "No audio folders detected yet",
+                                text = stringResource(R.string.settings_excluded_folders_empty),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = colors.textSecondary
                             )
@@ -347,6 +360,11 @@ fun ExcludedFoldersDialog(
                                 key = { it.path },
                                 contentType = { "excluded_folder_row" }
                             ) { folder ->
+                                val filesLabel = pluralStringResource(
+                                    R.plurals.settings_files_count,
+                                    folder.trackCount,
+                                    folder.trackCount
+                                )
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -375,7 +393,11 @@ fun ExcludedFoldersDialog(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            text = "${folder.path} • ${folder.trackCount} files",
+                                            text = stringResource(
+                                                R.string.folder_files_format,
+                                                folder.path,
+                                                filesLabel
+                                            ),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = colors.textSecondary,
                                             maxLines = 1,
@@ -398,7 +420,7 @@ fun ExcludedFoldersDialog(
                     contentColor = colors.onAccent
                 )
             ) {
-                Text("Done", fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.done_button), fontWeight = FontWeight.SemiBold)
             }
         }
     )
@@ -529,9 +551,10 @@ fun OpenSourceLicensesDialog(
     )
 }
 
+@Composable
 internal fun formatSpeedLabel(speed: Float): String {
     return if (speed == 1.0f) {
-        "1.0x (Normal)"
+        stringResource(R.string.settings_playback_speed_normal)
     } else {
         String.format(Locale.US, "%.2gx", speed)
     }

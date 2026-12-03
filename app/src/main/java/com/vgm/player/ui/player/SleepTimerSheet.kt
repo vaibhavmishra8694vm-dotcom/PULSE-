@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -119,7 +120,14 @@ fun SleepTimerSheet(
                     val badgeText = if (sleepTimer.mode == SleepTimerMode.END_OF_TRACK) {
                         stringResource(R.string.sleep_timer_end_of_track)
                     } else {
-                        sleepTimer.formatDetailedRemaining().orEmpty()
+                        val totalSeconds = ((sleepTimer.remainingMs + 999L) / 1000L).coerceAtLeast(1L)
+                        val minsLeft = (totalSeconds / 60L).toInt()
+                        if (minsLeft >= 1) {
+                            pluralStringResource(R.plurals.sleep_timer_min_left, minsLeft, minsLeft)
+                        } else {
+                            val secsLeft = totalSeconds.toInt().coerceAtLeast(1)
+                            pluralStringResource(R.plurals.sleep_timer_sec_left, secsLeft, secsLeft)
+                        }
                     }
                     Surface(
                         color = effectiveAccent.copy(alpha = 0.14f),
@@ -155,7 +163,7 @@ fun SleepTimerSheet(
                 val isSelected = sleepTimer.mode == SleepTimerMode.DURATION &&
                     sleepTimer.totalDurationMs == expectedTotalMs
                 SleepTimerOptionRow(
-                    label = stringResource(R.string.sleep_timer_minutes, minutes),
+                    label = pluralStringResource(R.plurals.sleep_timer_minutes_count, minutes, minutes),
                     icon = Icons.Rounded.Timer,
                     selected = isSelected,
                     accentColor = effectiveAccent,

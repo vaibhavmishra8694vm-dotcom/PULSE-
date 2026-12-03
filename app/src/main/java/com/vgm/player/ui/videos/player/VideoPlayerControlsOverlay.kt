@@ -2,21 +2,16 @@ package com.vgm.player.ui.videos.player
 
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -51,29 +46,15 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.progressBarRangeInfo
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -93,7 +74,6 @@ import com.vgm.player.ui.theme.VgmMotion
 import com.vgm.player.ui.theme.VgmSpacing
 import com.vgm.player.ui.theme.VgmTextStyles
 import com.vgm.player.ui.theme.VgmTheme
-import kotlin.math.roundToLong
 
 @Composable
 fun VideoPlayerControlsOverlay(
@@ -595,308 +575,6 @@ fun VideoPlayerControlsOverlay(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun PlayerControlPillButton(
-    label: String,
-    isHighlighted: Boolean,
-    primaryColor: Color,
-    onClick: () -> Unit,
-    leadingIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier
-            .defaultMinSize(minHeight = VgmIconSize.TouchTarget)
-            .clickable(onClick = onClick)
-            .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(
-            modifier = Modifier
-                .clip(CircleShape)
-                .background(
-                    if (isHighlighted) {
-                        primaryColor.copy(alpha = 0.24f)
-                    } else {
-                        Color.White.copy(alpha = 0.14f)
-                    }
-                )
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            if (leadingIcon != null) {
-                Icon(
-                    imageVector = leadingIcon,
-                    contentDescription = null,
-                    tint = if (isHighlighted) primaryColor else Color.White,
-                    modifier = Modifier.size(15.dp)
-                )
-            }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = if (isHighlighted) primaryColor else Color.White,
-                maxLines = 1
-            )
-        }
-    }
-}
-
-@Composable
-private fun VideoPlayerSeekSection(
-    isLiveStream: Boolean,
-    positionMsProvider: () -> Long,
-    durationMsProvider: () -> Long,
-    abRepeatState: AbRepeatState,
-    primaryColor: Color,
-    onSeekBarDragActive: (Boolean) -> Unit,
-    onSeekToCommit: (Long) -> Unit,
-    onUserInteraction: () -> Unit
-) {
-    val reduceMotion = VgmTheme.reduceMotion
-    val view = LocalView.current
-
-    if (isLiveStream) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(36.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(VgmTheme.colors.destructive)
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
-                    .testTag("video_player_live_chip"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(Color.White)
-                )
-                Text(
-                    text = stringResource(R.string.videos_player_live_badge),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(3.dp)
-                    .clip(CircleShape)
-                    .background(primaryColor.copy(alpha = 0.72f))
-            )
-        }
-        return
-    }
-
-    var isDraggingSeekBar by remember { mutableStateOf(false) }
-    var seekDragPositionMs by remember { mutableLongStateOf(0L) }
-    var trackWidthPx by remember { mutableFloatStateOf(1f) }
-    val durationMs = durationMsProvider()
-    val positionMs = positionMsProvider()
-    val safeDuration = durationMs.coerceAtLeast(1L)
-    val displayedPositionMs = if (isDraggingSeekBar) {
-        seekDragPositionMs
-    } else {
-        positionMs.coerceIn(0L, safeDuration)
-    }
-    val fraction = (displayedPositionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
-
-    val thumbRadius by animateDpAsState(
-        targetValue = if (isDraggingSeekBar) 8.dp else 5.dp,
-        animationSpec = VgmMotion.fastTween(reduceMotion),
-        label = "video_seek_thumb"
-    )
-    val trackHeight by animateDpAsState(
-        targetValue = if (isDraggingSeekBar) 4.dp else 3.dp,
-        animationSpec = VgmMotion.fastTween(reduceMotion),
-        label = "video_seek_track"
-    )
-
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        AnimatedVisibility(
-            visible = isDraggingSeekBar,
-            enter = fadeIn(animationSpec = VgmMotion.fastTween(reduceMotion)),
-            exit = fadeOut(animationSpec = VgmMotion.fastTween(reduceMotion))
-        ) {
-            Box(
-                modifier = Modifier
-                    .padding(bottom = 6.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.80f))
-                    .padding(horizontal = 14.dp, vertical = 6.dp)
-                    .testTag("video_player_seek_bubble")
-            ) {
-                Text(
-                    text = "${formatVideoTimestamp(seekDragPositionMs)} / ${formatVideoTimestamp(durationMs)}",
-                    style = VgmTextStyles.TabularTimer,
-                    color = Color.White
-                )
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = formatVideoTimestamp(displayedPositionMs),
-                style = VgmTextStyles.TabularTimer,
-                color = if (isDraggingSeekBar) primaryColor else Color.White,
-                modifier = Modifier.testTag("video_player_current_time")
-            )
-
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(36.dp)
-                    .onSizeChanged { trackWidthPx = it.width.toFloat().coerceAtLeast(1f) }
-                    .pointerInput(safeDuration) {
-                        detectTapGestures { offset ->
-                            val ratio = (offset.x / trackWidthPx).coerceIn(0f, 1f)
-                            val targetMs = (ratio * safeDuration).roundToLong().coerceIn(0L, safeDuration)
-                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            onSeekToCommit(targetMs)
-                            onUserInteraction()
-                        }
-                    }
-                    .pointerInput(safeDuration) {
-                        detectHorizontalDragGestures(
-                            onDragStart = { offset ->
-                                isDraggingSeekBar = true
-                                onSeekBarDragActive(true)
-                                val ratio = (offset.x / trackWidthPx).coerceIn(0f, 1f)
-                                seekDragPositionMs = (ratio * safeDuration).roundToLong().coerceIn(0L, safeDuration)
-                                onUserInteraction()
-                            },
-                            onHorizontalDrag = { change, _ ->
-                                change.consume()
-                                val ratio = (change.position.x / trackWidthPx).coerceIn(0f, 1f)
-                                seekDragPositionMs = (ratio * safeDuration).roundToLong().coerceIn(0L, safeDuration)
-                                onUserInteraction()
-                            },
-                            onDragEnd = {
-                                val commitPos = seekDragPositionMs
-                                isDraggingSeekBar = false
-                                onSeekBarDragActive(false)
-                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                onSeekToCommit(commitPos)
-                                onUserInteraction()
-                            },
-                            onDragCancel = {
-                                isDraggingSeekBar = false
-                                onSeekBarDragActive(false)
-                            }
-                        )
-                    }
-                    .semantics {
-                        progressBarRangeInfo = ProgressBarRangeInfo(
-                            current = displayedPositionMs.toFloat(),
-                            range = 0f..safeDuration.toFloat()
-                        )
-                        setProgress { target ->
-                            val clamped = target.roundToLong().coerceIn(0L, safeDuration)
-                            onSeekToCommit(clamped)
-                            true
-                        }
-                    }
-                    .testTag("video_player_seek_slider"),
-                contentAlignment = Alignment.Center
-            ) {
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(24.dp)
-                        .let { if (durationMs > 0L && abRepeatState.hasPointA) it.testTag("video_player_seek_markers") else it }
-                ) {
-                    val centerY = size.height / 2f
-                    val strokePx = trackHeight.toPx()
-                    val radiusPx = thumbRadius.toPx()
-                    val startX = radiusPx
-                    val endX = (size.width - radiusPx).coerceAtLeast(startX)
-                    val span = (endX - startX).coerceAtLeast(1f)
-                    val activeX = startX + span * fraction
-
-                    drawLine(
-                        color = Color.White.copy(alpha = 0.28f),
-                        start = Offset(startX, centerY),
-                        end = Offset(endX, centerY),
-                        strokeWidth = strokePx,
-                        cap = StrokeCap.Round
-                    )
-                    drawLine(
-                        color = primaryColor,
-                        start = Offset(startX, centerY),
-                        end = Offset(activeX, centerY),
-                        strokeWidth = strokePx,
-                        cap = StrokeCap.Round
-                    )
-
-                    if (durationMs > 0L && abRepeatState.hasPointA) {
-                        val pointA = abRepeatState.pointAMs
-                        val pointB = abRepeatState.pointBMs
-                        if (pointA != null) {
-                            val ax = startX + span * (pointA.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-                            if (pointB != null && pointB > pointA) {
-                                val bx = startX + span * (pointB.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-                                drawLine(
-                                    color = primaryColor,
-                                    start = Offset(ax, centerY),
-                                    end = Offset(bx, centerY),
-                                    strokeWidth = 5.dp.toPx(),
-                                    cap = StrokeCap.Round
-                                )
-                                drawLine(
-                                    color = primaryColor,
-                                    start = Offset(bx, centerY - 8.dp.toPx()),
-                                    end = Offset(bx, centerY + 8.dp.toPx()),
-                                    strokeWidth = 2.dp.toPx(),
-                                    cap = StrokeCap.Round
-                                )
-                            }
-                            drawLine(
-                                color = primaryColor,
-                                start = Offset(ax, centerY - 8.dp.toPx()),
-                                end = Offset(ax, centerY + 8.dp.toPx()),
-                                strokeWidth = 2.dp.toPx(),
-                                cap = StrokeCap.Round
-                            )
-                        }
-                    }
-
-                    drawCircle(
-                        color = Color.White,
-                        radius = radiusPx,
-                        center = Offset(activeX, centerY)
-                    )
-                }
-            }
-
-            Text(
-                text = formatVideoTimestamp(durationMs),
-                style = VgmTextStyles.TabularTimer,
-                color = Color.White.copy(alpha = 0.72f),
-                modifier = Modifier.testTag("video_player_total_time")
-            )
         }
     }
 }

@@ -1,25 +1,16 @@
 package com.vgm.player.ui.videos
 
-import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.vgm.player.data.preferences.VideoPreferences
 import com.vgm.player.data.preferences.VideoPreferencesRepository
-import com.vgm.player.domain.model.HiddenFolderItem
-import com.vgm.player.domain.model.NetworkStreamItem
-import com.vgm.player.domain.model.RecentPlayedVideoItem
 import com.vgm.player.domain.model.SubtitleStyleSettings
-import com.vgm.player.domain.model.TrashedVideoItem
 import com.vgm.player.domain.model.Video
 import com.vgm.player.domain.model.VideoAspectRatioMode
 import com.vgm.player.domain.model.VideoDecoderMode
 import com.vgm.player.domain.model.VideoFolder
-import com.vgm.player.domain.model.VideoHistoryEntry
 import com.vgm.player.domain.model.VideoOrientationMode
 import com.vgm.player.domain.model.VideoRepeatMode
-import com.vgm.player.domain.model.VideoSortDirection
-import com.vgm.player.domain.model.VideoSortField
 import com.vgm.player.domain.model.VideoSortPreference
 import com.vgm.player.domain.model.VideoTrackPrefs
 import com.vgm.player.domain.repository.VideoRepository
@@ -36,136 +27,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.util.Locale
-
-private const val SECONDS_PER_DAY = 86_400L
-const val RECENT_VIDEOS_WINDOW_DAYS = 7L
-
-enum class VideoPermissionState {
-    RATIONALE,
-    DENIED,
-    GRANTED
-}
-
-enum class VideoFilterPill(val tag: String) {
-    FOLDERS("folders"),
-    RECENT("recent"),
-    ALL_VIDEOS("all_videos"),
-    FAVORITES("favorites"),
-    TRASH("trash"),
-    NETWORK("network")
-}
-
-@Immutable
-data class VideosUiState(
-    val permissionState: VideoPermissionState = VideoPermissionState.RATIONALE,
-    val isPartialMediaAccess: Boolean = false,
-    val hasCompletedInitialLoad: Boolean = false,
-    val isRefreshing: Boolean = false,
-    val selectedPill: VideoFilterPill = VideoFilterPill.FOLDERS,
-    val sortPreference: VideoSortPreference = VideoSortPreference(),
-    val videoPreferences: VideoPreferences = VideoPreferences(),
-    val searchQuery: String = "",
-    val debouncedSearchQuery: String = "",
-    val isSearchActive: Boolean = false,
-    val visibleVideos: List<Video> = emptyList(),
-    val recentVideos: List<Video> = emptyList(),
-    val recentPlayedVideos: List<RecentPlayedVideoItem> = emptyList(),
-    val favoriteVideos: List<Video> = emptyList(),
-    val folders: List<VideoFolder> = emptyList(),
-    val hiddenFolders: List<HiddenFolderItem> = emptyList(),
-    val searchResults: List<Video> = emptyList(),
-    val favoriteVideoIds: Set<Long> = emptySet(),
-    val trashedVideos: List<TrashedVideoItem> = emptyList(),
-    val hasLoadedTrash: Boolean = false,
-    val isLoadingTrash: Boolean = false,
-    val isTrashSelectionMode: Boolean = false,
-    val selectedTrashedVideoIds: Set<Long> = emptySet(),
-    val networkStreams: List<NetworkStreamItem> = emptyList(),
-    val isSelectionMode: Boolean = false,
-    val selectedVideoIds: Set<Long> = emptySet(),
-    val snackbarMessage: String? = null
-) {
-    fun findFolderByKey(key: String): VideoFolder? = folders.firstOrNull { it.key == key }
-    fun findVideoById(videoId: Long): Video? = visibleVideos.firstOrNull { it.id == videoId }
-}
-
-private data class VideoLibraryCombinedSnapshot(
-    val rawVideos: List<Video>,
-    val prefs: VideoPreferences,
-    val favoriteIdsOrdered: List<Long>,
-    val historyEntries: List<VideoHistoryEntry>,
-    val networkStreams: List<NetworkStreamItem>
-)
-
-fun sortVideos(
-    videos: List<Video>,
-    preference: VideoSortPreference
-): List<Video> = VideosCatalogPipeline.sortVideosFast(videos, preference)
-
-fun filterRecentVideos(
-    videos: List<Video>,
-    nowEpochSeconds: Long,
-    windowDays: Long = RECENT_VIDEOS_WINDOW_DAYS
-): List<Video> {
-    val cutoffSeconds = nowEpochSeconds - (windowDays * SECONDS_PER_DAY)
-    return videos.filter { it.dateAddedSeconds >= cutoffSeconds }
-}
-
-fun buildVideoFolders(
-    videos: List<Video>,
-    hiddenFolderKeys: Set<String>,
-    seenVideoIds: Set<Long>,
-    sortPreference: VideoSortPreference
-): List<VideoFolder> {
-    if (videos.isEmpty()) return emptyList()
-    val normalizedHidden = hiddenFolderKeys.map { it.trim().lowercase(Locale.ROOT) }.toSet()
-
-    val grouped = videos
-        .filter { it.normalizedFolderKey !in normalizedHidden }
-        .groupBy { it.normalizedFolderKey }
-
-    val folders = grouped.map { (key, folderVideos) ->
-        val sortedVideos = sortVideos(folderVideos, sortPreference)
-        val first = sortedVideos.first()
-        val displayName = first.folderName.trim().ifBlank { "Internal Storage" }
-        val displayPath = first.folderPath.trim().ifBlank { displayName }
-        val hasNew = sortedVideos.any { it.id !in seenVideoIds }
-        VideoFolder(
-            key = key,
-            name = displayName,
-            path = displayPath,
-            videos = sortedVideos,
-            hasNewVideos = hasNew
-        )
-    }
-
-    return when (sortPreference.field) {
-        VideoSortField.NAME -> {
-            val base = compareBy<VideoFolder> { it.name.lowercase(Locale.ROOT) }.thenBy { it.key }
-            if (sortPreference.direction == VideoSortDirection.ASC) folders.sortedWith(base)
-            else folders.sortedWith(base.reversed())
-        }
-        VideoSortField.DATE -> {
-            val base = compareBy<VideoFolder> { it.latestDateAddedSeconds }
-                .thenBy { it.name.lowercase(Locale.ROOT) }
-            if (sortPreference.direction == VideoSortDirection.ASC) folders.sortedWith(base)
-            else folders.sortedWith(base.reversed())
-        }
-        VideoSortField.SIZE -> {
-            val base = compareBy<VideoFolder> { folder -> folder.videos.sumOf { it.sizeBytes } }
-                .thenBy { it.name.lowercase(Locale.ROOT) }
-            if (sortPreference.direction == VideoSortDirection.ASC) folders.sortedWith(base)
-            else folders.sortedWith(base.reversed())
-        }
-        VideoSortField.DURATION -> {
-            val base = compareBy<VideoFolder> { folder -> folder.videos.sumOf { it.durationMs } }
-                .thenBy { it.name.lowercase(Locale.ROOT) }
-            if (sortPreference.direction == VideoSortDirection.ASC) folders.sortedWith(base)
-            else folders.sortedWith(base.reversed())
-        }
-    }
-}
 
 @OptIn(FlowPreview::class)
 class VideosViewModel(
@@ -223,34 +84,14 @@ class VideosViewModel(
                 .flowOn(computeDispatcher)
                 .collect { computed ->
                     hasReceivedFirstDbEmission = true
-                    applyComputedCatalog(computed)
+                    _uiState.update { current ->
+                        current.withComputedCatalog(
+                            computed = computed,
+                            hasReceivedFirstDbEmission = hasReceivedFirstDbEmission,
+                            hasCompletedInitialScan = hasCompletedInitialScan
+                        )
+                    }
                 }
-        }
-    }
-
-    private fun applyComputedCatalog(computed: ComputedVideoCatalog) {
-        _uiState.update { current ->
-            val prunedSelection = current.selectedVideoIds.intersect(computed.visibleIdSet)
-            val keepSelectionMode = current.isSelectionMode && computed.visibleVideos.isNotEmpty()
-
-            current.copy(
-                hasCompletedInitialLoad = current.hasCompletedInitialLoad ||
-                    (hasReceivedFirstDbEmission && hasCompletedInitialScan),
-                sortPreference = computed.prefs.sortPreference,
-                videoPreferences = computed.prefs,
-                debouncedSearchQuery = computed.debouncedSearchQuery,
-                visibleVideos = computed.visibleVideos,
-                recentVideos = computed.recentVideos,
-                recentPlayedVideos = computed.recentPlayedVideos,
-                favoriteVideos = computed.favoriteVideos,
-                folders = computed.folders,
-                hiddenFolders = computed.hiddenFolders,
-                searchResults = computed.searchResults,
-                favoriteVideoIds = computed.favoriteVideoIds,
-                networkStreams = computed.networkStreams,
-                isSelectionMode = keepSelectionMode,
-                selectedVideoIds = if (keepSelectionMode) prunedSelection else emptySet()
-            )
         }
     }
 
@@ -338,9 +179,7 @@ class VideosViewModel(
         hasStartedInitialScan = true
         viewModelScope.launch {
             _uiState.update { it.copy(isRefreshing = true) }
-            runCatching {
-                videoRepository.rescanDeviceVideos()
-            }
+            runCatching { videoRepository.rescanDeviceVideos() }
             hasCompletedInitialScan = true
             _uiState.update { current ->
                 current.copy(
@@ -360,9 +199,7 @@ class VideosViewModel(
         isRescanRunning = true
         viewModelScope.launch {
             _uiState.update { it.copy(isRefreshing = true) }
-            val scannedCount = runCatching {
-                videoRepository.rescanDeviceVideos()
-            }.getOrNull()
+            val scannedCount = runCatching { videoRepository.rescanDeviceVideos() }.getOrNull()
             if (_uiState.value.selectedPill == VideoFilterPill.TRASH) {
                 refreshTrashedVideosInternal()
             }
@@ -400,9 +237,7 @@ class VideosViewModel(
 
     fun refreshTrashedVideos() {
         if (_uiState.value.permissionState != VideoPermissionState.GRANTED) return
-        viewModelScope.launch {
-            refreshTrashedVideosInternal()
-        }
+        viewModelScope.launch { refreshTrashedVideosInternal() }
     }
 
     private suspend fun refreshTrashedVideosInternal() {
@@ -449,130 +284,35 @@ class VideosViewModel(
         searchQueryFlow.value = query
     }
 
-    fun onSetSortPreference(preference: VideoSortPreference) {
-        viewModelScope.launch {
-            videoPreferencesRepository.setSortPreference(preference)
-        }
+    private inline fun launchPref(crossinline block: suspend VideoPreferencesRepository.() -> Unit) {
+        viewModelScope.launch { videoPreferencesRepository.block() }
     }
 
-    fun onSetDecoderMode(mode: VideoDecoderMode) {
-        viewModelScope.launch {
-            videoPreferencesRepository.setDecoderMode(mode)
-        }
-    }
-
-    fun onSetAspectRatioMode(mode: VideoAspectRatioMode) {
-        viewModelScope.launch {
-            videoPreferencesRepository.setAspectRatioMode(mode)
-        }
-    }
-
-    fun onSetOrientationMode(mode: VideoOrientationMode) {
-        viewModelScope.launch {
-            videoPreferencesRepository.setOrientationMode(mode)
-        }
-    }
-
-    fun onSetRepeatMode(mode: VideoRepeatMode) {
-        viewModelScope.launch {
-            videoPreferencesRepository.setRepeatMode(mode)
-        }
-    }
-
-    fun onSetAutoPlayNext(enabled: Boolean) {
-        viewModelScope.launch {
-            videoPreferencesRepository.setAutoPlayNext(enabled)
-        }
-    }
-
-    fun onSetNightModeEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            videoPreferencesRepository.setNightModeEnabled(enabled)
-        }
-    }
-
-    fun onSetNightModeStrength(strength: Float) {
-        viewModelScope.launch {
-            videoPreferencesRepository.setNightModeStrength(strength)
-        }
-    }
-
-    fun onSetRememberBrightness(enabled: Boolean) {
-        viewModelScope.launch {
-            videoPreferencesRepository.setRememberBrightness(enabled)
-        }
-    }
-
-    fun onSetSavedBrightness(brightness: Float) {
-        viewModelScope.launch {
-            videoPreferencesRepository.setSavedBrightness(brightness)
-        }
-    }
-
-    fun onSetDoubleTapSeekSeconds(seconds: Int) {
-        viewModelScope.launch {
-            videoPreferencesRepository.setDoubleTapSeekSeconds(seconds)
-        }
-    }
-
-    fun onSetBackgroundPlayEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            videoPreferencesRepository.setBackgroundPlayEnabled(enabled)
-        }
-    }
-
-    fun onSetSubtitleStyle(style: SubtitleStyleSettings) {
-        viewModelScope.launch {
-            videoPreferencesRepository.setSubtitleStyle(style)
-        }
-    }
-
-    fun onSetLongPressSpeed(speed: Float) {
-        viewModelScope.launch {
-            videoPreferencesRepository.setLongPressSpeed(speed)
-        }
-    }
-
-    fun onSetLongPressRampUp(enabled: Boolean) {
-        viewModelScope.launch {
-            videoPreferencesRepository.setLongPressRampUp(enabled)
-        }
-    }
-
-    fun onSetEnginePreference(preference: VideoEnginePreference) {
-        viewModelScope.launch {
-            videoPreferencesRepository.setEnginePreference(preference)
-        }
-    }
-
-    fun onSetRememberPlaybackPosition(enabled: Boolean) {
-        viewModelScope.launch {
-            videoPreferencesRepository.setRememberPlaybackPosition(enabled)
-        }
-    }
+    fun onSetSortPreference(preference: VideoSortPreference) = launchPref { setSortPreference(preference) }
+    fun onSetDecoderMode(mode: VideoDecoderMode) = launchPref { setDecoderMode(mode) }
+    fun onSetAspectRatioMode(mode: VideoAspectRatioMode) = launchPref { setAspectRatioMode(mode) }
+    fun onSetOrientationMode(mode: VideoOrientationMode) = launchPref { setOrientationMode(mode) }
+    fun onSetRepeatMode(mode: VideoRepeatMode) = launchPref { setRepeatMode(mode) }
+    fun onSetAutoPlayNext(enabled: Boolean) = launchPref { setAutoPlayNext(enabled) }
+    fun onSetNightModeEnabled(enabled: Boolean) = launchPref { setNightModeEnabled(enabled) }
+    fun onSetNightModeStrength(strength: Float) = launchPref { setNightModeStrength(strength) }
+    fun onSetRememberBrightness(enabled: Boolean) = launchPref { setRememberBrightness(enabled) }
+    fun onSetSavedBrightness(brightness: Float) = launchPref { setSavedBrightness(brightness) }
+    fun onSetDoubleTapSeekSeconds(seconds: Int) = launchPref { setDoubleTapSeekSeconds(seconds) }
+    fun onSetBackgroundPlayEnabled(enabled: Boolean) = launchPref { setBackgroundPlayEnabled(enabled) }
+    fun onSetSubtitleStyle(style: SubtitleStyleSettings) = launchPref { setSubtitleStyle(style) }
+    fun onSetLongPressSpeed(speed: Float) = launchPref { setLongPressSpeed(speed) }
+    fun onSetLongPressRampUp(enabled: Boolean) = launchPref { setLongPressRampUp(enabled) }
+    fun onSetEnginePreference(preference: VideoEnginePreference) = launchPref { setEnginePreference(preference) }
+    fun onSetRememberPlaybackPosition(enabled: Boolean) = launchPref { setRememberPlaybackPosition(enabled) }
+    fun onSetDeleteDirectlySkipTrash(enabled: Boolean) = launchPref { setDeleteDirectlySkipTrash(enabled) }
+    fun onSetShowNewBadgeOnFolders(enabled: Boolean) = launchPref { setShowNewBadgeOnFolders(enabled) }
+    fun onSetAllowInsecureHttpStreams(enabled: Boolean) = launchPref { setAllowInsecureHttpStreams(enabled) }
 
     fun onClearAllResumePositions(successMessage: String) {
         viewModelScope.launch {
             videoRepository.clearAllWatchProgress()
             _uiState.update { it.copy(snackbarMessage = successMessage) }
-        }
-    }
-
-    fun onSetDeleteDirectlySkipTrash(enabled: Boolean) {
-        viewModelScope.launch {
-            videoPreferencesRepository.setDeleteDirectlySkipTrash(enabled)
-        }
-    }
-
-    fun onSetShowNewBadgeOnFolders(enabled: Boolean) {
-        viewModelScope.launch {
-            videoPreferencesRepository.setShowNewBadgeOnFolders(enabled)
-        }
-    }
-
-    fun onSetAllowInsecureHttpStreams(enabled: Boolean) {
-        viewModelScope.launch {
-            videoPreferencesRepository.setAllowInsecureHttpStreams(enabled)
         }
     }
 
@@ -599,9 +339,7 @@ class VideosViewModel(
 
     fun onRecordVideoPlayed(videoId: Long) {
         if (videoId < 0L) return
-        viewModelScope.launch {
-            videoRepository.recordVideoPlayed(videoId)
-        }
+        viewModelScope.launch { videoRepository.recordVideoPlayed(videoId) }
     }
 
     fun onRemoveFromHistory(videoId: Long, feedbackMessage: String) {
@@ -619,9 +357,7 @@ class VideosViewModel(
     }
 
     fun onSaveNetworkStream(url: String, title: String) {
-        viewModelScope.launch {
-            videoRepository.saveNetworkStream(url = url, title = title)
-        }
+        viewModelScope.launch { videoRepository.saveNetworkStream(url = url, title = title) }
     }
 
     fun onRenameNetworkStream(url: String, newTitle: String, feedbackMessage: String) {
@@ -645,21 +381,10 @@ class VideosViewModel(
         }
     }
 
-    suspend fun loadTrackPrefs(videoId: Long): VideoTrackPrefs? {
-        return videoRepository.getTrackPrefs(videoId)
-    }
-
-    suspend fun saveTrackPrefs(prefs: VideoTrackPrefs) {
-        videoRepository.saveTrackPrefs(prefs)
-    }
-
-    suspend fun saveWatchProgress(videoId: Long, positionMs: Long) {
-        videoRepository.saveWatchProgress(videoId, positionMs)
-    }
-
-    suspend fun loadWatchProgress(videoId: Long): Long {
-        return videoRepository.getWatchProgress(videoId)
-    }
+    suspend fun loadTrackPrefs(videoId: Long): VideoTrackPrefs? = videoRepository.getTrackPrefs(videoId)
+    suspend fun saveTrackPrefs(prefs: VideoTrackPrefs) = videoRepository.saveTrackPrefs(prefs)
+    suspend fun saveWatchProgress(videoId: Long, positionMs: Long) = videoRepository.saveWatchProgress(videoId, positionMs)
+    suspend fun loadWatchProgress(videoId: Long): Long = videoRepository.getWatchProgress(videoId)
 
     fun onHideFolder(folder: VideoFolder, feedbackMessage: String) {
         viewModelScope.launch {
@@ -678,114 +403,48 @@ class VideosViewModel(
     fun onMarkFolderSeen(folder: VideoFolder) {
         val ids = folder.videos.map { it.id }
         if (ids.isEmpty()) return
-        viewModelScope.launch {
-            videoPreferencesRepository.markVideosSeen(ids)
-        }
+        viewModelScope.launch { videoPreferencesRepository.markVideosSeen(ids) }
     }
 
     fun onMarkVideoSeen(videoId: Long) {
         if (videoId < 0L) return
-        viewModelScope.launch {
-            videoPreferencesRepository.markVideosSeen(listOf(videoId))
-        }
+        viewModelScope.launch { videoPreferencesRepository.markVideosSeen(listOf(videoId)) }
     }
 
     fun onEnterSelectionMode(initialVideoId: Long? = null) {
-        _uiState.update { current ->
-            val updated = if (initialVideoId != null) {
-                current.selectedVideoIds + initialVideoId
-            } else {
-                current.selectedVideoIds
-            }
-            current.copy(
-                isSelectionMode = true,
-                selectedVideoIds = updated
-            )
-        }
+        _uiState.update { it.withSelectionEntered(initialVideoId) }
     }
 
     fun onToggleVideoSelection(videoId: Long) {
-        _uiState.update { current ->
-            val nextSet = if (videoId in current.selectedVideoIds) {
-                current.selectedVideoIds - videoId
-            } else {
-                current.selectedVideoIds + videoId
-            }
-            current.copy(
-                isSelectionMode = true,
-                selectedVideoIds = nextSet
-            )
-        }
+        _uiState.update { it.withVideoSelectionToggled(videoId) }
     }
 
     fun onSelectAllVideos(videosInScope: List<Video>) {
         val scopeIds = videosInScope.map { it.id }.toSet()
         if (scopeIds.isEmpty()) return
-        _uiState.update { current ->
-            val allAlreadySelected = scopeIds.all { it in current.selectedVideoIds }
-            current.copy(
-                isSelectionMode = true,
-                selectedVideoIds = if (allAlreadySelected) emptySet() else scopeIds
-            )
-        }
+        _uiState.update { it.withAllVideosSelected(scopeIds) }
     }
 
     fun onExitSelectionMode() {
-        _uiState.update {
-            it.copy(
-                isSelectionMode = false,
-                selectedVideoIds = emptySet()
-            )
-        }
+        _uiState.update { it.copy(isSelectionMode = false, selectedVideoIds = emptySet()) }
     }
 
     fun onEnterTrashSelectionMode(initialVideoId: Long? = null) {
-        _uiState.update { current ->
-            val updated = if (initialVideoId != null) {
-                current.selectedTrashedVideoIds + initialVideoId
-            } else {
-                current.selectedTrashedVideoIds
-            }
-            current.copy(
-                isTrashSelectionMode = true,
-                selectedTrashedVideoIds = updated
-            )
-        }
+        _uiState.update { it.withTrashSelectionEntered(initialVideoId) }
     }
 
     fun onToggleTrashedVideoSelection(videoId: Long) {
-        _uiState.update { current ->
-            val nextSet = if (videoId in current.selectedTrashedVideoIds) {
-                current.selectedTrashedVideoIds - videoId
-            } else {
-                current.selectedTrashedVideoIds + videoId
-            }
-            current.copy(
-                isTrashSelectionMode = true,
-                selectedTrashedVideoIds = nextSet
-            )
-        }
+        _uiState.update { it.withTrashedVideoSelectionToggled(videoId) }
     }
 
     fun onSelectAllTrashedVideos() {
         val allIds = _uiState.value.trashedVideos.map { it.id }.toSet()
         if (allIds.isEmpty()) return
-        _uiState.update { current ->
-            val allSelected = allIds.all { it in current.selectedTrashedVideoIds }
-            current.copy(
-                isTrashSelectionMode = true,
-                selectedTrashedVideoIds = if (allSelected) emptySet() else allIds
-            )
-        }
+        _uiState.update { it.withAllTrashedVideosSelected(allIds) }
     }
 
     fun onExitTrashSelectionMode() {
-        _uiState.update {
-            it.copy(
-                isTrashSelectionMode = false,
-                selectedTrashedVideoIds = emptySet()
-            )
-        }
+        _uiState.update { it.copy(isTrashSelectionMode = false, selectedTrashedVideoIds = emptySet()) }
     }
 
     fun onVideosMovedToTrash(trashedVideoIds: List<Long>, successMessage: String) {
@@ -865,6 +524,10 @@ class VideosViewModel(
 
     fun onVideoActionMessage(message: String) {
         _uiState.update { it.copy(snackbarMessage = message) }
+    }
+
+    fun onResetAllVideoSettings() {
+        viewModelScope.launch { videoPreferencesRepository.resetAllToDefaults() }
     }
 
     fun onClearSnackbarMessage() {

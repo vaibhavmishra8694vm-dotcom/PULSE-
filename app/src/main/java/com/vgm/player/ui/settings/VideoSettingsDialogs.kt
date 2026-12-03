@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -217,7 +218,7 @@ fun VideoDoubleTapSeekDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(VgmSpacing.Md)) {
                 Text(
-                    text = "$selectedSec seconds",
+                    text = pluralStringResource(R.plurals.settings_seconds_count, selectedSec, selectedSec),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = colors.accent
                 )
@@ -237,9 +238,21 @@ fun VideoDoubleTapSeekDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("5s", style = VgmTextStyles.TabularBadge, color = colors.textSecondary)
-                    Text("15s", style = VgmTextStyles.TabularBadge, color = colors.textSecondary)
-                    Text("30s", style = VgmTextStyles.TabularBadge, color = colors.textSecondary)
+                    Text(
+                        stringResource(R.string.settings_seconds_short, 5),
+                        style = VgmTextStyles.TabularBadge,
+                        color = colors.textSecondary
+                    )
+                    Text(
+                        stringResource(R.string.settings_seconds_short, 15),
+                        style = VgmTextStyles.TabularBadge,
+                        color = colors.textSecondary
+                    )
+                    Text(
+                        stringResource(R.string.settings_seconds_short, 30),
+                        style = VgmTextStyles.TabularBadge,
+                        color = colors.textSecondary
+                    )
                 }
             }
         },
@@ -256,7 +269,7 @@ fun VideoDoubleTapSeekDialog(
                 ),
                 modifier = Modifier.testTag("settings_double_tap_apply")
             ) {
-                Text("Apply", fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.apply_button), fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
@@ -309,7 +322,7 @@ fun VideoSubtitleDefaultsDialog(
                 ),
                 modifier = Modifier.testTag("settings_subtitle_defaults_done")
             ) {
-                Text("Done", fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.done_button), fontWeight = FontWeight.SemiBold)
             }
         }
     )

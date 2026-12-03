@@ -56,6 +56,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -476,11 +477,11 @@ fun AddToPlaylistBottomSheet(
                         contentType = { "sheet_playlist_row" }
                     ) { playlist ->
                         val alreadyAdded = playlist.songs.any { it.id == song.id }
-                        val countLabel = when (playlist.songCount) {
-                            0 -> stringResource(R.string.song_count_zero)
-                            1 -> stringResource(R.string.song_count_single)
-                            else -> stringResource(R.string.song_count_header, playlist.songCount)
-                        }
+                        val countLabel = pluralStringResource(
+                            R.plurals.song_count,
+                            playlist.songCount,
+                            playlist.songCount
+                        )
 
                         Row(
                             modifier = Modifier

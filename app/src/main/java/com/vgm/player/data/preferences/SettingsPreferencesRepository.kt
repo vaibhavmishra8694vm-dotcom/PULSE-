@@ -41,6 +41,7 @@ interface SettingsPreferencesRepository {
     suspend fun setEqualizerPreset(preset: EqualizerPresetOption)
     suspend fun setEqualizerBandLevel(bandIndex: Int, levelMb: Int)
     suspend fun setBassBoostStrength(strength: Int)
+    suspend fun resetAllToDefaults() {}
 }
 
 class DataStoreSettingsPreferencesRepository(
@@ -228,5 +229,29 @@ class DataStoreSettingsPreferencesRepository(
 
     override suspend fun setBassBoostStrength(strength: Int) {
         context.vgmDataStore.edit { it[Keys.BASS_BOOST_STRENGTH] = strength.coerceIn(0, 1000) }
+    }
+
+    override suspend fun resetAllToDefaults() {
+        context.vgmDataStore.edit { prefs ->
+            prefs.remove(Keys.DISPLAY_NAME)
+            prefs.remove(Keys.AVATAR_ACCENT_INDEX)
+            prefs.remove(Keys.GAPLESS_PLAYBACK)
+            prefs.remove(Keys.CROSSFADE_SECONDS)
+            prefs.remove(Keys.AUTOPLAY_SIMILAR)
+            prefs.remove(Keys.AUDIO_FOCUS_HEADSET)
+            prefs.remove(Keys.PLAYBACK_SPEED)
+            prefs.remove(Keys.MIN_TRACK_DURATION_SEC)
+            prefs.remove(Keys.EXCLUDED_FOLDERS)
+            prefs.remove(Keys.THEME_MODE)
+            prefs.remove(Keys.DYNAMIC_SYSTEM_COLORS)
+            prefs.remove(Keys.BLUR_INTENSITY)
+            prefs.remove(Keys.DYNAMIC_ALBUM_COLORS)
+            prefs.remove(Keys.KEEP_SCREEN_ON_NOW_PLAYING)
+            prefs.remove(Keys.PRIVATE_SESSION)
+            prefs.remove(Keys.EQ_ENABLED)
+            prefs.remove(Keys.EQ_PRESET)
+            prefs.remove(Keys.EQ_BANDS_MB)
+            prefs.remove(Keys.BASS_BOOST_STRENGTH)
+        }
     }
 }

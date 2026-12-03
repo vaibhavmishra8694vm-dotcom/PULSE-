@@ -295,7 +295,11 @@ class LibraryViewModel(
         }
     }
 
-    fun rescanLibrary(showFeedbackSnackbar: Boolean = false) {
+    fun rescanLibrary(
+        showFeedbackSnackbar: Boolean = false,
+        scannedCountMessage: ((Int) -> String)? = null,
+        scanErrorMessage: String? = null
+    ) {
         if (controlState.value.permissionState != PermissionState.GRANTED) return
         if (activeScanJob?.isActive == true) return
         activeScanJob = viewModelScope.launch {
@@ -310,7 +314,7 @@ class LibraryViewModel(
                             hasCompletedInitialScan = true,
                             errorMessage = null,
                             statusSnackbarMessage = if (showFeedbackSnackbar) {
-                                "Scanned $count local tracks"
+                                scannedCountMessage?.invoke(count) ?: "Scanned $count local tracks"
                             } else {
                                 state.statusSnackbarMessage
                             }
@@ -320,7 +324,7 @@ class LibraryViewModel(
                         state.copy(
                             isRefreshing = false,
                             hasCompletedInitialScan = true,
-                            errorMessage = throwable.localizedMessage ?: "Failed to scan local audio"
+                            errorMessage = throwable.localizedMessage ?: scanErrorMessage ?: "Failed to scan local audio"
                         )
                     }
                 )
@@ -328,7 +332,10 @@ class LibraryViewModel(
         }
     }
 
-    fun onClearCacheAndRescan() {
+    fun onClearCacheAndRescan(
+        foundCountMessage: ((Int) -> String)? = null,
+        rescanErrorMessage: String? = null
+    ) {
         if (controlState.value.permissionState != PermissionState.GRANTED) return
         activeScanJob?.cancel()
         activeScanJob = viewModelScope.launch {
@@ -341,14 +348,15 @@ class LibraryViewModel(
                         state.copy(
                             isRefreshing = false,
                             hasCompletedInitialScan = true,
-                            statusSnackbarMessage = "Cache cleared • Found $count tracks"
+                            statusSnackbarMessage = foundCountMessage?.invoke(count)
+                                ?: "Cache cleared • Found $count tracks"
                         )
                     },
                     onFailure = { throwable ->
                         state.copy(
                             isRefreshing = false,
                             hasCompletedInitialScan = true,
-                            errorMessage = throwable.localizedMessage ?: "Failed to rescan library"
+                            errorMessage = throwable.localizedMessage ?: rescanErrorMessage ?: "Failed to rescan library"
                         )
                     }
                 )
@@ -419,15 +427,54 @@ class LibraryViewModel(
     fun onSelectEqualizerPreset(preset: EqualizerPresetOption) = secondaryActions.selectEqualizerPreset(preset)
     fun onSetEqualizerBandLevel(bandIndex: Int, levelMb: Int) = secondaryActions.setEqualizerBandLevel(bandIndex, levelMb)
     fun onSetBassBoostStrength(strength: Int) = secondaryActions.setBassBoostStrength(strength)
-    fun onClearListeningHistoryAndStats() = secondaryActions.clearListeningHistoryAndStats()
+    fun onClearListeningHistoryAndStats(
+        clearedMessage: String = "Listening history and stats cleared"
+    ) = secondaryActions.clearListeningHistoryAndStats(clearedMessage)
+    fun onResetAllSettings(
+        feedbackMessage: String = "Settings reset to default"
+    ) {
+        viewModelScope.launch {
+            val previousSettings = uiState.value.settings
+            val shouldRescanLibrary =
+                previousSettings.minTrackDurationSeconds != AppSettings.DEFAULT_MIN_DURATION_SECONDS ||
+                    previousSettings.excludedFolders.isNotEmpty()
+            settingsPreferencesRepository?.resetAllToDefaults()
+            sortPreferencesRepository.resetToDefault()
+            controlState.update { it.copy(statusSnackbarMessage = feedbackMessage) }
+            if (shouldRescanLibrary && controlState.value.permissionState == PermissionState.GRANTED) {
+                activeScanJob?.cancel()
+                activeScanJob = null
+                rescanLibrary(showFeedbackSnackbar = false)
+            }
+        }
+    }
     fun onCommitRecentSearch(query: String = controlState.value.searchQuery) = secondaryActions.commitRecentSearch(query)
     fun onRemoveRecentSearch(query: String) = secondaryActions.removeRecentSearch(query)
     fun onClearRecentSearches() = secondaryActions.clearRecentSearches()
-    fun onCreatePlaylist(name: String) = secondaryActions.createPlaylist(name)
-    fun onRenamePlaylist(playlistId: Long, newName: String) = secondaryActions.renamePlaylist(playlistId, newName)
-    fun onDeletePlaylist(playlist: Playlist) = secondaryActions.deletePlaylist(playlist)
-    fun onAddSongToPlaylist(playlistId: Long, song: Song) = secondaryActions.addSongToPlaylist(playlistId, song)
-    fun onCreatePlaylistAndAddSong(name: String, song: Song) = secondaryActions.createPlaylistAndAddSong(name, song)
+    fun onCreatePlaylist(
+        name: String,
+        createdMessage: ((String) -> String)? = null
+    ) = secondaryActions.createPlaylist(name, createdMessage)
+    fun onRenamePlaylist(
+        playlistId: Long,
+        newName: String,
+        renamedMessage: ((String) -> String)? = null
+    ) = secondaryActions.renamePlaylist(playlistId, newName, renamedMessage)
+    fun onDeletePlaylist(
+        playlist: Playlist,
+        deletedMessage: ((String) -> String)? = null
+    ) = secondaryActions.deletePlaylist(playlist, deletedMessage)
+    fun onAddSongToPlaylist(
+        playlistId: Long,
+        song: Song,
+        addedMessage: ((String) -> String)? = null,
+        alreadyExistsMessage: ((String) -> String)? = null
+    ) = secondaryActions.addSongToPlaylist(playlistId, song, addedMessage, alreadyExistsMessage)
+    fun onCreatePlaylistAndAddSong(
+        name: String,
+        song: Song,
+        addedMessage: ((String) -> String)? = null
+    ) = secondaryActions.createPlaylistAndAddSong(name, song, addedMessage)
     fun onReorderPlaylistSongs(playlistId: Long, orderedSongIds: List<Long>) = secondaryActions.reorderPlaylistSongs(playlistId, orderedSongIds)
     suspend fun removeSongFromPlaylist(playlistId: Long, song: Song): RemovedPlaylistSong? = secondaryActions.removeSongFromPlaylist(playlistId, song)
     fun onRestoreSongToPlaylist(removed: RemovedPlaylistSong) = secondaryActions.restoreSongToPlaylist(removed)

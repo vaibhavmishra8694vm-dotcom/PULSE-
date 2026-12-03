@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -378,11 +379,19 @@ fun VideoDeleteConfirmDialog(
         isTrashMove && videosToDelete.size == 1 ->
             stringResource(R.string.videos_trash_single_body, videosToDelete.first().title)
         isTrashMove ->
-            stringResource(R.string.videos_trash_multi_body, videosToDelete.size)
+            pluralStringResource(
+                R.plurals.videos_trash_multi_body_plural,
+                videosToDelete.size,
+                videosToDelete.size
+            )
         videosToDelete.size == 1 ->
             stringResource(R.string.videos_delete_single_body, videosToDelete.first().title)
         else ->
-            stringResource(R.string.videos_delete_multi_body, videosToDelete.size)
+            pluralStringResource(
+                R.plurals.videos_delete_multi_body_plural,
+                videosToDelete.size,
+                videosToDelete.size
+            )
     }
     val confirmText = if (isTrashMove) {
         stringResource(R.string.videos_trash_confirm_button)

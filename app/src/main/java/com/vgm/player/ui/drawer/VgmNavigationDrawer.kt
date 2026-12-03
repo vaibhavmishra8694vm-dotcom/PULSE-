@@ -67,6 +67,7 @@ import com.vgm.player.domain.model.AppSettings
 import com.vgm.player.domain.model.ProfileAccentColor
 import com.vgm.player.ui.components.vgmPressClickable
 import com.vgm.player.ui.components.vgmQuietRowClickable
+import com.vgm.player.ui.settings.profileAccentLabel
 import com.vgm.player.ui.theme.VgmIconSize
 import com.vgm.player.ui.theme.VgmShapes
 import com.vgm.player.ui.theme.VgmSpacing
@@ -207,7 +208,7 @@ fun VgmNavigationDrawerSheet(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "Private session active",
+                            text = stringResource(R.string.drawer_private_session_active),
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.textPrimary
                         )
@@ -235,7 +236,7 @@ fun VgmNavigationDrawerSheet(
                 DrawerMenuItemRow(
                     icon = Icons.Rounded.Equalizer,
                     label = stringResource(R.string.drawer_item_equalizer),
-                    badgeText = if (settings.equalizerEnabled) "On" else null,
+                    badgeText = if (settings.equalizerEnabled) stringResource(R.string.settings_on) else null,
                     iconTint = if (settings.equalizerEnabled) colors.accent else colors.textSecondary,
                     onClick = onOpenEqualizer,
                     modifier = Modifier.testTag("drawer_item_equalizer")
@@ -408,7 +409,7 @@ fun ProfileEditDialog(
                             if (isSelected) {
                                 Icon(
                                     imageVector = Icons.Rounded.Check,
-                                    contentDescription = accent.displayName,
+                                    contentDescription = profileAccentLabel(accent),
                                     tint = checkTint,
                                     modifier = Modifier.size(18.dp)
                                 )
