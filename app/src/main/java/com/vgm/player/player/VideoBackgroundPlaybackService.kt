@@ -183,7 +183,7 @@ class VideoBackgroundPlaybackService : MediaSessionService() {
         val closeCommand = SessionCommand(VideoBackgroundSessionBridge.ACTION_CLOSE_BACKGROUND_VIDEO, Bundle.EMPTY)
         val closeButton = CommandButton.Builder(CommandButton.ICON_UNDEFINED)
             .setDisplayName(getString(R.string.video_player_bg_close_action))
-            .setIconResId(android.R.drawable.ic_menu_close_clear_cancel)
+            .setCustomIconResId(android.R.drawable.ic_menu_close_clear_cancel)
             .setSessionCommand(closeCommand)
             .build()
 
@@ -210,7 +210,7 @@ class VideoBackgroundPlaybackService : MediaSessionService() {
                     .buildUpon()
                     .add(closeCommand)
                     .build()
-                return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
                     .setAvailableSessionCommands(commands)
                     .build()
             }
@@ -327,6 +327,7 @@ class VideoBackgroundPlaybackService : MediaSessionService() {
         return if (isControllerTrusted(controllerInfo)) mediaSession else null
     }
 
+    @OptIn(UnstableApi::class)
     private fun isControllerTrusted(controllerInfo: MediaSession.ControllerInfo): Boolean {
         return MediaSessionTrustPolicy.isTrustedController(
             callerPackage = controllerInfo.packageName,

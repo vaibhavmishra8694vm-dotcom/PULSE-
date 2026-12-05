@@ -11,10 +11,18 @@ const val MIN_DOUBLE_TAP_SEEK_SECONDS = 5
 const val MAX_DOUBLE_TAP_SEEK_SECONDS = 30
 const val DEFAULT_LONG_PRESS_SPEED = 2f
 const val LONG_PRESS_REWIND_STEP_INTERVAL_MS = 200L
+const val LONG_PRESS_REWIND_MIN_SEEK_GAP_MS = 80L
+const val LONG_PRESS_FAST_FORWARD_MUTE_THRESHOLD = 4.0f
 const val LONG_PRESS_RAMP_STAGE1_MS = 1_000L
 const val LONG_PRESS_RAMP_STAGE2_MS = 3_000L
 const val LONG_PRESS_RAMP_STAGE3_MS = 6_000L
 val SUPPORTED_LONG_PRESS_SPEEDS = listOf(2f, 4f, 8f)
+
+/**
+ * Returns true when long-press fast-forward audio should be muted (4x and 8x) to avoid crackling.
+ */
+fun shouldMuteLongPressFastForward(speed: Float): Boolean =
+    speed >= LONG_PRESS_FAST_FORWARD_MUTE_THRESHOLD
 
 enum class LongPressSeekDirection {
     REWIND,

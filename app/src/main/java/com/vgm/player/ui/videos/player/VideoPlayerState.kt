@@ -139,6 +139,7 @@ internal class VideoPlayerState(
     var activeLongPressDirection by mutableStateOf<LongPressSeekDirection?>(null)
     var preLongPressSpeed by mutableFloatStateOf(1.0f)
     var preLongPressWasPlaying by mutableStateOf(false)
+    var lastLongPressRewindPosMs: Long? = null
     var isPlaying by mutableStateOf(false)
     var isBuffering by mutableStateOf(true)
     var isSeekable by mutableStateOf(true)
@@ -355,6 +356,7 @@ internal class VideoPlayerState(
         if (!isLocked && activeLongPressDirection == null) {
             preLongPressSpeed = playbackSpeed
             preLongPressWasPlaying = engine.isPlaying || engine.playWhenReady
+            lastLongPressRewindPosMs = null
             isActivelyDraggingGesture = true
             activeLongPressDirection = direction
             val initialSpeed = resolveLongPressSpeed(
@@ -371,17 +373,24 @@ internal class VideoPlayerState(
     }
 
     fun handleLongPressEnd() {
-        if (activeLongPressDirection != null) {
-            activeLongPressDirection = null
-            isActivelyDraggingGesture = false
-            gestureFeedback = null
-            engine.setSpeed(preLongPressSpeed)
-            if (preLongPressWasPlaying) {
-                onPauseMusicPlayer()
-                engine.play()
-            } else {
-                engine.pause()
-            }
+        val endedDirection = activeLongPressDirection ?: return
+        val finalRewindPos = lastLongPressRewindPosMs
+        activeLongPressDirection = null
+        lastLongPressRewindPosMs = null
+        isActivelyDraggingGesture = false
+        gestureFeedback = null
+        engine.setFastSeekMode(false)
+        engine.setMuted(isMuted)
+        engine.setSpeed(preLongPressSpeed)
+        if (endedDirection == LongPressSeekDirection.REWIND && finalRewindPos != null) {
+            engine.seekTo(finalRewindPos)
+            positionMs = finalRewindPos
+        }
+        if (preLongPressWasPlaying) {
+            onPauseMusicPlayer()
+            engine.play()
+        } else {
+            engine.pause()
         }
     }
 

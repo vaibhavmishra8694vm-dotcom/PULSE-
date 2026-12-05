@@ -41,7 +41,7 @@ class AudioDelayProcessor : BaseAudioProcessor() {
         return inputAudioFormat
     }
 
-    override fun onFlush() {
+    override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
         recalculatePendingBytes()
     }
 

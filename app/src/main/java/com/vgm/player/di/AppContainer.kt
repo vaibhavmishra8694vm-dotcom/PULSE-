@@ -7,7 +7,6 @@ import com.vgm.player.data.local.QueueDao
 import com.vgm.player.data.local.SongDao
 import com.vgm.player.data.local.VgmDatabase
 import com.vgm.player.data.local.VideoDao
-import com.vgm.player.data.lyrics.LocalLyricsLoader
 import com.vgm.player.data.preferences.DataStorePlaybackPreferencesRepository
 import com.vgm.player.data.preferences.DataStoreSearchHistoryRepository
 import com.vgm.player.data.preferences.DataStoreSettingsPreferencesRepository
@@ -49,7 +48,6 @@ interface AppContainer {
     val searchHistoryRepository: SearchHistoryRepository
     val playbackPreferencesRepository: PlaybackPreferencesRepository
     val playerController: PlayerController
-    val localLyricsLoader: LocalLyricsLoader
 }
 
 class DefaultAppContainer(context: Context) : AppContainer {
@@ -147,9 +145,5 @@ class DefaultAppContainer(context: Context) : AppContainer {
             listeningHistoryRepository = listeningHistoryRepository,
             songRepository = songRepository
         )
-    }
-
-    override val localLyricsLoader: LocalLyricsLoader by lazy {
-        LocalLyricsLoader(appContext)
     }
 }

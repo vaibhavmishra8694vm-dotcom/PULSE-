@@ -3,7 +3,6 @@ package com.vgm.player.ui.library
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.vgm.player.data.lyrics.LocalLyricsLoader
 import com.vgm.player.data.preferences.SearchHistoryRepository
 import com.vgm.player.data.preferences.SettingsPreferencesRepository
 import com.vgm.player.data.preferences.SortPreferencesRepository
@@ -21,7 +20,6 @@ import com.vgm.player.domain.model.RecentPlayRecord
 import com.vgm.player.domain.model.RemovedPlaylistSong
 import com.vgm.player.domain.model.RemovedQueueItem
 import com.vgm.player.domain.model.Song
-import com.vgm.player.domain.model.SongLyrics
 import com.vgm.player.domain.model.SortOption
 import com.vgm.player.domain.repository.PlaylistRepository
 import com.vgm.player.domain.repository.SongRepository
@@ -50,7 +48,6 @@ class LibraryViewModel(
     private val songRepository: SongRepository,
     private val sortPreferencesRepository: SortPreferencesRepository,
     private val playerController: PlayerController,
-    private val lyricsLoader: LocalLyricsLoader? = null,
     private val settingsPreferencesRepository: SettingsPreferencesRepository? = null,
     private val listeningHistoryRepository: ListeningHistoryRepository? = null,
     private val searchHistoryRepository: SearchHistoryRepository? = null,
@@ -609,7 +606,6 @@ class LibraryViewModel(
     fun onSetSleepTimerEndOfTrack() = playerController.setSleepTimerEndOfTrack()
     fun onCancelSleepTimer() = playerController.cancelSleepTimer()
     fun onSelectAudioOutputDevice(deviceId: Int?) = playerController.setAudioOutputDevice(deviceId)
-    suspend fun loadLyrics(song: Song): SongLyrics = lyricsLoader?.loadLyrics(song) ?: SongLyrics.None
     fun persistPlaybackState() = playerController.persistCurrentState()
     fun refreshPlaybackPosition() = playerController.refreshPosition()
     fun clearPlaybackError() = playerController.clearError()
@@ -619,7 +615,6 @@ class LibraryViewModel(
             songRepository: SongRepository,
             sortPreferencesRepository: SortPreferencesRepository,
             playerController: PlayerController,
-            lyricsLoader: LocalLyricsLoader? = null,
             settingsPreferencesRepository: SettingsPreferencesRepository? = null,
             listeningHistoryRepository: ListeningHistoryRepository? = null,
             searchHistoryRepository: SearchHistoryRepository? = null,
@@ -632,7 +627,6 @@ class LibraryViewModel(
                     songRepository = songRepository,
                     sortPreferencesRepository = sortPreferencesRepository,
                     playerController = playerController,
-                    lyricsLoader = lyricsLoader,
                     settingsPreferencesRepository = settingsPreferencesRepository,
                     listeningHistoryRepository = listeningHistoryRepository,
                     searchHistoryRepository = searchHistoryRepository,

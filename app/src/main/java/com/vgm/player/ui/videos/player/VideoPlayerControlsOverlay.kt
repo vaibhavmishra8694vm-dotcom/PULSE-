@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,7 +42,6 @@ import androidx.compose.material.icons.rounded.StayCurrentLandscape
 import androidx.compose.material.icons.rounded.StayCurrentPortrait
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -147,36 +147,27 @@ fun VideoPlayerControlsOverlay(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Box(
+                    IconButton(
+                        onClick = onUnlock,
                         modifier = Modifier
                             .size(52.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.68f))
-                            .clickable(onClick = onUnlock)
-                            .testTag("video_player_unlock_button"),
-                        contentAlignment = Alignment.Center
+                            .testTag("video_player_unlock_button")
                     ) {
-                        Icon(
+                        ShadowedVideoIcon(
                             imageVector = Icons.Rounded.Lock,
                             contentDescription = stringResource(R.string.video_player_unlock_desc),
                             tint = primaryColor,
                             modifier = Modifier.size(VgmIconSize.Standard)
                         )
                     }
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.60f))
-                            .padding(horizontal = VgmSpacing.Md, vertical = 6.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.video_player_locked_hint),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color.White
-                        )
-                    }
+                    Text(
+                        text = stringResource(R.string.video_player_locked_hint),
+                        style = MaterialTheme.typography.labelMedium.copy(shadow = VideoControlTextShadow),
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White
+                    )
                 }
             }
             return
@@ -219,7 +210,7 @@ fun VideoPlayerControlsOverlay(
                                 .size(VgmIconSize.TouchTarget)
                                 .testTag("video_player_back_button")
                         ) {
-                            Icon(
+                            ShadowedVideoIcon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                                 contentDescription = stringResource(R.string.back_button_desc),
                                 tint = Color.White,
@@ -229,7 +220,7 @@ fun VideoPlayerControlsOverlay(
 
                         Text(
                             text = fileName,
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleMedium.copy(shadow = VideoControlTextShadow),
                             color = Color.White,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -247,9 +238,8 @@ fun VideoPlayerControlsOverlay(
                             }
                             Row(
                                 modifier = Modifier
-                                    .padding(end = VgmSpacing.Xs)
+                                    .defaultMinSize(minHeight = VgmIconSize.TouchTarget)
                                     .clip(CircleShape)
-                                    .background(primaryColor.copy(alpha = 0.24f))
                                     .clickable {
                                         onUserInteraction()
                                         onOpenTimerSheet()
@@ -259,15 +249,15 @@ fun VideoPlayerControlsOverlay(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(VgmSpacing.Xs)
                             ) {
-                                Icon(
+                                ShadowedVideoIcon(
                                     imageVector = Icons.Rounded.Timer,
                                     contentDescription = stringResource(R.string.video_tools_timer),
                                     tint = primaryColor,
-                                    modifier = Modifier.size(15.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
                                 Text(
                                     text = chipLabel,
-                                    style = VgmTextStyles.TabularBadge,
+                                    style = VgmTextStyles.TabularBadge.copy(shadow = VideoControlTextShadow),
                                     fontWeight = FontWeight.SemiBold,
                                     color = primaryColor
                                 )
@@ -288,7 +278,7 @@ fun VideoPlayerControlsOverlay(
                                 .size(VgmIconSize.TouchTarget)
                                 .testTag("video_player_orientation_button")
                         ) {
-                            Icon(
+                            ShadowedVideoIcon(
                                 imageVector = orientationIcon,
                                 contentDescription = stringResource(R.string.video_player_orientation_desc),
                                 tint = Color.White,
@@ -305,7 +295,7 @@ fun VideoPlayerControlsOverlay(
                                 .size(VgmIconSize.TouchTarget)
                                 .testTag("video_player_more_button")
                         ) {
-                            Icon(
+                            ShadowedVideoIcon(
                                 imageVector = Icons.Rounded.MoreVert,
                                 contentDescription = stringResource(R.string.videos_menu_desc),
                                 tint = Color.White,
@@ -361,7 +351,7 @@ fun VideoPlayerControlsOverlay(
                                 .size(VgmIconSize.TouchTarget)
                                 .testTag("video_player_previous_button")
                         ) {
-                            Icon(
+                            ShadowedVideoIcon(
                                 imageVector = Icons.Rounded.SkipPrevious,
                                 contentDescription = stringResource(R.string.video_player_previous_desc),
                                 tint = if (hasPrevious) Color.White else Color.White.copy(alpha = 0.36f),
@@ -382,7 +372,7 @@ fun VideoPlayerControlsOverlay(
                                     .size(VgmIconSize.TouchTarget)
                                     .testTag("video_player_rewind_10s_button")
                             ) {
-                                Icon(
+                                ShadowedVideoIcon(
                                     imageVector = Icons.Rounded.Replay10,
                                     contentDescription = stringResource(R.string.video_player_rewind_10s_desc),
                                     tint = Color.White,
@@ -397,7 +387,6 @@ fun VideoPlayerControlsOverlay(
                             modifier = Modifier
                                 .size(56.dp)
                                 .clip(CircleShape)
-                                .background(primaryColor)
                                 .vgmPressClickable(
                                     pressedScale = 0.94f,
                                     role = Role.Button,
@@ -410,7 +399,7 @@ fun VideoPlayerControlsOverlay(
                                 .testTag("video_player_play_pause_button"),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
+                            ShadowedVideoIcon(
                                 imageVector = if (isPlaying) {
                                     Icons.Rounded.Pause
                                 } else {
@@ -420,8 +409,8 @@ fun VideoPlayerControlsOverlay(
                                     if (isPlaying) R.string.video_player_pause_desc
                                     else R.string.video_player_play_desc
                                 ),
-                                tint = colors.onAccent,
-                                modifier = Modifier.size(32.dp)
+                                tint = Color.White,
+                                modifier = Modifier.size(38.dp)
                             )
                         }
 
@@ -438,7 +427,7 @@ fun VideoPlayerControlsOverlay(
                                     .size(VgmIconSize.TouchTarget)
                                     .testTag("video_player_forward_10s_button")
                             ) {
-                                Icon(
+                                ShadowedVideoIcon(
                                     imageVector = Icons.Rounded.Forward10,
                                     contentDescription = stringResource(R.string.video_player_forward_10s_desc),
                                     tint = Color.White,
@@ -460,7 +449,7 @@ fun VideoPlayerControlsOverlay(
                                 .size(VgmIconSize.TouchTarget)
                                 .testTag("video_player_next_button")
                         ) {
-                            Icon(
+                            ShadowedVideoIcon(
                                 imageVector = Icons.Rounded.SkipNext,
                                 contentDescription = stringResource(R.string.video_player_next_desc),
                                 tint = if (hasNext) Color.White else Color.White.copy(alpha = 0.36f),
@@ -486,10 +475,10 @@ fun VideoPlayerControlsOverlay(
                                     .size(VgmIconSize.TouchTarget)
                                     .testTag("video_player_lock_button")
                             ) {
-                                Icon(
+                                ShadowedVideoIcon(
                                     imageVector = Icons.Rounded.LockOpen,
                                     contentDescription = stringResource(R.string.video_player_lock_desc),
-                                    tint = Color.White.copy(alpha = 0.85f),
+                                    tint = Color.White,
                                     modifier = Modifier.size(VgmIconSize.Small)
                                 )
                             }
@@ -503,13 +492,13 @@ fun VideoPlayerControlsOverlay(
                                     .size(VgmIconSize.TouchTarget)
                                     .testTag("video_player_repeat_button")
                             ) {
-                                Icon(
+                                ShadowedVideoIcon(
                                     imageVector = repeatModeIcon(repeatMode),
                                     contentDescription = stringResource(repeatModeLabelRes(repeatMode)),
                                     tint = if (repeatMode != VideoRepeatMode.ORDER) {
                                         primaryColor
                                     } else {
-                                        Color.White.copy(alpha = 0.85f)
+                                        Color.White
                                     },
                                     modifier = Modifier.size(VgmIconSize.Small)
                                 )
@@ -524,10 +513,10 @@ fun VideoPlayerControlsOverlay(
                                     .size(VgmIconSize.TouchTarget)
                                     .testTag("video_player_cc_button")
                             ) {
-                                Icon(
+                                ShadowedVideoIcon(
                                     imageVector = Icons.Rounded.ClosedCaption,
                                     contentDescription = stringResource(R.string.video_subtitles_cc_desc),
-                                    tint = if (hasActiveSubtitles) primaryColor else Color.White.copy(alpha = 0.85f),
+                                    tint = if (hasActiveSubtitles) primaryColor else Color.White,
                                     modifier = Modifier.size(VgmIconSize.Small)
                                 )
                             }
@@ -536,9 +525,9 @@ fun VideoPlayerControlsOverlay(
                         Row(
                             modifier = Modifier.horizontalScroll(rememberScrollState()),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            PlayerControlPillButton(
+                            VideoPlayerTextControlButton(
                                 label = stringResource(decoderShortLabelRes(decoderMode)),
                                 isHighlighted = decoderMode == VideoDecoderMode.SW,
                                 primaryColor = primaryColor,
@@ -549,7 +538,7 @@ fun VideoPlayerControlsOverlay(
                                 modifier = Modifier.testTag("video_player_decoder_button")
                             )
 
-                            PlayerControlPillButton(
+                            VideoPlayerTextControlButton(
                                 label = formatVideoSpeed(playbackSpeed),
                                 isHighlighted = playbackSpeed != 1.0f,
                                 primaryColor = primaryColor,
@@ -560,7 +549,7 @@ fun VideoPlayerControlsOverlay(
                                 modifier = Modifier.testTag("video_player_speed_button")
                             )
 
-                            PlayerControlPillButton(
+                            VideoPlayerTextControlButton(
                                 label = stringResource(aspectRatioLabelRes(aspectRatioMode)),
                                 leadingIcon = Icons.Rounded.AspectRatio,
                                 isHighlighted = aspectRatioMode != VideoAspectRatioMode.FIT,

@@ -108,6 +108,21 @@ interface VideoEngine {
     fun release()
     fun seekTo(positionMs: Long)
 
+    /**
+     * Enables or disables fastest keyframe/position seeking mode for smooth scrubbing/rewind,
+     * restoring the engine's previous seek parameters when disabled.
+     */
+    fun setFastSeekMode(enabled: Boolean) = Unit
+
+    /**
+     * Issues a single seek to [positionMs] and suspends until the engine reports seek completion
+     * or [timeoutMs] elapses so rapid rewind loops never queue overlapping seeks.
+     */
+    suspend fun seekToAndAwaitComplete(positionMs: Long, timeoutMs: Long = 500L): Boolean {
+        seekTo(positionMs)
+        return true
+    }
+
     fun setSpeed(speed: Float)
     fun setMuted(muted: Boolean)
     fun setVolume(volume: Float)

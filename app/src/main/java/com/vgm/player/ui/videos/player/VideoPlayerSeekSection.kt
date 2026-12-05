@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -35,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -57,8 +59,37 @@ import com.vgm.player.ui.theme.VgmTextStyles
 import com.vgm.player.ui.theme.VgmTheme
 import kotlin.math.roundToLong
 
+internal val VideoControlTextShadow = Shadow(
+    color = Color.Black.copy(alpha = 0.72f),
+    offset = Offset(0f, 1.5f),
+    blurRadius = 4f
+)
+
 @Composable
-internal fun PlayerControlPillButton(
+internal fun ShadowedVideoIcon(
+    imageVector: ImageVector,
+    contentDescription: String?,
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Box(contentAlignment = Alignment.Center) {
+        Icon(
+            imageVector = imageVector,
+            contentDescription = null,
+            tint = Color.Black.copy(alpha = 0.55f),
+            modifier = modifier.offset(y = 1.dp)
+        )
+        Icon(
+            imageVector = imageVector,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = modifier
+        )
+    }
+}
+
+@Composable
+internal fun VideoPlayerTextControlButton(
     label: String,
     isHighlighted: Boolean,
     primaryColor: Color,
@@ -66,43 +97,31 @@ internal fun PlayerControlPillButton(
     leadingIcon: ImageVector? = null,
     modifier: Modifier = Modifier
 ) {
+    val contentColor = if (isHighlighted) primaryColor else Color.White
     Row(
         modifier = modifier
-            .defaultMinSize(minHeight = VgmIconSize.TouchTarget)
+            .defaultMinSize(minWidth = VgmIconSize.TouchTarget, minHeight = VgmIconSize.TouchTarget)
+            .clip(CircleShape)
             .clickable(onClick = onClick)
-            .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
     ) {
-        Row(
-            modifier = Modifier
-                .clip(CircleShape)
-                .background(
-                    if (isHighlighted) {
-                        primaryColor.copy(alpha = 0.24f)
-                    } else {
-                        Color.White.copy(alpha = 0.14f)
-                    }
-                )
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            if (leadingIcon != null) {
-                Icon(
-                    imageVector = leadingIcon,
-                    contentDescription = null,
-                    tint = if (isHighlighted) primaryColor else Color.White,
-                    modifier = Modifier.size(15.dp)
-                )
-            }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = if (isHighlighted) primaryColor else Color.White,
-                maxLines = 1
+        if (leadingIcon != null) {
+            ShadowedVideoIcon(
+                imageVector = leadingIcon,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(16.dp)
             )
         }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium.copy(shadow = VideoControlTextShadow),
+            fontWeight = FontWeight.SemiBold,
+            color = contentColor,
+            maxLines = 1
+        )
     }
 }
 
@@ -218,7 +237,7 @@ internal fun VideoPlayerSeekSection(
         ) {
             Text(
                 text = formatVideoTimestamp(displayedPositionMs),
-                style = VgmTextStyles.TabularTimer,
+                style = VgmTextStyles.TabularTimer.copy(shadow = VideoControlTextShadow),
                 color = if (isDraggingSeekBar) primaryColor else Color.White,
                 modifier = Modifier.testTag("video_player_current_time")
             )
@@ -351,8 +370,8 @@ internal fun VideoPlayerSeekSection(
 
             Text(
                 text = formatVideoTimestamp(durationMs),
-                style = VgmTextStyles.TabularTimer,
-                color = Color.White.copy(alpha = 0.72f),
+                style = VgmTextStyles.TabularTimer.copy(shadow = VideoControlTextShadow),
+                color = Color.White,
                 modifier = Modifier.testTag("video_player_total_time")
             )
         }

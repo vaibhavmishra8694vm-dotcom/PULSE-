@@ -50,10 +50,12 @@
             </intent-filter>
         </activity>
 
+        <!-- Exported for system media controls/Bluetooth; caller trust is enforced in onGetSession -->
         <service
             android:name=".player.PlaybackService"
             android:exported="true"
-            android:foregroundServiceType="mediaPlayback">
+            android:foregroundServiceType="mediaPlayback"
+            tools:ignore="ExportedService">
             <intent-filter>
                 <action android:name="androidx.media3.session.MediaSessionService" />
             </intent-filter>

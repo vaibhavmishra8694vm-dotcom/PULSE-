@@ -225,42 +225,12 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `localLyricsLoader loads sidecar lrc file and audioOutputHelper lists default`() = runTest {
+    fun `audioOutputHelper lists default output device`() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val tempDir = java.io.File(context.cacheDir, "lyrics_test").apply { mkdirs() }
-        val audioFile = java.io.File(tempDir, "test_track.mp3").apply { writeText("stub") }
-        val lrcFile = java.io.File(tempDir, "test_track.lrc").apply {
-            writeText("[00:02.00]Wave hello\n[00:08.50]Offline lyrics work")
-        }
-
-        try {
-            val loader = com.vgm.player.data.lyrics.LocalLyricsLoader(context)
-            val song = Song(
-                id = 777L,
-                title = "Test Track",
-                artist = "Composer",
-                album = "OST",
-                durationMs = 60_000L,
-                albumArtUri = null,
-                contentUri = "content://media/external/audio/media/777",
-                filePath = audioFile.absolutePath
-            )
-
-            val loaded = loader.loadLyrics(song)
-            assertTrue(loaded is com.vgm.player.domain.model.SongLyrics.Synced)
-            val synced = loaded as com.vgm.player.domain.model.SongLyrics.Synced
-            assertEquals(2, synced.lines.size)
-            assertEquals("Wave hello", synced.lines[0].text)
-
-            val devices = com.vgm.player.player.AudioOutputHelper.getAvailableOutputDevices(context, null)
-            assertTrue(devices.isNotEmpty())
-            assertEquals("System Default", devices.first().name)
-            assertTrue(devices.first().isSelected)
-        } finally {
-            lrcFile.delete()
-            audioFile.delete()
-            tempDir.delete()
-        }
+        val devices = com.vgm.player.player.AudioOutputHelper.getAvailableOutputDevices(context, null)
+        assertTrue(devices.isNotEmpty())
+        assertEquals("System Default", devices.first().name)
+        assertTrue(devices.first().isSelected)
     }
 
     @Test

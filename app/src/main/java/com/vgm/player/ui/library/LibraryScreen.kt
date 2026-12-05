@@ -45,7 +45,6 @@ import com.vgm.player.domain.model.RecentPlayRecord
 import com.vgm.player.domain.model.RemovedPlaylistSong
 import com.vgm.player.domain.model.RemovedQueueItem
 import com.vgm.player.domain.model.Song
-import com.vgm.player.domain.model.SongLyrics
 import com.vgm.player.domain.model.SortOption
 import com.vgm.player.domain.model.SubtitleStyleSettings
 import com.vgm.player.domain.model.TrashedVideoItem
@@ -108,7 +107,6 @@ fun LibraryScreen(
     onSetSleepTimerEndOfTrack: () -> Unit,
     onCancelSleepTimer: () -> Unit,
     onSelectAudioOutputDevice: (Int?) -> Unit,
-    onLoadLyrics: suspend (Song) -> SongLyrics,
     onDismissPlaybackError: () -> Unit,
     onUpdateProfile: (String, Int) -> Unit = { _, _ -> },
     onSetGaplessPlayback: (Boolean) -> Unit = {},
@@ -568,7 +566,6 @@ fun LibraryScreen(
                     onSetSleepTimerEndOfTrack = onSetSleepTimerEndOfTrack,
                     onCancelSleepTimer = onCancelSleepTimer,
                     onSelectAudioOutputDevice = onSelectAudioOutputDevice,
-                    onLoadLyrics = onLoadLyrics,
                     onShowSongInfo = onShowSongInfo,
                     onShareSong = shareSong,
                     onGoToAlbum = { song ->

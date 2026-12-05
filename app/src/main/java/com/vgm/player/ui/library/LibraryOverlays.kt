@@ -16,7 +16,6 @@ import com.vgm.player.domain.model.PlayerState
 import com.vgm.player.domain.model.RecentPlayRecord
 import com.vgm.player.domain.model.RemovedQueueItem
 import com.vgm.player.domain.model.Song
-import com.vgm.player.domain.model.SongLyrics
 import com.vgm.player.domain.model.SubtitleStyleSettings
 import com.vgm.player.domain.model.VideoAspectRatioMode
 import com.vgm.player.domain.model.VideoDecoderMode
@@ -73,7 +72,6 @@ internal fun LibraryOverlays(
     onSetSleepTimerEndOfTrack: () -> Unit,
     onCancelSleepTimer: () -> Unit,
     onSelectAudioOutputDevice: (Int?) -> Unit,
-    onLoadLyrics: suspend (Song) -> SongLyrics,
     onShowSongInfo: (Song) -> Unit,
     onShareSong: (Song) -> Unit,
     onGoToAlbum: (Song) -> Unit,
@@ -152,7 +150,6 @@ internal fun LibraryOverlays(
             onSetSleepTimerEndOfTrack = onSetSleepTimerEndOfTrack,
             onCancelSleepTimer = onCancelSleepTimer,
             onSelectAudioOutputDevice = onSelectAudioOutputDevice,
-            onLoadLyrics = onLoadLyrics,
             onOpenQueue = onOpenQueue,
             onShowSongInfo = onShowSongInfo,
             onShare = onShareSong,

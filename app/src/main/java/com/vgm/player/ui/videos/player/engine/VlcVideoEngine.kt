@@ -12,6 +12,7 @@ import com.vgm.player.domain.model.VideoDecoderMode
 import com.vgm.player.domain.model.VideoSubtitleTrackOption
 import com.vgm.player.domain.model.isNetworkStreamUri
 import com.vgm.player.security.UrlValidator
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.videolan.libvlc.LibVLC
 import org.videolan.libvlc.Media
 import org.videolan.libvlc.MediaPlayer
@@ -88,6 +90,8 @@ class VlcVideoEngine(
     @Volatile private var pauseAfterInitialStart: Boolean = false
     @Volatile private var lastKnownPositionMs: Long = 0L
     @Volatile private var lastKnownDurationMs: Long = 0L
+    private var fastSeekModeEnabled: Boolean = false
+    private var pendingSeekCompletion: CompletableDeferred<Boolean>? = null
 
     private val audioFocusHelper = VlcAudioFocusHelper(
         appContext = appContext,
@@ -310,6 +314,7 @@ class VlcVideoEngine(
         if (released) return
         prepareJob?.cancel()
         subtitleSlaveJob?.cancel()
+        cancelPendingSeek()
         desiredPlayWhenReady = false
         audioFocusHelper.abandonAudioFocusAndUnregisterNoisy()
         runCatching { mediaPlayer.stop() }
@@ -321,12 +326,46 @@ class VlcVideoEngine(
     override fun seekTo(positionMs: Long) {
         if (released) return
         val clamped = positionMs.coerceAtLeast(0L)
+        cancelPendingSeek()
         lastKnownPositionMs = clamped
         if (durationMs > 0L && playbackState == VideoPlaybackState.ENDED) {
             currentMediaUri?.let { prepareInternal(it, clamped, desiredPlayWhenReady); return }
         }
         runCatching { mediaPlayer.time = clamped }
         _state.update { it.copy(currentPositionMs = clamped) }
+    }
+
+    override fun setFastSeekMode(enabled: Boolean) {
+        if (released) return
+        fastSeekModeEnabled = enabled
+    }
+
+    override suspend fun seekToAndAwaitComplete(positionMs: Long, timeoutMs: Long): Boolean {
+        if (released) return false
+        val clamped = positionMs.coerceAtLeast(0L)
+        cancelPendingSeek()
+        val deferred = CompletableDeferred<Boolean>()
+        pendingSeekCompletion = deferred
+        lastKnownPositionMs = clamped
+        _state.update { it.copy(currentPositionMs = clamped) }
+        return try {
+            val dur = durationMs
+            if (fastSeekModeEnabled) {
+                if (dur > 0L) {
+                    val fraction = (clamped.toFloat() / dur.toFloat()).coerceIn(0f, 1f)
+                    runCatching { mediaPlayer.setPosition(fraction, /* fast = */ true) }
+                } else {
+                    runCatching { mediaPlayer.setTime(clamped, /* fast = */ true) }
+                }
+            } else {
+                runCatching { mediaPlayer.time = clamped }
+            }
+            withTimeoutOrNull(timeoutMs) { deferred.await() } ?: false
+        } finally {
+            if (pendingSeekCompletion === deferred) {
+                pendingSeekCompletion = null
+            }
+        }
     }
 
     override fun setSpeed(speed: Float) {
@@ -473,15 +512,22 @@ class VlcVideoEngine(
         released = true
         prepareJob?.cancel()
         subtitleSlaveJob?.cancel()
+        cancelPendingSeek()
         engineScope.cancel()
         audioFocusHelper.abandonAudioFocusAndUnregisterNoisy()
         releaseVlcInstances()
         attachedLayoutRef = null
     }
 
+    private fun cancelPendingSeek() {
+        pendingSeekCompletion?.complete(false)
+        pendingSeekCompletion = null
+    }
+
     private fun rebuildVlcEngineInstance(mediaUri: Uri, resumePos: Long, resumePlay: Boolean) {
         prepareJob?.cancel()
         subtitleSlaveJob?.cancel()
+        cancelPendingSeek()
         val layout = attachedLayoutRef?.get()
         releaseVlcInstances()
 
@@ -528,11 +574,13 @@ class VlcVideoEngine(
             }
 
             MediaPlayer.Event.Stopped -> {
+                cancelPendingSeek()
                 _state.update { it.copy(playbackState = VideoPlaybackState.IDLE, isPlaying = false) }
                 _events.tryEmit(VideoEngineEvent.StateChanged(VideoPlaybackState.IDLE, false))
             }
 
             MediaPlayer.Event.EndReached -> {
+                cancelPendingSeek()
                 desiredPlayWhenReady = false
                 audioFocusHelper.abandonAudioFocusAndUnregisterNoisy()
                 _state.update { it.copy(playbackState = VideoPlaybackState.ENDED, isPlaying = false) }
@@ -541,6 +589,7 @@ class VlcVideoEngine(
             }
 
             MediaPlayer.Event.EncounteredError -> {
+                cancelPendingSeek()
                 desiredPlayWhenReady = false
                 audioFocusHelper.abandonAudioFocusAndUnregisterNoisy()
                 emitError(VideoEngineError("VLC playback error", fallbackReason = EngineFallbackReason.OTHER_ERROR))
@@ -560,6 +609,17 @@ class VlcVideoEngine(
                 val t = event.timeChanged.coerceAtLeast(0L)
                 lastKnownPositionMs = t
                 _state.update { it.copy(currentPositionMs = t) }
+                pendingSeekCompletion?.complete(true)
+            }
+
+            MediaPlayer.Event.PositionChanged -> {
+                val dur = durationMs
+                if (dur > 0L) {
+                    val posMs = (event.positionChanged.coerceIn(0f, 1f) * dur).toLong().coerceAtLeast(0L)
+                    lastKnownPositionMs = posMs
+                    _state.update { it.copy(currentPositionMs = posMs) }
+                }
+                pendingSeekCompletion?.complete(true)
             }
 
             MediaPlayer.Event.Vout,

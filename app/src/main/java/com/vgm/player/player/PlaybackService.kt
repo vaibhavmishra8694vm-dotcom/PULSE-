@@ -207,7 +207,7 @@ class PlaybackService : MediaSessionService() {
                     .add(SessionCommand(PlaybackDspHelper.ACTION_APPLY_DSP, Bundle.EMPTY))
                     .add(SessionCommand(PlaybackDspHelper.ACTION_UPDATE_AUDIO_BEHAVIOR, Bundle.EMPTY))
                     .build()
-                return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
                     .setAvailableSessionCommands(sessionCommands)
                     .build()
             }
@@ -298,6 +298,7 @@ class PlaybackService : MediaSessionService() {
         return if (isControllerTrusted(controllerInfo)) mediaSession else null
     }
 
+    @OptIn(UnstableApi::class)
     private fun isControllerTrusted(controllerInfo: MediaSession.ControllerInfo): Boolean {
         return MediaSessionTrustPolicy.isTrustedController(
             callerPackage = controllerInfo.packageName,
@@ -306,6 +307,7 @@ class PlaybackService : MediaSessionService() {
         )
     }
 
+    @OptIn(UnstableApi::class)
     override fun onTaskRemoved(rootIntent: Intent?) {
         val player = mediaSession?.player
         if (player == null ||
@@ -313,7 +315,7 @@ class PlaybackService : MediaSessionService() {
             player.mediaItemCount == 0 ||
             player.playbackState == Player.STATE_ENDED
         ) {
-            stopSelf()
+            pauseAllPlayersAndStopSelf()
         }
     }
 

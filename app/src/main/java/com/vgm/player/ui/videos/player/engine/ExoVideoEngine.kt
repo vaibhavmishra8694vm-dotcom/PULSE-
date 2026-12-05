@@ -18,6 +18,7 @@ import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
@@ -32,6 +33,7 @@ import com.vgm.player.domain.model.VideoDecoderMode
 import com.vgm.player.domain.model.VideoSubtitleTrackOption
 import com.vgm.player.domain.model.isNetworkStreamUri
 import com.vgm.player.security.UrlValidator
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -45,6 +47,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.lang.ref.WeakReference
 import kotlin.math.roundToInt
 
@@ -97,6 +100,10 @@ class ExoVideoEngine(
     private var isMirroredValue: Boolean = false
     private var subtitleStyleValue: SubtitleStyleSettings = SubtitleStyleSettings()
     private var hasEmittedFallbackForCurrentMedia: Boolean = false
+    private var fastSeekModeEnabled: Boolean = false
+    private var savedSeekParameters: SeekParameters = SeekParameters.DEFAULT
+    private var pendingSeekCompletion: CompletableDeferred<Boolean>? = null
+    private var awaitingSeekReadyAfterDiscontinuity: Boolean = false
 
     private val _state = MutableStateFlow(
         VideoEngineState(
@@ -226,9 +233,38 @@ class ExoVideoEngine(
                 }
             }
 
+            if (playbackState == Player.STATE_BUFFERING && pendingSeekCompletion != null) {
+                awaitingSeekReadyAfterDiscontinuity = true
+            } else if ((playbackState == Player.STATE_READY || playbackState == Player.STATE_ENDED) &&
+                awaitingSeekReadyAfterDiscontinuity
+            ) {
+                awaitingSeekReadyAfterDiscontinuity = false
+                pendingSeekCompletion?.complete(true)
+            }
+
             if (playbackState == Player.STATE_ENDED) {
                 _events.tryEmit(VideoEngineEvent.Ended)
             }
+        }
+
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int
+        ) {
+            if (reason == Player.DISCONTINUITY_REASON_SEEK && pendingSeekCompletion != null) {
+                if (exoPlayer.playbackState == Player.STATE_BUFFERING) {
+                    awaitingSeekReadyAfterDiscontinuity = true
+                } else {
+                    awaitingSeekReadyAfterDiscontinuity = false
+                    pendingSeekCompletion?.complete(true)
+                }
+            }
+        }
+
+        override fun onRenderedFirstFrame() {
+            awaitingSeekReadyAfterDiscontinuity = false
+            pendingSeekCompletion?.complete(true)
         }
 
         override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -240,6 +276,8 @@ class ExoVideoEngine(
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            awaitingSeekReadyAfterDiscontinuity = false
+            pendingSeekCompletion?.complete(false)
             val isStream = isNetworkStreamUri(currentMediaUri?.toString())
             val fallbackReason = classifyExoPlaybackError(
                 errorCode = error.errorCode,
@@ -371,21 +409,54 @@ class ExoVideoEngine(
     override fun stop() {
         if (released) return
         prepareJob?.cancel()
+        cancelPendingSeek()
         exoPlayer.stop()
     }
 
     override fun seekTo(positionMs: Long) {
         if (released) return
         val clamped = positionMs.coerceAtLeast(0L)
+        cancelPendingSeek()
         exoPlayer.seekTo(clamped)
         _state.update { it.copy(currentPositionMs = clamped) }
+    }
+
+    override fun setFastSeekMode(enabled: Boolean) {
+        if (released) return
+        if (enabled && !fastSeekModeEnabled) {
+            savedSeekParameters = exoPlayer.seekParameters
+            fastSeekModeEnabled = true
+            exoPlayer.setSeekParameters(SeekParameters.CLOSEST_SYNC)
+        } else if (!enabled && fastSeekModeEnabled) {
+            fastSeekModeEnabled = false
+            exoPlayer.setSeekParameters(savedSeekParameters)
+        }
+    }
+
+    override suspend fun seekToAndAwaitComplete(positionMs: Long, timeoutMs: Long): Boolean {
+        if (released) return false
+        val clamped = positionMs.coerceAtLeast(0L)
+        cancelPendingSeek()
+        val deferred = CompletableDeferred<Boolean>()
+        pendingSeekCompletion = deferred
+        awaitingSeekReadyAfterDiscontinuity = false
+        return try {
+            exoPlayer.seekTo(clamped)
+            _state.update { it.copy(currentPositionMs = clamped) }
+            withTimeoutOrNull(timeoutMs) { deferred.await() } ?: false
+        } finally {
+            if (pendingSeekCompletion === deferred) {
+                pendingSeekCompletion = null
+                awaitingSeekReadyAfterDiscontinuity = false
+            }
+        }
     }
 
     override fun setSpeed(speed: Float) {
         if (released) return
         val clamped = speed.coerceIn(0.25f, 8.0f)
         playbackSpeedValue = clamped
-        exoPlayer.playbackParameters = PlaybackParameters(clamped, 1.0f)
+        exoPlayer.setPlaybackParameters(PlaybackParameters(clamped, 1.0f))
         _state.update { it.copy(playbackSpeed = clamped) }
     }
 
@@ -487,6 +558,7 @@ class ExoVideoEngine(
         val mediaId = currentMediaId
 
         prepareJob?.cancel()
+        cancelPendingSeek()
         val oldPlayer = exoPlayer
         oldPlayer.removeListener(playerListener)
         attachedViewRef?.get()?.player = null
@@ -552,6 +624,7 @@ class ExoVideoEngine(
         if (released) return
         released = true
         prepareJob?.cancel()
+        cancelPendingSeek()
         engineScope.cancel()
         attachedViewRef?.get()?.player = null
         attachedViewRef = null
@@ -559,9 +632,16 @@ class ExoVideoEngine(
         exoPlayer.release()
     }
 
+    private fun cancelPendingSeek() {
+        awaitingSeekReadyAfterDiscontinuity = false
+        pendingSeekCompletion?.complete(false)
+        pendingSeekCompletion = null
+    }
+
     private fun applyRuntimeParametersToPlayer(player: ExoPlayer) {
-        player.playbackParameters = PlaybackParameters(playbackSpeedValue, 1.0f)
+        player.setPlaybackParameters(PlaybackParameters(playbackSpeedValue, 1.0f))
         player.volume = if (isMutedValue) 0f else volumeValue
+        player.setSeekParameters(if (fastSeekModeEnabled) SeekParameters.CLOSEST_SYNC else savedSeekParameters)
     }
 
     private fun applyViewSettings(playerView: PlayerView) {
@@ -619,7 +699,7 @@ class ExoVideoEngine(
             ): AudioSink {
                 return DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
-                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setEnableAudioOutputPlaybackParameters(enableAudioTrackPlaybackParams)
                     .setAudioProcessors(arrayOf(delayProcessor))
                     .build()
             }

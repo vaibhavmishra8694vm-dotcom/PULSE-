@@ -1,6 +1,8 @@
 package com.vgm.player.player
 
+import androidx.annotation.OptIn
 import androidx.media3.common.C
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.source.ShuffleOrder
 import java.util.Arrays
 
@@ -8,6 +10,7 @@ import java.util.Arrays
  * Deterministic [ShuffleOrder] allowing exact user drag-and-drop, Play Next,
  * and Add to Queue ordering while Media3 shuffle mode is active.
  */
+@OptIn(UnstableApi::class)
 class ExplicitShuffleOrder(
     shuffledIndices: IntArray
 ) : ShuffleOrder {

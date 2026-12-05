@@ -26,7 +26,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.vgm.player.data.lyrics.LocalLyricsLoader
 import com.vgm.player.data.preferences.SearchHistoryRepository
 import com.vgm.player.data.preferences.SettingsPreferencesRepository
 import com.vgm.player.data.preferences.SortPreferencesRepository
@@ -57,7 +56,6 @@ fun VgmPlayerRoot(
     songRepository: SongRepository,
     sortPreferencesRepository: SortPreferencesRepository,
     playerController: PlayerController,
-    lyricsLoader: LocalLyricsLoader? = null,
     settingsPreferencesRepository: SettingsPreferencesRepository? = null,
     listeningHistoryRepository: ListeningHistoryRepository? = null,
     searchHistoryRepository: SearchHistoryRepository? = null,
@@ -77,7 +75,6 @@ fun VgmPlayerRoot(
             songRepository = songRepository,
             sortPreferencesRepository = sortPreferencesRepository,
             playerController = playerController,
-            lyricsLoader = lyricsLoader,
             settingsPreferencesRepository = settingsPreferencesRepository,
             listeningHistoryRepository = listeningHistoryRepository,
             searchHistoryRepository = searchHistoryRepository,
@@ -310,7 +307,6 @@ fun VgmPlayerRoot(
                         onSetSleepTimerEndOfTrack = viewModel::onSetSleepTimerEndOfTrack,
                         onCancelSleepTimer = viewModel::onCancelSleepTimer,
                         onSelectAudioOutputDevice = viewModel::onSelectAudioOutputDevice,
-                        onLoadLyrics = viewModel::loadLyrics,
                         onDismissPlaybackError = viewModel::clearPlaybackError,
                         onUpdateProfile = { name, accentIdx ->
                             viewModel.onUpdateDisplayName(name)

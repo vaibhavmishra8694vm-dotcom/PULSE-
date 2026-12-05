@@ -1,11 +1,6 @@
 package com.vgm.player.ui.player
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,10 +47,8 @@ import com.vgm.player.R
 import com.vgm.player.domain.model.PlayerState
 import com.vgm.player.domain.model.RemovedQueueItem
 import com.vgm.player.domain.model.Song
-import com.vgm.player.domain.model.SongLyrics
 import com.vgm.player.player.AudioOutputCategory
 import com.vgm.player.player.AudioOutputHelper
-import com.vgm.player.ui.theme.VgmMotion
 import com.vgm.player.ui.theme.VgmShapes
 import com.vgm.player.ui.theme.VgmSpacing
 import com.vgm.player.ui.theme.VgmTheme
@@ -81,7 +74,6 @@ fun NowPlayingScreen(
     onSetSleepTimerEndOfTrack: () -> Unit,
     onCancelSleepTimer: () -> Unit,
     onSelectAudioOutputDevice: (Int?) -> Unit,
-    onLoadLyrics: suspend (Song) -> SongLyrics,
     onOpenQueue: () -> Unit,
     onShowSongInfo: (Song) -> Unit,
     onShare: (Song) -> Unit,
@@ -121,7 +113,6 @@ fun NowPlayingScreen(
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val themeColors = VgmTheme.colors
-    val reduceMotion = VgmTheme.reduceMotion
     val colors = rememberDynamicNowPlayingColors(
         albumArtUri = currentSong.albumArtUri,
         enabled = dynamicAlbumArtColors
@@ -130,13 +121,6 @@ fun NowPlayingScreen(
 
     var showSleepTimerSheet by rememberSaveable { mutableStateOf(false) }
     var showAudioOutputDialog by rememberSaveable { mutableStateOf(false) }
-    var showFullLyrics by rememberSaveable { mutableStateOf(false) }
-    var songLyrics by remember(currentSong.id) { mutableStateOf<SongLyrics>(SongLyrics.Loading) }
-
-    LaunchedEffect(currentSong.id) {
-        songLyrics = SongLyrics.Loading
-        songLyrics = onLoadLyrics(currentSong)
-    }
 
     LaunchedEffect(externalSnackbarMessage) {
         val msg = externalSnackbarMessage ?: return@LaunchedEffect
@@ -311,14 +295,6 @@ fun NowPlayingScreen(
                                 playbackPositionMsFlow = playbackPositionMsFlow,
                                 modifier = Modifier.fillMaxWidth()
                             )
-
-                            LyricsPreviewCard(
-                                lyrics = songLyrics,
-                                fallbackPositionMs = playerState.positionMs,
-                                playbackPositionMsFlow = playbackPositionMsFlow,
-                                onClick = { showFullLyrics = true },
-                                modifier = Modifier.fillMaxWidth()
-                            )
                         }
                     }
                 }
@@ -408,16 +384,6 @@ fun NowPlayingScreen(
                     )
 
                     Spacer(modifier = Modifier.height(VgmSpacing.Lg))
-
-                    LyricsPreviewCard(
-                        lyrics = songLyrics,
-                        fallbackPositionMs = playerState.positionMs,
-                        playbackPositionMsFlow = playbackPositionMsFlow,
-                        onClick = { showFullLyrics = true },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Spacer(modifier = Modifier.height(VgmSpacing.Lg))
                 }
             }
         }
@@ -434,37 +400,6 @@ fun NowPlayingScreen(
                 containerColor = themeColors.snackbarBackground,
                 contentColor = themeColors.snackbarContent,
                 actionColor = colors.accent
-            )
-        }
-
-        AnimatedVisibility(
-            visible = showFullLyrics,
-            enter = slideInVertically(
-                animationSpec = VgmMotion.sheetSpring(reduceMotion),
-                initialOffsetY = { it }
-            ) + fadeIn(animationSpec = VgmMotion.standardTween(reduceMotion)),
-            exit = slideOutVertically(
-                animationSpec = VgmMotion.standardTween(reduceMotion),
-                targetOffsetY = { it }
-            ) + fadeOut(animationSpec = VgmMotion.fastTween(reduceMotion))
-        ) {
-            FullLyricsSheet(
-                song = currentSong,
-                playerState = playerState,
-                lyrics = songLyrics,
-                paletteColors = colors,
-                onClose = { showFullLyrics = false },
-                onSeekTo = onSeekTo,
-                onTogglePlayPause = onTogglePlayPause,
-                onPrevious = {
-                    slideDirection = -1
-                    onPrevious()
-                },
-                onNext = {
-                    slideDirection = 1
-                    onNext()
-                },
-                playbackPositionMsFlow = playbackPositionMsFlow
             )
         }
     }

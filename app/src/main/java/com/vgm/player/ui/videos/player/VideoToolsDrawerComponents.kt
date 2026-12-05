@@ -1,7 +1,6 @@
 package com.vgm.player.ui.videos.player
 
 import android.view.HapticFeedbackConstants
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,7 +18,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Brightness6
 import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -57,8 +55,6 @@ internal data class VideoToolTile(
     val onClick: () -> Unit
 )
 
-internal val TileSurfaceColor = Color(0xD9161616)
-
 @Composable
 internal fun VideoToolsBrightnessVolumeGroup(
     brightnessFraction: Float,
@@ -70,9 +66,7 @@ internal fun VideoToolsBrightnessVolumeGroup(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(VgmShapes.Medium)
-            .background(TileSurfaceColor)
-            .padding(horizontal = VgmSpacing.Md, vertical = VgmSpacing.Sm),
+            .padding(horizontal = VgmSpacing.Xs, vertical = VgmSpacing.Xs),
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Row(
@@ -80,10 +74,10 @@ internal fun VideoToolsBrightnessVolumeGroup(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(VgmSpacing.Sm)
         ) {
-            Icon(
+            ShadowedVideoIcon(
                 imageVector = Icons.Rounded.Brightness6,
                 contentDescription = stringResource(R.string.video_tools_brightness),
-                tint = Color.White.copy(alpha = 0.85f),
+                tint = Color.White,
                 modifier = Modifier.size(VgmIconSize.Compact)
             )
             Slider(
@@ -93,7 +87,7 @@ internal fun VideoToolsBrightnessVolumeGroup(
                 colors = SliderDefaults.colors(
                     thumbColor = activeGreen,
                     activeTrackColor = activeGreen,
-                    inactiveTrackColor = Color.White.copy(alpha = 0.22f)
+                    inactiveTrackColor = Color.White.copy(alpha = 0.28f)
                 ),
                 modifier = Modifier
                     .weight(1f)
@@ -101,8 +95,8 @@ internal fun VideoToolsBrightnessVolumeGroup(
             )
             Text(
                 text = "${(brightnessFraction * 100f).roundToInt().coerceIn(1, 100)}%",
-                style = VgmTextStyles.TabularBadge,
-                color = Color.White.copy(alpha = 0.70f),
+                style = VgmTextStyles.TabularBadge.copy(shadow = VideoControlTextShadow),
+                color = Color.White,
                 modifier = Modifier.width(34.dp),
                 textAlign = TextAlign.End
             )
@@ -113,10 +107,10 @@ internal fun VideoToolsBrightnessVolumeGroup(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(VgmSpacing.Sm)
         ) {
-            Icon(
+            ShadowedVideoIcon(
                 imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
                 contentDescription = stringResource(R.string.video_tools_volume),
-                tint = Color.White.copy(alpha = 0.85f),
+                tint = Color.White,
                 modifier = Modifier.size(VgmIconSize.Compact)
             )
             Slider(
@@ -126,7 +120,7 @@ internal fun VideoToolsBrightnessVolumeGroup(
                 colors = SliderDefaults.colors(
                     thumbColor = activeGreen,
                     activeTrackColor = activeGreen,
-                    inactiveTrackColor = Color.White.copy(alpha = 0.22f)
+                    inactiveTrackColor = Color.White.copy(alpha = 0.28f)
                 ),
                 modifier = Modifier
                     .weight(1f)
@@ -134,8 +128,8 @@ internal fun VideoToolsBrightnessVolumeGroup(
             )
             Text(
                 text = "${(volumeFraction * 100f).roundToInt().coerceIn(0, 100)}%",
-                style = VgmTextStyles.TabularBadge,
-                color = Color.White.copy(alpha = 0.70f),
+                style = VgmTextStyles.TabularBadge.copy(shadow = VideoControlTextShadow),
+                color = Color.White,
                 modifier = Modifier.width(34.dp),
                 textAlign = TextAlign.End
             )
@@ -165,9 +159,7 @@ internal fun VideoToolsDecoderEngineGroup(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(VgmShapes.Medium)
-            .background(TileSurfaceColor)
-            .padding(horizontal = VgmSpacing.Md, vertical = VgmSpacing.Sm),
+            .padding(horizontal = VgmSpacing.Xs, vertical = VgmSpacing.Xs),
         verticalArrangement = Arrangement.spacedBy(VgmSpacing.Xs)
     ) {
         Row(
@@ -179,33 +171,30 @@ internal fun VideoToolsDecoderEngineGroup(
         ) {
             Text(
                 text = stringResource(R.string.video_player_decoder_label),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(shadow = VideoControlTextShadow),
                 color = Color.White
             )
 
-            Row(horizontalArrangement = Arrangement.spacedBy(VgmSpacing.Sm)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(VgmSpacing.Xs)) {
                 VideoDecoderMode.entries.forEach { mode ->
                     val selected = mode == decoderMode
                     Box(
                         modifier = Modifier
-                            .defaultMinSize(minWidth = 44.dp, minHeight = 32.dp)
+                            .defaultMinSize(minWidth = VgmIconSize.TouchTarget, minHeight = VgmIconSize.TouchTarget)
                             .clip(CircleShape)
-                            .background(
-                                if (selected) activeGreen else Color.White.copy(alpha = 0.12f)
-                            )
                             .clickable {
                                 view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                 onSelectDecoder(mode)
                             }
-                            .padding(horizontal = VgmSpacing.Md, vertical = 6.dp)
+                            .padding(horizontal = VgmSpacing.Sm, vertical = 6.dp)
                             .testTag("video_tools_decoder_${mode.key}"),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = stringResource(decoderShortLabelRes(mode)),
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelMedium.copy(shadow = VideoControlTextShadow),
                             fontWeight = FontWeight.SemiBold,
-                            color = if (selected) Color(0xFF001A08) else Color.White.copy(alpha = 0.78f),
+                            color = if (selected) activeGreen else Color.White,
                             maxLines = 1
                         )
                     }
@@ -217,10 +206,12 @@ internal fun VideoToolsDecoderEngineGroup(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = VgmIconSize.TouchTarget)
+                .clip(VgmShapes.Medium)
                 .clickable {
                     onDismiss()
                     onSwitchEngine()
                 }
+                .padding(vertical = VgmSpacing.Xs)
                 .testTag("video_tools_switch_engine"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
@@ -228,15 +219,15 @@ internal fun VideoToolsDecoderEngineGroup(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(R.string.video_tools_play_with_other_engine),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(shadow = VideoControlTextShadow),
                     color = Color.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = "${stringResource(R.string.video_tools_engine_label)}: $currentEngineLabel",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.65f),
+                    style = MaterialTheme.typography.bodySmall.copy(shadow = VideoControlTextShadow),
+                    color = Color.White.copy(alpha = 0.78f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -245,7 +236,7 @@ internal fun VideoToolsDecoderEngineGroup(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(VgmSpacing.Xs)
             ) {
-                Icon(
+                ShadowedVideoIcon(
                     imageVector = Icons.Rounded.SwapHoriz,
                     contentDescription = null,
                     tint = activeGreen,
@@ -253,7 +244,7 @@ internal fun VideoToolsDecoderEngineGroup(
                 )
                 Text(
                     text = otherEngineLabel,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelLarge.copy(shadow = VideoControlTextShadow),
                     fontWeight = FontWeight.SemiBold,
                     color = activeGreen
                 )
@@ -299,11 +290,6 @@ private fun ToolTileButton(
     activeGreen: Color,
     modifier: Modifier = Modifier
 ) {
-    val tileBackground = if (item.active) {
-        activeGreen.copy(alpha = 0.22f)
-    } else {
-        TileSurfaceColor
-    }
     val iconTint = when {
         item.active -> activeGreen
         item.enabled -> Color.White
@@ -311,7 +297,7 @@ private fun ToolTileButton(
     }
     val labelTint = when {
         item.active -> activeGreen
-        item.enabled -> Color.White.copy(alpha = 0.72f)
+        item.enabled -> Color.White
         else -> Color.White.copy(alpha = 0.36f)
     }
 
@@ -319,14 +305,13 @@ private fun ToolTileButton(
         modifier = modifier
             .defaultMinSize(minWidth = VgmIconSize.TouchTarget, minHeight = 72.dp)
             .clip(VgmShapes.Medium)
-            .background(tileBackground)
             .vgmPressClickable(enabled = item.enabled, pressedScale = 0.96f, onClick = item.onClick)
             .padding(horizontal = VgmSpacing.Xs, vertical = 10.dp)
             .testTag(item.testTag),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(
+        ShadowedVideoIcon(
             imageVector = item.icon,
             contentDescription = item.label,
             tint = iconTint,
@@ -338,7 +323,8 @@ private fun ToolTileButton(
             style = MaterialTheme.typography.labelSmall.copy(
                 fontSize = 11.sp,
                 lineHeight = 13.sp,
-                fontWeight = if (item.active) FontWeight.SemiBold else FontWeight.Normal
+                fontWeight = if (item.active) FontWeight.SemiBold else FontWeight.Medium,
+                shadow = VideoControlTextShadow
             ),
             color = labelTint,
             textAlign = TextAlign.Center,

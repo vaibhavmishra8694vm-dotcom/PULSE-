@@ -8,12 +8,11 @@ import java.nio.charset.Charset
 
 /**
  * Bounded stream and file reading helpers to prevent memory exhaustion or oversized
- * sidecar subtitle/lyrics payloads from destabilizing the app.
+ * sidecar subtitle payloads from destabilizing the app.
  */
 object BoundedFileReader {
 
     const val MAX_SUBTITLE_BYTES: Int = 5 * 1024 * 1024 // 5 MB
-    const val MAX_LYRICS_BYTES: Int = 2 * 1024 * 1024   // 2 MB
 
     private const val BUFFER_SIZE: Int = 8 * 1024
 

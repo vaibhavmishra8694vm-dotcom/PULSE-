@@ -40,7 +40,7 @@ val LocalGlassBlurIntensity = compositionLocalOf { BlurIntensity.MEDIUM }
  * Clean flat full-screen background canvas:
  * - Pure pitch black (#000000) in Dark mode, pure crisp white (#FFFFFF) in Light mode.
  * - Zero bluish/teal/violet radial glow circles.
- * - When an explicit album-art dynamic tint color is supplied (NowPlaying / FullLyrics),
+ * - When an explicit album-art dynamic tint color is supplied (NowPlaying),
  *   applies a subtle top-down wash fading cleanly into the flat background.
  */
 @Composable

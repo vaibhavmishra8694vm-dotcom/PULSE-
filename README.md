@@ -6,7 +6,7 @@ An offline-first local music and video player for Android built with Kotlin, Jet
 
 - **Offline Music & Video Library**: Scans local audio and video files via `MediaStore` with debounced `ContentObserver` sync, pull-to-refresh, folder browsing, search, and partial media permission support on Android 14+.
 - **Hybrid Video Engine (ExoPlayer + libVLC)**: Uses Media3 ExoPlayer by default for hardware-accelerated playback and automatically falls back to `libVLC` for containers, codecs, or streams ExoPlayer cannot decode (with manual engine override in Settings and the player). Includes PiP, background audio mode, gesture controls, subtitle/audio tracks, speed & A-B repeat, and video trash/recycle bin.
-- **Music Playback & Audio Tools**: Foreground `MediaSessionService` with notification/lock-screen controls, headset/Bluetooth media keys, audio focus ducking, pause on unplug, queue/position restoration without auto-play, 5-band Equalizer + Bass Boost, crossfade/gapless playback, synced `.lrc` & embedded lyrics, playlists, favorites, and sleep timer.
+- **Music Playback & Audio Tools**: Foreground `MediaSessionService` with notification/lock-screen controls, headset/Bluetooth media keys, audio focus ducking, pause on unplug, queue/position restoration without auto-play, 5-band Equalizer + Bass Boost, crossfade/gapless playback, playlists, favorites, and sleep timer.
 - **Network Streams (User-Entered URLs Only)**: The app stays offline by default and only opens network connections for stream URLs explicitly entered by the user (HTTPS, RTSP, RTMP, MMS; optional cleartext HTTP opt-in in Settings).
 
 ## Tech Stack
@@ -44,3 +44,10 @@ On every push to `main`, pull request to `main`, or manual dispatch, the workflo
 3. Runs `:app:testDebugUnitTest` and uploads the test report artifact.
 4. Builds both `app-debug.apk` and `app-release.apk` (minified with R8), renames them to `VGM-Player-v1.0.<run_number>-{debug,release}.apk`, and uploads both as workflow artifacts.
 5. Publishes a GitHub Release tagged `v1.0.<run_number>` with both APKs attached on pushes to `main`.
+
+## Pending dependency updates
+
+The following updates require a newer Gradle binary (`9.5.0` / `9.6.0`) than the preinstalled `Gradle 9.3.1` available in the current build container, so they were held back to keep local and CI builds green:
+
+- **Gradle / AGP / Kotlin / `compileSdk 37.1`**: AGP `9.3+` / `9.4.x` (requires Gradle `9.5.0` / `9.6.0`), Kotlin `2.3+`, and `compileSdk 37.1` (currently on AGP `9.1.1`, Gradle `9.3.1`, Kotlin `2.2.10`, KSP `2.3.15`, `compileSdk 37`, `targetSdk 36`, Java/Kotlin bytecode target `17`).
+- **Jetpack Compose BOM**: `2026.11.01` (Compose `1.13.x` / Material 3 `1.5.0`) requires `compileSdk 37.1` and AGP `9.3+`; currently on `2026.09.00` (Compose `1.12.x`, latest stable Compose BOM compatible with `compileSdk 37` and AGP `9.1.1`).

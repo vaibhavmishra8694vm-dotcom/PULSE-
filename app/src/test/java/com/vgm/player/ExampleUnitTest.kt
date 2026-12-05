@@ -7,8 +7,6 @@ import com.vgm.player.data.local.PlaybackSnapshotEntity
 import com.vgm.player.data.local.QueueDao
 import com.vgm.player.data.local.QueueItemEntity
 import com.vgm.player.data.local.toEntity
-import com.vgm.player.data.lyrics.LocalLyricsLoader
-import com.vgm.player.data.lyrics.LrcParser
 import com.vgm.player.data.preferences.SettingsPreferencesRepository
 import com.vgm.player.data.preferences.SortPreferencesRepository
 import com.vgm.player.data.repository.ListeningHistoryRepository
@@ -27,7 +25,6 @@ import com.vgm.player.domain.model.RepeatMode
 import com.vgm.player.domain.model.SleepTimerMode
 import com.vgm.player.domain.model.SleepTimerState
 import com.vgm.player.domain.model.Song
-import com.vgm.player.domain.model.SongLyrics
 import com.vgm.player.domain.model.SortOption
 import com.vgm.player.domain.repository.SongRepository
 import com.vgm.player.player.AudioOutputCategory
@@ -42,6 +39,7 @@ import com.vgm.player.ui.library.buildQuickAccessSongs
 import com.vgm.player.data.preferences.VideoPreferences
 import com.vgm.player.data.preferences.VideoPreferencesRepository
 import com.vgm.player.domain.model.AbRepeatState
+import com.vgm.player.domain.model.LONG_PRESS_REWIND_MIN_SEEK_GAP_MS
 import com.vgm.player.domain.model.LONG_PRESS_REWIND_STEP_INTERVAL_MS
 import com.vgm.player.domain.model.MIN_AB_REPEAT_SPAN_MS
 import com.vgm.player.domain.model.SubtitleDelayShifter
@@ -64,6 +62,7 @@ import com.vgm.player.domain.model.resolveResumePositionMs
 import com.vgm.player.domain.model.sanitizeLongPressSpeed
 import com.vgm.player.domain.model.selectNextVideoIndex
 import com.vgm.player.domain.model.selectPreviousVideoIndex
+import com.vgm.player.domain.model.shouldMuteLongPressFastForward
 import com.vgm.player.domain.repository.VideoRepository
 import com.vgm.player.ui.player.MiniPlayerFallbackColor
 import com.vgm.player.ui.player.calculateContrastingOnColor
@@ -87,8 +86,6 @@ import com.vgm.player.ui.videos.player.engine.resolveInitialEngineForVideo
 import com.vgm.player.ui.videos.player.engine.resolveVideoEngineType
 import com.vgm.player.ui.videos.filterRecentVideos
 import com.vgm.player.ui.videos.sortVideos
-import java.io.ByteArrayOutputStream
-import java.nio.charset.StandardCharsets
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -654,95 +651,6 @@ class ExampleUnitTest {
         )
         assertTrue(lightPalette.backgroundTop.luminance() > 0.65f)
         assertEquals(lightBg, lightPalette.backgroundBottom)
-    }
-
-    @Test
-    fun lrcParser_parsesSyncedMultiTimestampsOffsetAndFindsActiveLine() {
-        val raw = """
-            [ar:Koji Kondo]
-            [offset:500]
-            [00:05.00]First line
-            [00:10.50][00:25.00]Chorus line
-            [00:15.00]Middle verse
-        """.trimIndent()
-
-        val parsed = LrcParser.parse(raw, sourceLabel = ".lrc file")
-        assertTrue(parsed is SongLyrics.Synced)
-        val synced = parsed as SongLyrics.Synced
-        assertEquals(4, synced.lines.size)
-        // Offset 500ms shifts [00:05.00] -> 4500ms
-        assertEquals(4_500L, synced.lines[0].timestampMs)
-        assertEquals("First line", synced.lines[0].text)
-        assertEquals(10_000L, synced.lines[1].timestampMs)
-        assertEquals("Chorus line", synced.lines[1].text)
-        assertEquals(14_500L, synced.lines[2].timestampMs)
-        assertEquals("Middle verse", synced.lines[2].text)
-        assertEquals(24_500L, synced.lines[3].timestampMs)
-        assertEquals("Chorus line", synced.lines[3].text)
-
-        assertEquals(-1, LrcParser.findActiveLineIndex(synced.lines, 1_000L))
-        assertEquals(0, LrcParser.findActiveLineIndex(synced.lines, 4_500L))
-        assertEquals(1, LrcParser.findActiveLineIndex(synced.lines, 12_000L))
-        assertEquals(3, LrcParser.findActiveLineIndex(synced.lines, 30_000L))
-    }
-
-    @Test
-    fun lrcParser_fallsBackToPlainTextAndHandlesBlank() {
-        val plain = LrcParser.parse("Line one\nLine two", sourceLabel = "Embedded tag")
-        assertTrue(plain is SongLyrics.Plain)
-        assertEquals("Line one\nLine two", (plain as SongLyrics.Plain).text)
-
-        assertEquals(SongLyrics.None, LrcParser.parse("   \n  ", sourceLabel = ".lrc file"))
-    }
-
-    @Test
-    fun localLyricsLoader_parsesId3v2FlacAndMp4EmbeddedLyrics() {
-        // ID3v2.3 USLT frame
-        val usltPayload = byteArrayOf(3) + // UTF-8
-            "eng".toByteArray(StandardCharsets.US_ASCII) +
-            byteArrayOf(0) + // empty descriptor
-            "Hello from ID3".toByteArray(StandardCharsets.UTF_8)
-        val id3Frame = "USLT".toByteArray(StandardCharsets.US_ASCII) +
-            bigEndianBytes(usltPayload.size) +
-            byteArrayOf(0, 0) +
-            usltPayload
-        val id3Tag = "ID3".toByteArray(StandardCharsets.US_ASCII) +
-            byteArrayOf(3, 0, 0) +
-            syncSafeBytes(id3Frame.size) +
-            id3Frame
-        assertEquals("Hello from ID3", LocalLyricsLoader.parseId3v2Lyrics(id3Tag))
-
-        // FLAC Vorbis comment block (type 4 + isLast 0x80 => 0x84)
-        val vendor = "VGM".toByteArray(StandardCharsets.US_ASCII)
-        val comment = "LYRICS=Hello from FLAC".toByteArray(StandardCharsets.UTF_8)
-        val vorbisBlock = ByteArrayOutputStream().apply {
-            write(littleEndianBytes(vendor.size))
-            write(vendor)
-            write(littleEndianBytes(1))
-            write(littleEndianBytes(comment.size))
-            write(comment)
-        }.toByteArray()
-        val flacHeader = "fLaC".toByteArray(StandardCharsets.US_ASCII) +
-            byteArrayOf(
-                0x84.toByte(),
-                ((vorbisBlock.size shr 16) and 0xFF).toByte(),
-                ((vorbisBlock.size shr 8) and 0xFF).toByte(),
-                (vorbisBlock.size and 0xFF).toByte()
-            ) + vorbisBlock
-        assertEquals("Hello from FLAC", LocalLyricsLoader.parseFlacLyrics(flacHeader))
-
-        // MP4 ©lyr + data atom
-        val lyricBytes = "Hello from MP4".toByteArray(StandardCharsets.UTF_8)
-        val dataSize = 16 + lyricBytes.size
-        val mp4Bytes = ByteArrayOutputStream().apply {
-            write(bigEndianBytes(8 + dataSize))
-            write(byteArrayOf(0xA9.toByte(), 'l'.code.toByte(), 'y'.code.toByte(), 'r'.code.toByte()))
-            write(bigEndianBytes(dataSize))
-            write("data".toByteArray(StandardCharsets.US_ASCII))
-            write(ByteArray(8))
-            write(lyricBytes)
-        }.toByteArray()
-        assertEquals("Hello from MP4", LocalLyricsLoader.parseMp4Lyrics(mp4Bytes))
     }
 
     @Test
@@ -1921,6 +1829,27 @@ class ExampleUnitTest {
         assertEquals(0L, pos)
         pos = calculateRewindStepPositionMs(pos, speedMultiplier = 4f) // still 0ms
         assertEquals(0L, pos)
+
+        // Adaptive elapsed-time steps keep visible speed constant when seek latency varies
+        assertEquals(80L, LONG_PRESS_REWIND_MIN_SEEK_GAP_MS)
+        assertEquals(
+            9_840L,
+            calculateRewindStepPositionMs(10_000L, speedMultiplier = 2f, stepIntervalMs = 80L)
+        )
+        assertEquals(
+            9_400L,
+            calculateRewindStepPositionMs(10_000L, speedMultiplier = 4f, stepIntervalMs = 150L)
+        )
+        assertEquals(
+            8_000L,
+            calculateRewindStepPositionMs(10_000L, speedMultiplier = 8f, stepIntervalMs = 250L)
+        )
+
+        // Fast-forward mutes audio at 4x and 8x to prevent crackling, while keeping 2x audible
+        assertFalse(shouldMuteLongPressFastForward(1.0f))
+        assertFalse(shouldMuteLongPressFastForward(2.0f))
+        assertTrue(shouldMuteLongPressFastForward(4.0f))
+        assertTrue(shouldMuteLongPressFastForward(8.0f))
     }
 
     @Test
@@ -2242,25 +2171,4 @@ class ExampleUnitTest {
         // Primary MediaStore.Video record (with duration & resolution) wins over duplicate Files record
         assertEquals(120_000L, merged[1].durationMs)
     }
-
-    private fun bigEndianBytes(value: Int): ByteArray = byteArrayOf(
-        ((value shr 24) and 0xFF).toByte(),
-        ((value shr 16) and 0xFF).toByte(),
-        ((value shr 8) and 0xFF).toByte(),
-        (value and 0xFF).toByte()
-    )
-
-    private fun littleEndianBytes(value: Int): ByteArray = byteArrayOf(
-        (value and 0xFF).toByte(),
-        ((value shr 8) and 0xFF).toByte(),
-        ((value shr 16) and 0xFF).toByte(),
-        ((value shr 24) and 0xFF).toByte()
-    )
-
-    private fun syncSafeBytes(value: Int): ByteArray = byteArrayOf(
-        ((value shr 21) and 0x7F).toByte(),
-        ((value shr 14) and 0x7F).toByte(),
-        ((value shr 7) and 0x7F).toByte(),
-        (value and 0x7F).toByte()
-    )
 }

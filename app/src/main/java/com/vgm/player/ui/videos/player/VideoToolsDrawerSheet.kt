@@ -43,7 +43,6 @@ import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.StayCurrentLandscape
 import androidx.compose.material.icons.rounded.StayCurrentPortrait
 import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -74,8 +73,8 @@ import com.vgm.player.ui.theme.VgmSpacing
 import com.vgm.player.ui.videos.player.engine.EngineType
 
 /**
- * Minimalist transparent right-side overlay tools drawer for VideoPlayerScreen.
- * Zero dividers, clean 12 dp #161616 tiles in compact 4-column grids, 70% white labels,
+ * Minimalist right-side overlay tools drawer for VideoPlayerScreen.
+ * Zero dividers, transparent icon+label tiles in compact 4-column grids over a dark gradient panel,
  * and accent green strictly for active toggles.
  */
 @Composable
@@ -386,8 +385,8 @@ fun VideoToolsDrawerSheet(
             Column(verticalArrangement = Arrangement.spacedBy(VgmSpacing.Sm)) {
                 Text(
                     text = stringResource(R.string.video_tools_section_play_option),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color.White.copy(alpha = 0.70f),
+                    style = MaterialTheme.typography.labelMedium.copy(shadow = VideoControlTextShadow),
+                    color = Color.White.copy(alpha = 0.80f),
                     modifier = Modifier.padding(horizontal = VgmSpacing.Xs)
                 )
                 FourColumnTileGrid(
@@ -396,13 +395,12 @@ fun VideoToolsDrawerSheet(
                 )
             }
 
-            // Repeat mode tile row
+            // Repeat mode row (transparent with ripple)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = VgmIconSize.TouchTarget)
                     .clip(VgmShapes.Medium)
-                    .background(TileSurfaceColor)
                     .vgmPressClickable(pressedScale = 0.98f) {
                         if (onOpenRepeatMode != null) {
                             onOpenRepeatMode()
@@ -412,14 +410,14 @@ fun VideoToolsDrawerSheet(
                             onSelectRepeatMode(entries[nextIdx])
                         }
                     }
-                    .padding(horizontal = VgmSpacing.Md, vertical = VgmSpacing.Sm)
+                    .padding(horizontal = VgmSpacing.Xs, vertical = VgmSpacing.Sm)
                     .testTag("video_tools_repeat_row"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
                     text = stringResource(R.string.video_tools_section_repeat),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(shadow = VideoControlTextShadow),
                     color = Color.White
                 )
                 Row(
@@ -428,14 +426,14 @@ fun VideoToolsDrawerSheet(
                 ) {
                     Text(
                         text = stringResource(repeatModeLabelRes(repeatMode)),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (repeatMode != VideoRepeatMode.ORDER) activeGreen else Color.White.copy(alpha = 0.70f),
+                        style = MaterialTheme.typography.labelLarge.copy(shadow = VideoControlTextShadow),
+                        color = if (repeatMode != VideoRepeatMode.ORDER) activeGreen else Color.White,
                         modifier = Modifier.testTag("video_tools_repeat_${repeatMode.key}")
                     )
-                    Icon(
+                    ShadowedVideoIcon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                         contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.60f),
+                        tint = Color.White,
                         modifier = Modifier.size(VgmIconSize.Compact)
                     )
                 }

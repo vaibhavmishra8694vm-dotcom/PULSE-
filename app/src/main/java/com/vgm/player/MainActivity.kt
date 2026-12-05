@@ -55,7 +55,6 @@ class MainActivity : ComponentActivity() {
                 songRepository = appContainer.songRepository,
                 sortPreferencesRepository = appContainer.sortPreferencesRepository,
                 playerController = appContainer.playerController,
-                lyricsLoader = appContainer.localLyricsLoader,
                 settingsPreferencesRepository = appContainer.settingsPreferencesRepository,
                 listeningHistoryRepository = appContainer.listeningHistoryRepository,
                 searchHistoryRepository = appContainer.searchHistoryRepository,

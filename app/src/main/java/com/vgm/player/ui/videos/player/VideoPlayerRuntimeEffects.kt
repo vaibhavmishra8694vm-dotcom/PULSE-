@@ -13,7 +13,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import com.vgm.player.domain.model.LONG_PRESS_REWIND_STEP_INTERVAL_MS
+import com.vgm.player.domain.model.LONG_PRESS_REWIND_MIN_SEEK_GAP_MS
 import com.vgm.player.domain.model.LongPressSeekDirection
 import com.vgm.player.domain.model.VideoOrientationMode
 import com.vgm.player.domain.model.calculateRewindStepPositionMs
@@ -23,6 +23,7 @@ import com.vgm.player.domain.model.resolveAbRepeatJumpTargetMs
 import com.vgm.player.domain.model.resolveLongPressSpeed
 import com.vgm.player.domain.model.selectNextVideoIndex
 import com.vgm.player.domain.model.selectPreviousVideoIndex
+import com.vgm.player.domain.model.shouldMuteLongPressFastForward
 import com.vgm.player.player.VideoBackgroundSessionBridge
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -68,7 +69,7 @@ internal fun VideoPlayerRuntimeEffects(
             while (isActive) {
                 val pos = engine.currentPositionMs
                 val dur = engine.durationMs
-                if (!state.isSeekBarDragging) {
+                if (!state.isSeekBarDragging && state.activeLongPressDirection != LongPressSeekDirection.REWIND) {
                     state.positionMs = pos
                 }
                 if (dur > 0L) {
@@ -161,59 +162,98 @@ internal fun VideoPlayerRuntimeEffects(
         }
     }
 
-    // Long-press fast-forward (right half) and stepped rewind (left half)
+    // Long-press fast-forward (right half) and adaptive smooth rewind (left half)
     LaunchedEffect(state.activeLongPressDirection, engine) {
         val direction = state.activeLongPressDirection ?: return@LaunchedEffect
         val startedAtMs = SystemClock.elapsedRealtime()
         when (direction) {
             LongPressSeekDirection.FAST_FORWARD -> {
-                var appliedSpeed = resolveLongPressSpeed(
-                    configuredMaxSpeed = state.configuredLongPressSpeed,
-                    rampUpEnabled = state.longPressRampUp,
-                    heldDurationMs = 0L
-                )
-                state.onPauseMusicPlayer()
-                engine.setSpeed(appliedSpeed)
-                engine.play()
-                state.gestureFeedback = VideoGestureFeedback.LongPressFastForward(appliedSpeed)
-                while (isActive) {
-                    delay(150L)
-                    val heldMs = SystemClock.elapsedRealtime() - startedAtMs
-                    val targetSpeed = resolveLongPressSpeed(
+                try {
+                    var appliedSpeed = resolveLongPressSpeed(
                         configuredMaxSpeed = state.configuredLongPressSpeed,
                         rampUpEnabled = state.longPressRampUp,
-                        heldDurationMs = heldMs
+                        heldDurationMs = 0L
                     )
-                    if (targetSpeed != appliedSpeed) {
-                        appliedSpeed = targetSpeed
-                        engine.setSpeed(appliedSpeed)
-                        state.gestureFeedback = VideoGestureFeedback.LongPressFastForward(appliedSpeed)
+                    state.onPauseMusicPlayer()
+                    engine.setMuted(state.isMuted || shouldMuteLongPressFastForward(appliedSpeed))
+                    engine.setSpeed(appliedSpeed)
+                    engine.play()
+                    state.gestureFeedback = VideoGestureFeedback.LongPressFastForward(appliedSpeed)
+                    while (isActive) {
+                        delay(150L)
+                        val heldMs = SystemClock.elapsedRealtime() - startedAtMs
+                        val targetSpeed = resolveLongPressSpeed(
+                            configuredMaxSpeed = state.configuredLongPressSpeed,
+                            rampUpEnabled = state.longPressRampUp,
+                            heldDurationMs = heldMs
+                        )
+                        if (targetSpeed != appliedSpeed) {
+                            appliedSpeed = targetSpeed
+                            engine.setMuted(state.isMuted || shouldMuteLongPressFastForward(appliedSpeed))
+                            engine.setSpeed(appliedSpeed)
+                            state.gestureFeedback = VideoGestureFeedback.LongPressFastForward(appliedSpeed)
+                        }
                     }
+                } finally {
+                    engine.setMuted(state.isMuted)
+                    engine.setSpeed(state.preLongPressSpeed)
                 }
             }
 
             LongPressSeekDirection.REWIND -> {
+                var rewindPosMs = engine.currentPositionMs.coerceAtLeast(0L)
+                state.lastLongPressRewindPosMs = rewindPosMs
                 engine.pause()
-                var rewindPosMs = engine.currentPositionMs
-                while (isActive) {
-                    val heldMs = SystemClock.elapsedRealtime() - startedAtMs
-                    val targetSpeed = resolveLongPressSpeed(
-                        configuredMaxSpeed = state.configuredLongPressSpeed,
-                        rampUpEnabled = state.longPressRampUp,
-                        heldDurationMs = heldMs
-                    )
-                    state.gestureFeedback = VideoGestureFeedback.LongPressRewind(targetSpeed)
-                    val nextPos = calculateRewindStepPositionMs(
-                        currentPositionMs = rewindPosMs,
-                        speedMultiplier = targetSpeed,
-                        stepIntervalMs = LONG_PRESS_REWIND_STEP_INTERVAL_MS
-                    )
-                    if (nextPos != rewindPosMs) {
+                engine.setMuted(true)
+                engine.setFastSeekMode(true)
+                try {
+                    var lastTickMs = SystemClock.elapsedRealtime()
+                    while (isActive && rewindPosMs > 0L) {
+                        val loopStartMs = SystemClock.elapsedRealtime()
+                        val initialTargetSpeed = resolveLongPressSpeed(
+                            configuredMaxSpeed = state.configuredLongPressSpeed,
+                            rampUpEnabled = state.longPressRampUp,
+                            heldDurationMs = loopStartMs - startedAtMs
+                        )
+                        state.gestureFeedback = VideoGestureFeedback.LongPressRewind(initialTargetSpeed)
+
+                        val elapsedSinceLastTick = (loopStartMs - lastTickMs).coerceAtLeast(0L)
+                        if (elapsedSinceLastTick < LONG_PRESS_REWIND_MIN_SEEK_GAP_MS) {
+                            delay(LONG_PRESS_REWIND_MIN_SEEK_GAP_MS - elapsedSinceLastTick)
+                        }
+                        if (!isActive) break
+
+                        val seekStartMs = SystemClock.elapsedRealtime()
+                        val realElapsedMs = (seekStartMs - lastTickMs).coerceAtLeast(1L)
+                        lastTickMs = seekStartMs
+
+                        val targetSpeed = resolveLongPressSpeed(
+                            configuredMaxSpeed = state.configuredLongPressSpeed,
+                            rampUpEnabled = state.longPressRampUp,
+                            heldDurationMs = seekStartMs - startedAtMs
+                        )
+                        state.gestureFeedback = VideoGestureFeedback.LongPressRewind(targetSpeed)
+
+                        val nextPos = calculateRewindStepPositionMs(
+                            currentPositionMs = rewindPosMs,
+                            speedMultiplier = targetSpeed,
+                            stepIntervalMs = realElapsedMs
+                        )
                         rewindPosMs = nextPos
-                        engine.seekTo(nextPos)
+                        state.lastLongPressRewindPosMs = nextPos
                         state.positionMs = nextPos
+
+                        // Issue one seek and await completion before issuing the next (never queue seeks)
+                        engine.seekToAndAwaitComplete(nextPos)
+
+                        if (nextPos <= 0L) {
+                            break
+                        }
                     }
-                    delay(LONG_PRESS_REWIND_STEP_INTERVAL_MS)
+                } finally {
+                    engine.setFastSeekMode(false)
+                    engine.setMuted(state.isMuted)
+                    engine.setSpeed(state.preLongPressSpeed)
                 }
             }
         }
