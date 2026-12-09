@@ -56,9 +56,11 @@ class VideoRepositoryImpl(
         videoDao.getVideoCount()
     }
 
-    override suspend fun rescanDeviceVideos(): Int = withContext(Dispatchers.IO) {
+    override suspend fun rescanDeviceVideos(): Int = rescanDeviceVideos(forceRescan = false)
+
+    override suspend fun rescanDeviceVideos(forceRescan: Boolean): Int = withContext(Dispatchers.IO) {
         val currentGeneration = appContext?.let { MediaStoreAudioScanner.getExternalMediaGeneration(it) }
-        if (currentGeneration != null && currentGeneration == lastSyncedGeneration) {
+        if (!forceRescan && currentGeneration != null && currentGeneration == lastSyncedGeneration) {
             val cachedCount = videoDao.getVideoCount()
             if (cachedCount > 0) {
                 return@withContext cachedCount
@@ -104,7 +106,9 @@ class VideoRepositoryImpl(
                 trashedVideoIds = trashedIds
             )
             if (orphanFavoriteIds.isNotEmpty()) {
-                videoDao.deleteFavoritesByVideoIds(orphanFavoriteIds)
+                orphanFavoriteIds.chunked(500).forEach { chunk ->
+                    videoDao.deleteFavoritesByVideoIds(chunk)
+                }
             }
 
             val storedHistoryIds = videoDao.getAllHistoryVideoIds()
@@ -114,7 +118,9 @@ class VideoRepositoryImpl(
                 trashedVideoIds = trashedIds
             )
             if (orphanHistoryIds.isNotEmpty()) {
-                videoDao.deleteHistoryByVideoIds(orphanHistoryIds)
+                orphanHistoryIds.chunked(500).forEach { chunk ->
+                    videoDao.deleteHistoryByVideoIds(chunk)
+                }
             }
         }
 
@@ -135,7 +141,9 @@ class VideoRepositoryImpl(
         withContext(Dispatchers.IO) {
             lastSyncedGeneration = null
             // Remove only from visible video cache; preserve favorites, history, progress, bookmarks & track prefs
-            videoDao.deleteVideosByIds(videoIds)
+            videoIds.chunked(500).forEach { chunk ->
+                videoDao.deleteVideosByIds(chunk)
+            }
         }
     }
 

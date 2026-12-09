@@ -126,7 +126,7 @@ class VideosViewModel(
                 )
             }
             if (wasAlreadyGranted) {
-                rescanVideos()
+                rescanVideos(forceRescan = true)
             } else {
                 triggerInitialScanIfNeeded()
             }
@@ -155,7 +155,7 @@ class VideosViewModel(
             if (currentState != VideoPermissionState.GRANTED) {
                 triggerInitialScanIfNeeded()
             } else if (partialChanged) {
-                rescanVideos()
+                rescanVideos(forceRescan = true)
             }
         } else if (currentState == VideoPermissionState.GRANTED) {
             hasStartedInitialScan = false
@@ -192,30 +192,37 @@ class VideosViewModel(
 
     fun rescanVideos(
         feedbackMessage: String? = null,
-        countFeedbackProvider: ((Int) -> String)? = null
+        countFeedbackProvider: ((Int) -> String)? = null,
+        forceRescan: Boolean = false
     ) {
         if (_uiState.value.permissionState != VideoPermissionState.GRANTED) return
         if (isRescanRunning) return
         isRescanRunning = true
+        val shouldForceRescan = forceRescan || feedbackMessage != null || countFeedbackProvider != null
         viewModelScope.launch {
-            _uiState.update { it.copy(isRefreshing = true) }
-            val scannedCount = runCatching { videoRepository.rescanDeviceVideos() }.getOrNull()
-            if (_uiState.value.selectedPill == VideoFilterPill.TRASH) {
-                refreshTrashedVideosInternal()
-            }
-            hasCompletedInitialScan = true
-            isRescanRunning = false
-            val resolvedMessage = when {
-                countFeedbackProvider != null && scannedCount != null -> countFeedbackProvider(scannedCount)
-                feedbackMessage != null -> feedbackMessage
-                else -> null
-            }
-            _uiState.update { current ->
-                current.copy(
-                    isRefreshing = false,
-                    hasCompletedInitialLoad = hasReceivedFirstDbEmission,
-                    snackbarMessage = resolvedMessage ?: current.snackbarMessage
-                )
+            try {
+                _uiState.update { it.copy(isRefreshing = true) }
+                val scannedCount = runCatching {
+                    videoRepository.rescanDeviceVideos(forceRescan = shouldForceRescan)
+                }.getOrNull()
+                if (_uiState.value.selectedPill == VideoFilterPill.TRASH) {
+                    refreshTrashedVideosInternal()
+                }
+                hasCompletedInitialScan = true
+                val resolvedMessage = when {
+                    countFeedbackProvider != null && scannedCount != null -> countFeedbackProvider(scannedCount)
+                    feedbackMessage != null -> feedbackMessage
+                    else -> null
+                }
+                _uiState.update { current ->
+                    current.copy(
+                        isRefreshing = false,
+                        hasCompletedInitialLoad = hasReceivedFirstDbEmission,
+                        snackbarMessage = resolvedMessage ?: current.snackbarMessage
+                    )
+                }
+            } finally {
+                isRescanRunning = false
             }
         }
     }
@@ -479,7 +486,7 @@ class VideosViewModel(
     fun onTrashedVideosRestored(restoredIds: List<Long>, successMessage: String) {
         if (restoredIds.isEmpty()) return
         viewModelScope.launch {
-            runCatching { videoRepository.rescanDeviceVideos() }
+            runCatching { videoRepository.rescanDeviceVideos(forceRescan = true) }
             refreshTrashedVideosInternal()
             _uiState.update {
                 it.copy(

@@ -47,6 +47,9 @@ internal fun rememberAudioDeleteHandler(
         retryDeleteAfterConsent = false
         if (targetSong == null) return@rememberLauncherForActivityResult
 
+        if (result.resultCode == Activity.RESULT_CANCELED) {
+            return@rememberLauncherForActivityResult
+        }
         if (result.resultCode != Activity.RESULT_OK) {
             viewModel.onSongDeleteFailed(context.getString(R.string.song_delete_failed_snackbar))
             return@rememberLauncherForActivityResult

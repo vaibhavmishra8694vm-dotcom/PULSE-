@@ -13,6 +13,7 @@ interface VideoRepository {
     fun observeVideos(): Flow<List<Video>>
     suspend fun getCachedVideoCount(): Int
     suspend fun rescanDeviceVideos(): Int
+    suspend fun rescanDeviceVideos(forceRescan: Boolean): Int = rescanDeviceVideos()
     suspend fun purgeDeletedVideos(videoIds: List<Long>)
     suspend fun removeTrashedVideosFromCache(videoIds: List<Long>) = Unit
     suspend fun loadTrashedVideos(): List<TrashedVideoItem> = emptyList()

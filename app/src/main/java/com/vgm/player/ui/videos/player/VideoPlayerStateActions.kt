@@ -364,7 +364,7 @@ internal fun rememberVideoPlayerState(
     }
     val snackbarHostState = remember { SnackbarHostState() }
 
-    val state = remember(initialVideoId, initialQueue) {
+    val state = remember(initialVideoId) {
         val appContext = context.applicationContext
         val initialVideo = initialQueue.firstOrNull { it.id == initialVideoId } ?: initialQueue.firstOrNull()
         val initialEngineType = VideoEngineFactory.resolveForVideo(
@@ -392,6 +392,11 @@ internal fun rememberVideoPlayerState(
             initialQueue = initialQueue,
             initialPreferences = videoPreferences
         )
+    }
+
+    if (state.queue.isEmpty() && initialQueue.isNotEmpty()) {
+        state.queue = initialQueue
+        state.currentIndex = initialQueue.indexOfFirst { it.id == initialVideoId }.let { if (it >= 0) it else 0 }
     }
 
     state.activity = activity

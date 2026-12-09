@@ -79,7 +79,9 @@ class VlcVideoEngine(
     private var volumeValue: Float = 1.0f
     private var isDucked: Boolean = false
     private var aspectRatioModeValue: VideoAspectRatioMode = VideoAspectRatioMode.FIT
+    private var lastAppliedAspectRatio: VideoAspectRatioMode? = null
     private var isMirroredValue: Boolean = false
+    private var lastAppliedMirror: Boolean? = null
 
     private var eqEnabled: Boolean = false
     private var eqBandsMb: List<Int> = emptyList()
@@ -92,6 +94,8 @@ class VlcVideoEngine(
     @Volatile private var lastKnownDurationMs: Long = 0L
     private var fastSeekModeEnabled: Boolean = false
     private var pendingSeekCompletion: CompletableDeferred<Boolean>? = null
+    private var pendingSeekStartPosMs: Long = 0L
+    private var pendingSeekTargetMs: Long = -1L
 
     private val audioFocusHelper = VlcAudioFocusHelper(
         appContext = appContext,
@@ -331,7 +335,8 @@ class VlcVideoEngine(
         if (durationMs > 0L && playbackState == VideoPlaybackState.ENDED) {
             currentMediaUri?.let { prepareInternal(it, clamped, desiredPlayWhenReady); return }
         }
-        runCatching { mediaPlayer.time = clamped }
+        runCatching { mediaPlayer.setTime(clamped, /* fast = */ true) }
+            .onFailure { runCatching { mediaPlayer.time = clamped } }
         _state.update { it.copy(currentPositionMs = clamped) }
     }
 
@@ -343,8 +348,14 @@ class VlcVideoEngine(
     override suspend fun seekToAndAwaitComplete(positionMs: Long, timeoutMs: Long): Boolean {
         if (released) return false
         val clamped = positionMs.coerceAtLeast(0L)
+        val startPos = currentPositionMs
+        if (kotlin.math.abs(clamped - startPos) < 50L) {
+            return true
+        }
         cancelPendingSeek()
         val deferred = CompletableDeferred<Boolean>()
+        pendingSeekStartPosMs = startPos
+        pendingSeekTargetMs = clamped
         pendingSeekCompletion = deferred
         lastKnownPositionMs = clamped
         _state.update { it.copy(currentPositionMs = clamped) }
@@ -358,12 +369,14 @@ class VlcVideoEngine(
                     runCatching { mediaPlayer.setTime(clamped, /* fast = */ true) }
                 }
             } else {
-                runCatching { mediaPlayer.time = clamped }
+                runCatching { mediaPlayer.setTime(clamped, /* fast = */ true) }
+                    .onFailure { runCatching { mediaPlayer.time = clamped } }
             }
             withTimeoutOrNull(timeoutMs) { deferred.await() } ?: false
         } finally {
             if (pendingSeekCompletion === deferred) {
                 pendingSeekCompletion = null
+                pendingSeekTargetMs = -1L
             }
         }
     }
@@ -458,12 +471,18 @@ class VlcVideoEngine(
     override fun setAspectRatio(mode: VideoAspectRatioMode) {
         aspectRatioModeValue = mode
         _state.update { it.copy(aspectRatioMode = mode) }
-        VlcMediaAndSubtitleHelper.applyAspectRatio(mediaPlayer, mode)
+        if (lastAppliedAspectRatio != mode) {
+            VlcMediaAndSubtitleHelper.applyAspectRatio(mediaPlayer, mode)
+            lastAppliedAspectRatio = mode
+        }
     }
 
     override fun setMirrored(mirrored: Boolean) {
         isMirroredValue = mirrored
-        attachedLayoutRef?.get()?.let { VlcMediaAndSubtitleHelper.applyMirrorToLayout(it, mirrored) }
+        attachedLayoutRef?.get()?.let {
+            VlcMediaAndSubtitleHelper.applyMirrorToLayout(it, mirrored)
+            lastAppliedMirror = mirrored
+        }
     }
 
     override fun setDecoderMode(mode: VideoDecoderMode) {
@@ -502,9 +521,20 @@ class VlcVideoEngine(
         val layout = view as? VLCVideoLayout ?: return
         val previous = attachedLayoutRef?.get()
         attachedLayoutRef = WeakReference(layout)
-        if (!released && previous !== layout) attachPlayerToLayout(layout)
-        VlcMediaAndSubtitleHelper.applyAspectRatio(mediaPlayer, aspectRatioModeValue)
-        VlcMediaAndSubtitleHelper.applyMirrorToLayout(layout, isMirroredValue)
+        val reattached = !released && previous !== layout
+        if (reattached) {
+            attachPlayerToLayout(layout)
+            lastAppliedAspectRatio = null
+            lastAppliedMirror = null
+        }
+        if (lastAppliedAspectRatio != aspectRatioModeValue) {
+            VlcMediaAndSubtitleHelper.applyAspectRatio(mediaPlayer, aspectRatioModeValue)
+            lastAppliedAspectRatio = aspectRatioModeValue
+        }
+        if (lastAppliedMirror != isMirroredValue) {
+            VlcMediaAndSubtitleHelper.applyMirrorToLayout(layout, isMirroredValue)
+            lastAppliedMirror = isMirroredValue
+        }
     }
 
     override fun release() {
@@ -522,6 +552,18 @@ class VlcVideoEngine(
     private fun cancelPendingSeek() {
         pendingSeekCompletion?.complete(false)
         pendingSeekCompletion = null
+        pendingSeekTargetMs = -1L
+    }
+
+    private fun isStalePreSeekEvent(reportedPosMs: Long): Boolean {
+        val target = pendingSeekTargetMs
+        if (pendingSeekCompletion == null || target < 0L) return false
+        val start = pendingSeekStartPosMs
+        val seekDistance = kotlin.math.abs(target - start)
+        if (seekDistance < 250L) return false
+        val distToStart = kotlin.math.abs(reportedPosMs - start)
+        val distToTarget = kotlin.math.abs(reportedPosMs - target)
+        return distToStart <= 300L && distToTarget > 1_200L && distToStart < distToTarget
     }
 
     private fun rebuildVlcEngineInstance(mediaUri: Uri, resumePos: Long, resumePlay: Boolean) {
@@ -534,9 +576,12 @@ class VlcVideoEngine(
         libVLC = VlcMediaAndSubtitleHelper.buildLibVlc(appContext, subtitleStyleValue)
         mediaPlayer = MediaPlayer(libVLC)
         mediaPlayer.setEventListener(vlcEventListener)
+        lastAppliedAspectRatio = null
+        lastAppliedMirror = null
         if (layout != null) {
             attachPlayerToLayout(layout)
             VlcMediaAndSubtitleHelper.applyMirrorToLayout(layout, isMirroredValue)
+            lastAppliedMirror = isMirroredValue
         }
         prepareInternal(mediaUri, resumePos, resumePlay)
     }
@@ -607,6 +652,7 @@ class VlcVideoEngine(
 
             MediaPlayer.Event.TimeChanged -> {
                 val t = event.timeChanged.coerceAtLeast(0L)
+                if (isStalePreSeekEvent(t)) return
                 lastKnownPositionMs = t
                 _state.update { it.copy(currentPositionMs = t) }
                 pendingSeekCompletion?.complete(true)
@@ -616,6 +662,7 @@ class VlcVideoEngine(
                 val dur = durationMs
                 if (dur > 0L) {
                     val posMs = (event.positionChanged.coerceIn(0f, 1f) * dur).toLong().coerceAtLeast(0L)
+                    if (isStalePreSeekEvent(posMs)) return
                     lastKnownPositionMs = posMs
                     _state.update { it.copy(currentPositionMs = posMs) }
                 }
@@ -711,6 +758,7 @@ class VlcVideoEngine(
         runCatching { mediaPlayer.audioDelay = audioDelayMsValue * 1_000L }
         runCatching { mediaPlayer.spuDelay = subtitleDelayMsValue * 1_000L }
         VlcMediaAndSubtitleHelper.applyAspectRatio(mediaPlayer, aspectRatioModeValue)
+        lastAppliedAspectRatio = aspectRatioModeValue
         VlcMediaAndSubtitleHelper.applyEqualizer(mediaPlayer, eqEnabled, eqBandsMb, eqBassBoostStrength)
     }
 

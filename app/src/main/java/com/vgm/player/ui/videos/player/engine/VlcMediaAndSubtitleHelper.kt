@@ -63,7 +63,7 @@ internal object VlcMediaAndSubtitleHelper {
         return runCatching {
             val ext = resolveSubtitleExtension(appContext, uri)
             val cacheDir = File(appContext.cacheDir, "vlc_subtitles").apply { mkdirs() }
-            val outFile = File(cacheDir, "sub_${videoId}_${System.currentTimeMillis()}.$ext")
+            val outFile = File(cacheDir, "sub_${videoId}.$ext")
             val copied = appContext.contentResolver.openInputStream(uri)?.use { input ->
                 outFile.outputStream().use { output ->
                     BoundedFileReader.copyStreamWithinLimit(

@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,6 +86,8 @@ fun AlphabetFastScroller(
         return null
     }
 
+    val latestOnJumpToIndex by rememberUpdatedState(onJumpToIndex)
+
     fun handleTouchY(yPx: Float) {
         val clamped = yPx.coerceIn(0f, (railHeightPx - 1).coerceAtLeast(1).toFloat())
         val letterPos = ((clamped / railHeightPx.coerceAtLeast(1)) * letters.size)
@@ -93,7 +96,7 @@ fun AlphabetFastScroller(
         val letter = letters[letterPos]
         if (draggingLetter != letter) {
             draggingLetter = letter
-            resolveClosestIndex(letter)?.let(onJumpToIndex)
+            resolveClosestIndex(letter)?.let(latestOnJumpToIndex)
         }
     }
 

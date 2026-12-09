@@ -25,6 +25,7 @@ import com.vgm.player.domain.model.selectNextVideoIndex
 import com.vgm.player.domain.model.selectPreviousVideoIndex
 import com.vgm.player.domain.model.shouldMuteLongPressFastForward
 import com.vgm.player.player.VideoBackgroundSessionBridge
+import com.vgm.player.ui.videos.player.engine.EngineType
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
@@ -51,6 +52,10 @@ internal fun VideoPlayerRuntimeEffects(
         engine.setMirrored(state.isMirrored)
     }
     LaunchedEffect(engine, state.videoPreferences.subtitleStyle) {
+        // VLC rebuilds its native instance to apply subtitle typography; debounce slider drags.
+        if (engine.engineType == EngineType.VLC) {
+            delay(250L)
+        }
         engine.setSubtitleStyle(state.videoPreferences.subtitleStyle)
     }
 
@@ -69,16 +74,22 @@ internal fun VideoPlayerRuntimeEffects(
             while (isActive) {
                 val pos = engine.currentPositionMs
                 val dur = engine.durationMs
-                if (!state.isSeekBarDragging && state.activeLongPressDirection != LongPressSeekDirection.REWIND) {
+                val settlingSeek = state.isSettlingSeek(pos)
+                if (!state.isSeekBarDragging &&
+                    state.activeLongPressDirection != LongPressSeekDirection.REWIND &&
+                    !settlingSeek
+                ) {
                     state.positionMs = pos
                 }
                 if (dur > 0L) {
                     state.durationMs = dur
                 }
-                val jumpTarget = resolveAbRepeatJumpTargetMs(state.abRepeatState, pos)
-                if (jumpTarget != null && state.isPlaying) {
-                    engine.seekTo(jumpTarget)
-                    state.positionMs = jumpTarget
+                if (!settlingSeek) {
+                    val jumpTarget = resolveAbRepeatJumpTargetMs(state.abRepeatState, pos)
+                    if (jumpTarget != null && state.isPlaying) {
+                        engine.seekTo(jumpTarget)
+                        state.recordSeekTarget(jumpTarget)
+                    }
                 }
                 if (!shouldContinuouslyPoll) break
                 delay(if (state.abRepeatState.isLooping) 120L else 250L)
@@ -420,6 +431,11 @@ internal fun VideoPlayerRuntimeEffects(
                 }
 
                 Lifecycle.Event.ON_STOP -> {
+                    state.handleLongPressEnd()
+                    state.isSeekBarDragging = false
+                    if (state.gestureFeedback is VideoGestureFeedback.Seek) {
+                        state.gestureFeedback = null
+                    }
                     if (!state.isHandingOffToBackground) {
                         state.saveCurrentProgressNow()
                         engine.pause()

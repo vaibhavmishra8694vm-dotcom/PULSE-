@@ -341,11 +341,13 @@ fun PlaylistDetailScreen(
                                             )
                                             if (moveResult != null) {
                                                 val mutable = localSongs.toMutableList()
-                                                val moved = mutable.removeAt(currentDragIndex)
-                                                mutable.add(moveResult.targetIndex, moved)
-                                                localSongs = mutable
-                                                currentDragIndex = moveResult.targetIndex
-                                                dragOffsetY -= moveResult.offsetAdjustment
+                                                if (currentDragIndex in mutable.indices && moveResult.targetIndex in mutable.indices) {
+                                                    val moved = mutable.removeAt(currentDragIndex)
+                                                    mutable.add(moveResult.targetIndex, moved)
+                                                    localSongs = mutable
+                                                    currentDragIndex = moveResult.targetIndex
+                                                    dragOffsetY -= moveResult.offsetAdjustment
+                                                }
                                             }
                                         },
                                         onDragEnd = {

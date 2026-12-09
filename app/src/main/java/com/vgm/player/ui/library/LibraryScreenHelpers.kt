@@ -48,6 +48,7 @@ internal fun LibraryScreenEffects(
     onToggleFavoritesFilter: (Boolean) -> Unit,
     onVideosTabOpened: () -> Unit,
     onCloseNowPlayingAndQueue: () -> Unit,
+    onPrepareForVideoPlayerResume: () -> Unit,
     onDismissPlaybackError: () -> Unit,
     onClearQueueFeedback: () -> Unit,
     onClearStatusSnackbar: () -> Unit,
@@ -58,8 +59,11 @@ internal fun LibraryScreenEffects(
     LaunchedEffect(selectedPill) { onToggleFavoritesFilter(selectedPill == LibraryFilterPill.FAVORITES) }
     LaunchedEffect(selectedBottomTab) { if (selectedBottomTab == VgmBottomTab.VIDEOS) onVideosTabOpened() }
     LaunchedEffect(resumeBackgroundVideoNonce) {
-        if (resumeBackgroundVideoNonce > 0 && currentRoute != ROUTE_VIDEO_PLAYER) {
-            navController.navigate("video_player/-1") { launchSingleTop = true }
+        if (resumeBackgroundVideoNonce > 0) {
+            onPrepareForVideoPlayerResume()
+            if (currentRoute != ROUTE_VIDEO_PLAYER) {
+                navController.navigate("video_player/-1") { launchSingleTop = true }
+            }
         }
     }
     LaunchedEffect(playerState.currentSong) {

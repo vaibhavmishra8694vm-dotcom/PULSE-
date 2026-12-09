@@ -50,7 +50,9 @@ class SongRepositoryImpl(
         songDao.getSongCount()
     }
 
-    override suspend fun rescanDeviceAudio(): Result<Int> = withContext(Dispatchers.IO) {
+    override suspend fun rescanDeviceAudio(): Result<Int> = rescanDeviceAudio(forceRescan = false)
+
+    override suspend fun rescanDeviceAudio(forceRescan: Boolean): Result<Int> = withContext(Dispatchers.IO) {
         try {
             val settings = settingsPreferencesRepository?.getSettings()
             val minDurationMs = (settings?.minTrackDurationSeconds ?: 10).toLong() * 1_000L
@@ -58,7 +60,8 @@ class SongRepositoryImpl(
             val filterSignature = minDurationMs to excludedFolders
 
             val currentGeneration = MediaStoreAudioScanner.getExternalMediaGeneration(appContext)
-            if (currentGeneration != null &&
+            if (!forceRescan &&
+                currentGeneration != null &&
                 currentGeneration == lastSyncedGeneration &&
                 filterSignature == lastFilterSignature
             ) {

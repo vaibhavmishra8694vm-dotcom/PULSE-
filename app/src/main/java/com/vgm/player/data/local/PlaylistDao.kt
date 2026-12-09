@@ -70,6 +70,7 @@ interface PlaylistDao {
 
     @Transaction
     suspend fun addSongToPlaylist(playlistId: Long, songId: Long): Boolean {
+        if (getPlaylistById(playlistId) == null) return false
         if (isSongInPlaylist(playlistId, songId)) return false
         val nextPosition = (getMaxPosition(playlistId) ?: -1) + 1
         insertPlaylistSong(
@@ -99,6 +100,7 @@ interface PlaylistDao {
 
     @Transaction
     suspend fun restoreSongToPlaylist(playlistId: Long, songId: Long, position: Int) {
+        if (getPlaylistById(playlistId) == null) return
         val existing = getSongsForPlaylist(playlistId)
             .filterNot { it.songId == songId }
             .map { it.songId }
@@ -113,6 +115,7 @@ interface PlaylistDao {
 
     @Transaction
     suspend fun updatePlaylistOrder(playlistId: Long, orderedVisibleSongIds: List<Long>) {
+        if (getPlaylistById(playlistId) == null) return
         val existing = getSongsForPlaylist(playlistId)
         val visibleSet = orderedVisibleSongIds.toHashSet()
         val hiddenTailIds = existing

@@ -3,6 +3,7 @@ package com.vgm.player.ui.videos.player
 import android.app.Activity
 import android.content.Context
 import android.media.AudioManager
+import android.os.SystemClock
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -34,10 +35,29 @@ import com.vgm.player.ui.videos.player.engine.EngineType
 import com.vgm.player.ui.videos.player.engine.VideoEngine
 import com.vgm.player.ui.videos.player.engine.VideoPlaybackState
 import kotlinx.coroutines.CoroutineScope
+import kotlin.math.abs
 
 internal const val CONTROLS_AUTO_HIDE_MS = 3_000L
 internal const val PROGRESS_SAVE_INTERVAL_MS = 5_000L
 internal const val BUTTON_SKIP_DELTA_MS = 10_000L
+internal const val SEEK_SETTLE_GRACE_MS = 750L
+internal const val SEEK_SETTLE_TOLERANCE_MS = 2_000L
+
+/**
+ * Returns true while an engine is still catching up to a recently committed seek target so
+ * periodic position polling does not snap the UI back to stale pre-seek timestamps.
+ */
+internal fun isSeekStillSettling(
+    pendingTargetMs: Long?,
+    pendingSetAtMs: Long,
+    enginePositionMs: Long,
+    nowMs: Long
+): Boolean {
+    val target = pendingTargetMs ?: return false
+    val elapsed = nowMs - pendingSetAtMs
+    if (elapsed < 0L || elapsed >= SEEK_SETTLE_GRACE_MS) return false
+    return abs(enginePositionMs - target) > SEEK_SETTLE_TOLERANCE_MS
+}
 
 internal enum class ActivePlayerSheet {
     NONE,
@@ -167,6 +187,10 @@ internal class VideoPlayerState(
     var isBuffering by mutableStateOf(true)
     var isSeekable by mutableStateOf(true)
     var positionMs by mutableLongStateOf(0L)
+    var pendingSeekTargetMs: Long? = null
+        private set
+    var pendingSeekSetAtMs: Long = 0L
+        private set
     var durationMs by mutableLongStateOf(currentVideo?.durationMs ?: 0L)
     var videoWidth by mutableIntStateOf(currentVideo?.width ?: 0)
     var videoHeight by mutableIntStateOf(currentVideo?.height ?: 0)
@@ -273,9 +297,44 @@ internal class VideoPlayerState(
         feedbackNonce++
     }
 
+    fun recordSeekTarget(targetMs: Long) {
+        val clamped = targetMs.coerceAtLeast(0L)
+        pendingSeekTargetMs = clamped
+        pendingSeekSetAtMs = SystemClock.elapsedRealtime()
+        positionMs = clamped
+    }
+
+    fun clearPendingSeek() {
+        pendingSeekTargetMs = null
+        pendingSeekSetAtMs = 0L
+    }
+
+    fun isSettlingSeek(enginePosMs: Long): Boolean {
+        val settling = isSeekStillSettling(
+            pendingTargetMs = pendingSeekTargetMs,
+            pendingSetAtMs = pendingSeekSetAtMs,
+            enginePositionMs = enginePosMs,
+            nowMs = SystemClock.elapsedRealtime()
+        )
+        if (!settling && pendingSeekTargetMs != null) {
+            clearPendingSeek()
+        }
+        return settling
+    }
+
+    fun effectiveCurrentPositionMs(): Long {
+        val enginePos = engine.currentPositionMs
+        val pending = pendingSeekTargetMs
+        if (pending != null && isSettlingSeek(enginePos)) {
+            return pending
+        }
+        return enginePos
+    }
+
     fun navigateToIndex(targetIndex: Int) {
         if (targetIndex in queue.indices && targetIndex != currentIndex) {
             saveCurrentProgressNow()
+            clearPendingSeek()
             abRepeatState = AbRepeatState()
             currentIndex = targetIndex
         }
@@ -288,6 +347,7 @@ internal class VideoPlayerState(
             onPauseMusicPlayer()
             if (engine.playbackState == VideoPlaybackState.ENDED) {
                 engine.seekTo(0L)
+                recordSeekTarget(0L)
             }
             engine.play()
         }
@@ -299,7 +359,7 @@ internal class VideoPlayerState(
             navigateToIndex(prevIdx)
         } else {
             engine.seekTo(0L)
-            positionMs = 0L
+            recordSeekTarget(0L)
         }
     }
 
@@ -318,45 +378,49 @@ internal class VideoPlayerState(
 
     fun handleRewind10s() {
         if (isLiveOrUnseekable) return
-        val target = (engine.currentPositionMs - BUTTON_SKIP_DELTA_MS).coerceAtLeast(0L)
+        val basePos = effectiveCurrentPositionMs()
+        val target = (basePos - BUTTON_SKIP_DELTA_MS).coerceAtLeast(0L)
         engine.seekTo(target)
-        positionMs = target
+        recordSeekTarget(target)
         showTransientFeedback(VideoGestureFeedback.DoubleTapRewind(10))
     }
 
     fun handleForward10s() {
         if (isLiveOrUnseekable) return
+        val basePos = effectiveCurrentPositionMs()
         val dur = engine.durationMs.takeIf { it > 0L } ?: durationMs
         val target = if (dur > 0L) {
-            (engine.currentPositionMs + BUTTON_SKIP_DELTA_MS).coerceAtMost(dur)
+            (basePos + BUTTON_SKIP_DELTA_MS).coerceAtMost(dur)
         } else {
-            engine.currentPositionMs + BUTTON_SKIP_DELTA_MS
+            basePos + BUTTON_SKIP_DELTA_MS
         }
         engine.seekTo(target)
-        positionMs = target
+        recordSeekTarget(target)
         showTransientFeedback(VideoGestureFeedback.DoubleTapForward(10))
     }
 
     fun handleDoubleTapRewind() {
         if (isLiveOrUnseekable) return
         val deltaMs = doubleTapSeekSeconds * 1_000L
-        val target = (engine.currentPositionMs - deltaMs).coerceAtLeast(0L)
+        val basePos = effectiveCurrentPositionMs()
+        val target = (basePos - deltaMs).coerceAtLeast(0L)
         engine.seekTo(target)
-        positionMs = target
+        recordSeekTarget(target)
         showTransientFeedback(VideoGestureFeedback.DoubleTapRewind(doubleTapSeekSeconds))
     }
 
     fun handleDoubleTapForward() {
         if (isLiveOrUnseekable) return
         val deltaMs = doubleTapSeekSeconds * 1_000L
+        val basePos = effectiveCurrentPositionMs()
         val dur = engine.durationMs.takeIf { it > 0L } ?: durationMs
         val target = if (dur > 0L) {
-            (engine.currentPositionMs + deltaMs).coerceAtMost(dur)
+            (basePos + deltaMs).coerceAtMost(dur)
         } else {
-            engine.currentPositionMs + deltaMs
+            basePos + deltaMs
         }
         engine.seekTo(target)
-        positionMs = target
+        recordSeekTarget(target)
         showTransientFeedback(VideoGestureFeedback.DoubleTapForward(doubleTapSeekSeconds))
     }
 
@@ -373,8 +437,9 @@ internal class VideoPlayerState(
 
     fun handleSeekCommit(targetMs: Long) {
         if (isLiveOrUnseekable) return
-        engine.seekTo(targetMs)
-        positionMs = targetMs
+        val clamped = targetMs.coerceAtLeast(0L)
+        engine.seekTo(clamped)
+        recordSeekTarget(clamped)
     }
 
     fun handleLongPressStart(direction: LongPressSeekDirection) {
@@ -410,7 +475,7 @@ internal class VideoPlayerState(
         engine.setSpeed(preLongPressSpeed)
         if (endedDirection == LongPressSeekDirection.REWIND && finalRewindPos != null) {
             engine.seekTo(finalRewindPos)
-            positionMs = finalRewindPos
+            recordSeekTarget(finalRewindPos)
         }
         if (preLongPressWasPlaying) {
             onPauseMusicPlayer()

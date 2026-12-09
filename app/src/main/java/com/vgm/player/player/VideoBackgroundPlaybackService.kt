@@ -280,7 +280,10 @@ class VideoBackgroundPlaybackService : MediaSessionService() {
                 )
                 .build()
         }
-        val safeIndex = handoff.currentIndex.coerceIn(0, mediaItems.lastIndex)
+        val targetVideoId = handoff.queue.getOrNull(handoff.currentIndex)?.id
+        val safeIndex = targetVideoId
+            ?.let { id -> allowedQueue.indexOfFirst { it.id == id }.takeIf { it >= 0 } }
+            ?: handoff.currentIndex.coerceIn(0, mediaItems.lastIndex)
         player.setMediaItems(mediaItems, safeIndex, handoff.positionMs.coerceAtLeast(0L))
         player.playbackParameters = PlaybackParameters(handoff.playbackSpeed.coerceIn(0.25f, 8.0f), 1.0f)
         player.volume = if (handoff.isMuted) 0f else 1f

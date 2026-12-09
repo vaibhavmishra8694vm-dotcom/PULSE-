@@ -168,7 +168,19 @@ fun VideosTabScreen(
             }
         )
 
-        when (uiState.permissionState) {
+        if (uiState.selectedPill == VideoFilterPill.NETWORK) {
+            VideoNetworkTabContent(
+                recentStreams = uiState.networkStreams,
+                allowInsecureHttpStreams = uiState.videoPreferences.allowInsecureHttpStreams,
+                listState = networkListState,
+                bottomOverlayPadding = bottomOverlayPadding,
+                onPlayStream = onPlayNetworkStream,
+                onRenameStream = onRenameNetworkStream,
+                onDeleteStream = onDeleteNetworkStream,
+                onClearAllStreams = onClearNetworkStreams,
+                onShowMessage = onShowMessage
+            )
+        } else when (uiState.permissionState) {
             VideoPermissionState.RATIONALE -> VideoPermissionRationaleView(
                 bottomOverlayPadding = bottomOverlayPadding,
                 onRequestPermission = onRequestVideoPermission
@@ -310,17 +322,7 @@ fun VideosTabScreen(
                                 onDeleteForeverItems = onDeleteTrashedItemsForever
                             )
 
-                            uiState.selectedPill == VideoFilterPill.NETWORK -> VideoNetworkTabContent(
-                                recentStreams = uiState.networkStreams,
-                                allowInsecureHttpStreams = uiState.videoPreferences.allowInsecureHttpStreams,
-                                listState = networkListState,
-                                bottomOverlayPadding = bottomOverlayPadding,
-                                onPlayStream = onPlayNetworkStream,
-                                onRenameStream = onRenameNetworkStream,
-                                onDeleteStream = onDeleteNetworkStream,
-                                onClearAllStreams = onClearNetworkStreams,
-                                onShowMessage = onShowMessage
-                            )
+                            else -> Unit
                         }
                     }
                 }

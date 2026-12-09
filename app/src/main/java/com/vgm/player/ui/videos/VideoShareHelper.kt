@@ -1,5 +1,6 @@
 package com.vgm.player.ui.videos
 
+import android.content.ClipData
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
@@ -25,12 +26,15 @@ fun shareVideos(
                 type = video.mimeType ?: "video/*"
                 putExtra(Intent.EXTRA_STREAM, uri)
                 putExtra(Intent.EXTRA_SUBJECT, video.title)
+                clipData = ClipData.newUri(context.contentResolver, video.title, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             val chooser = Intent.createChooser(
                 sendIntent,
                 context.getString(R.string.videos_share_title, video.title)
-            )
+            ).apply {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
             context.startActivity(chooser)
         } else {
             val uris = ArrayList(
@@ -42,9 +46,15 @@ fun shareVideos(
                 onFailure()
                 return
             }
+            val clipData = ClipData.newUri(context.contentResolver, "videos", uris.first()).apply {
+                for (index in 1 until uris.size) {
+                    addItem(ClipData.Item(uris[index]))
+                }
+            }
             val sendIntent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
                 type = "video/*"
                 putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                this.clipData = clipData
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             val chooser = Intent.createChooser(
@@ -54,7 +64,9 @@ fun shareVideos(
                     uris.size,
                     uris.size
                 )
-            )
+            ).apply {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
             context.startActivity(chooser)
         }
     }.onFailure {

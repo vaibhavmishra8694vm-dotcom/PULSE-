@@ -9,6 +9,7 @@ import android.provider.MediaStore
 import com.vgm.player.domain.model.Song
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 class MediaStoreAudioScanner(
     private val contentResolver: ContentResolver
@@ -57,9 +58,9 @@ class MediaStoreAudioScanner(
             excludedFolders: Set<String>
         ): Boolean {
             if (folderPath.isNullOrBlank() || excludedFolders.isEmpty()) return false
-            val normFolder = folderPath.trim().replace('\\', '/').trimEnd('/').lowercase()
+            val normFolder = folderPath.trim().replace('\\', '/').trimEnd('/').lowercase(Locale.ROOT)
             return excludedFolders.any { excluded ->
-                val normExcl = excluded.trim().replace('\\', '/').trimEnd('/').lowercase()
+                val normExcl = excluded.trim().replace('\\', '/').trimEnd('/').lowercase(Locale.ROOT)
                 normExcl.isNotEmpty() && (
                     normFolder == normExcl ||
                         normFolder.startsWith("$normExcl/")
@@ -317,7 +318,7 @@ class MediaStoreAudioScanner(
                     isExcluded = isFolderExcluded(path, excludedFolders)
                 )
             }
-            .sortedBy { it.displayName.lowercase() }
+            .sortedBy { it.displayName.lowercase(Locale.ROOT) }
     }
 
     /**

@@ -27,6 +27,8 @@ interface SongRepository {
      */
     suspend fun rescanDeviceAudio(): Result<Int>
 
+    suspend fun rescanDeviceAudio(forceRescan: Boolean): Result<Int> = rescanDeviceAudio()
+
     /**
      * Clears cached songs in Room and performs a fresh MediaStore scan.
      */

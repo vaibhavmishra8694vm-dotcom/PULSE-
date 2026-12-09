@@ -1,5 +1,6 @@
 package com.vgm.player.ui.library
 
+import android.content.ClipData
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
@@ -195,12 +196,15 @@ internal fun shareAudioFile(
             type = song.mimeType ?: "audio/*"
             putExtra(Intent.EXTRA_STREAM, shareUri)
             putExtra(Intent.EXTRA_SUBJECT, song.title)
+            clipData = ClipData.newUri(context.contentResolver, song.title, shareUri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         val chooser = Intent.createChooser(
             sendIntent,
             context.getString(R.string.share_song_title, song.title)
-        )
+        ).apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
         context.startActivity(chooser)
     }.onFailure {
         onFailure()

@@ -183,11 +183,13 @@ fun QueueScreen(
         )
         if (moveResult != null) {
             val mutable = localQueue.toMutableList()
-            val moved = mutable.removeAt(currentDragOrderedIndex)
-            mutable.add(moveResult.targetOrderedIndex, moved)
-            localQueue = mutable
-            currentDragOrderedIndex = moveResult.targetOrderedIndex
-            dragOffsetY -= moveResult.offsetAdjustment
+            if (currentDragOrderedIndex in mutable.indices && moveResult.targetOrderedIndex in mutable.indices) {
+                val moved = mutable.removeAt(currentDragOrderedIndex)
+                mutable.add(moveResult.targetOrderedIndex, moved)
+                localQueue = mutable
+                currentDragOrderedIndex = moveResult.targetOrderedIndex
+                dragOffsetY -= moveResult.offsetAdjustment
+            }
         }
     }
     val handleDragEnd: () -> Unit = {

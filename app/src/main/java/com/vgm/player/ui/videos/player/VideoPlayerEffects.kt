@@ -60,8 +60,8 @@ internal fun VideoPlayerEffects(
         )
     }
 
-    // Release active VideoEngine, DSP, sleep timer, and Activity reference cleanly on screen exit
-    DisposableEffect(Unit) {
+    // Release active VideoEngine, DSP, sleep timer, and Activity reference cleanly on screen exit or state replacement
+    DisposableEffect(state) {
         onDispose {
             state.saveCurrentProgressNow()
             runCatching { state.engine.release() }
@@ -268,6 +268,7 @@ internal fun VideoPlayerEffects(
         val video = state.currentVideo ?: return@LaunchedEffect
         val isStream = video.isNetworkStream()
         state.isSeekBarDragging = false
+        state.clearPendingSeek()
         if (state.isScrubPreviewLoaderInitialized) {
             state.scrubPreviewLoader.onMediaChanged(
                 newSourceKey = "${video.id}:${video.contentUri}",
@@ -440,6 +441,11 @@ internal fun VideoPlayerEffects(
             allowNetworkStream = isStream,
             allowInsecureHttp = state.videoPreferences.allowInsecureHttpStreams
         )
+        if (!isStream) {
+            state.currentScrubPreviewSource?.let { previewSource ->
+                state.scrubPreviewLoader.warmUp(previewSource, state.persistScope)
+            }
+        }
     }
 
     VideoPlayerRuntimeEffects(

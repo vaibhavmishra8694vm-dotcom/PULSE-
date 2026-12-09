@@ -263,10 +263,12 @@ private fun formatPlayedTimestamp(timestampMs: Long): String {
     val diff = (System.currentTimeMillis() - timestampMs).coerceAtLeast(0L)
     val mins = diff / 60_000L
     val hours = mins / 60L
+    val locale = Locale.getDefault()
+    val dateFormat = remember(locale) { SimpleDateFormat("MMM d, HH:mm", locale) }
     return when {
         mins < 1 -> stringResource(R.string.recents_just_now)
         mins < 60 -> stringResource(R.string.recents_minutes_ago, mins.toInt())
         hours < 24 -> stringResource(R.string.recents_hours_ago, hours.toInt())
-        else -> SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(Date(timestampMs))
+        else -> dateFormat.format(Date(timestampMs))
     }
 }

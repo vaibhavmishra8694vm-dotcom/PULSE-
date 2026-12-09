@@ -1,7 +1,9 @@
 package com.vgm.player
 
 import com.vgm.player.ui.videos.player.computeClampedPreviewOffsetPx
+import com.vgm.player.ui.videos.player.computeSeekPositionMsForX
 import com.vgm.player.ui.videos.player.isLocalScrubPreviewSupported
+import com.vgm.player.ui.videos.player.isSeekStillSettling
 import com.vgm.player.ui.videos.player.quantizeScrubTimestampMs
 import com.vgm.player.ui.videos.player.resolvePreviewAspectRatio
 import com.vgm.player.ui.videos.player.resolvePreviewCardDimensionsDp
@@ -104,6 +106,57 @@ class VideoScrubPreviewTest {
                 contentUri = "rtsp://camera.local/live",
                 filePath = null,
                 isNetworkStream = false
+            )
+        )
+    }
+
+    @Test
+    fun computeSeekPositionMsForX_mapsThumbSpanAccuratelyAndClamps() {
+        // Track width 1020px with 10px thumb radius => active span [10f, 1010f] (1000px)
+        assertEquals(0L, computeSeekPositionMsForX(0f, 1020f, 10f, 100_000L))
+        assertEquals(0L, computeSeekPositionMsForX(10f, 1020f, 10f, 100_000L))
+        assertEquals(50_000L, computeSeekPositionMsForX(510f, 1020f, 10f, 100_000L))
+        assertEquals(100_000L, computeSeekPositionMsForX(1010f, 1020f, 10f, 100_000L))
+        assertEquals(100_000L, computeSeekPositionMsForX(1200f, 1020f, 10f, 100_000L))
+        assertEquals(0L, computeSeekPositionMsForX(500f, 1020f, 10f, 0L))
+    }
+
+    @Test
+    fun isSeekStillSettling_holdsTargetUntilEngineCatchesUpOrGraceExpires() {
+        // Stale engine position right after seek -> still settling
+        assertTrue(
+            isSeekStillSettling(
+                pendingTargetMs = 60_000L,
+                pendingSetAtMs = 1_000L,
+                enginePositionMs = 10_000L,
+                nowMs = 1_250L
+            )
+        )
+        // Engine converged near target (within keyframe tolerance) -> settled
+        assertFalse(
+            isSeekStillSettling(
+                pendingTargetMs = 60_000L,
+                pendingSetAtMs = 1_000L,
+                enginePositionMs = 58_800L,
+                nowMs = 1_250L
+            )
+        )
+        // Grace window expired -> settled even if engine landed far away
+        assertFalse(
+            isSeekStillSettling(
+                pendingTargetMs = 60_000L,
+                pendingSetAtMs = 1_000L,
+                enginePositionMs = 10_000L,
+                nowMs = 1_800L
+            )
+        )
+        // No pending seek -> not settling
+        assertFalse(
+            isSeekStillSettling(
+                pendingTargetMs = null,
+                pendingSetAtMs = 0L,
+                enginePositionMs = 10_000L,
+                nowMs = 1_250L
             )
         )
     }

@@ -301,7 +301,7 @@ class LibraryViewModel(
         if (activeScanJob?.isActive == true) return
         activeScanJob = viewModelScope.launch {
             controlState.update { it.copy(isRefreshing = true, errorMessage = null) }
-            val result = songRepository.rescanDeviceAudio()
+            val result = songRepository.rescanDeviceAudio(forceRescan = showFeedbackSnackbar)
             reconcileQueueAfterScan(result)
             controlState.update { state ->
                 result.fold(

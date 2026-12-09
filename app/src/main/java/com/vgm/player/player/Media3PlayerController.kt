@@ -339,6 +339,11 @@ class Media3PlayerController(
                         ready.pause()
                     } else {
                         VideoBackgroundSessionBridge.stopIfRunning()
+                        if (ready.playbackState == Player.STATE_IDLE && ready.mediaItemCount > 0) {
+                            ready.prepare()
+                        } else if (ready.playbackState == Player.STATE_ENDED && ready.mediaItemCount > 0) {
+                            ready.seekTo(0L)
+                        }
                         ready.play()
                     }
                 }
@@ -557,6 +562,7 @@ class Media3PlayerController(
 
     override fun stop() {
         runOnMainThread {
+            historyTracker.flush()
             pendingAction = null
             if (sleepTimerInitialized) sleepTimerManager.cancel()
             queueManager.clearEntries()

@@ -5,8 +5,8 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +28,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -67,6 +69,29 @@ internal val VideoControlTextShadow = Shadow(
     offset = Offset(0f, 1.5f),
     blurRadius = 4f
 )
+
+/**
+ * Maps a horizontal touch X coordinate on the seek track to a clamped media timestamp in ms,
+ * aligned with the rendered track span `[thumbRadiusPx, trackWidthPx - thumbRadiusPx]`.
+ */
+internal fun computeSeekPositionMsForX(
+    xPx: Float,
+    trackWidthPx: Float,
+    thumbRadiusPx: Float,
+    durationMs: Long
+): Long {
+    if (durationMs <= 0L || trackWidthPx <= 0f) return 0L
+    val clampedRadius = thumbRadiusPx.coerceAtLeast(0f).coerceAtMost(trackWidthPx / 2f)
+    val startX = clampedRadius
+    val endX = (trackWidthPx - clampedRadius).coerceAtLeast(startX)
+    val span = endX - startX
+    val ratio = if (span > 0f) {
+        ((xPx - startX) / span).coerceIn(0f, 1f)
+    } else {
+        (xPx / trackWidthPx).coerceIn(0f, 1f)
+    }
+    return (ratio * durationMs).roundToLong().coerceIn(0L, durationMs)
+}
 
 @Composable
 internal fun ShadowedVideoIcon(
@@ -202,10 +227,16 @@ internal fun VideoPlayerSeekSection(
     }
     val fraction = (displayedPositionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
 
+    val latestSafeDuration by rememberUpdatedState(safeDuration)
+    val latestOnSeekBarDragActive by rememberUpdatedState(onSeekBarDragActive)
+    val latestOnSeekToCommit by rememberUpdatedState(onSeekToCommit)
+    val latestOnUserInteraction by rememberUpdatedState(onUserInteraction)
+    val dragThumbRadiusPx = remember(density) { with(density) { 8.dp.toPx() } }
+
     DisposableEffect(Unit) {
         onDispose {
             if (isDraggingSeekBar) {
-                onSeekBarDragActive(false)
+                latestOnSeekBarDragActive(false)
             }
         }
     }
@@ -302,43 +333,61 @@ internal fun VideoPlayerSeekSection(
                         trackLeftInRowPx = coords.positionInParent().x
                         trackWidthPx = coords.size.width.toFloat().coerceAtLeast(1f)
                     }
-                    .pointerInput(safeDuration) {
-                        detectTapGestures { offset ->
-                            val ratio = (offset.x / trackWidthPx).coerceIn(0f, 1f)
-                            val targetMs = (ratio * safeDuration).roundToLong().coerceIn(0L, safeDuration)
-                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            onSeekToCommit(targetMs)
-                            onUserInteraction()
-                        }
-                    }
-                    .pointerInput(safeDuration) {
-                        detectHorizontalDragGestures(
-                            onDragStart = { offset ->
-                                isDraggingSeekBar = true
-                                onSeekBarDragActive(true)
-                                val ratio = (offset.x / trackWidthPx).coerceIn(0f, 1f)
-                                seekDragPositionMs = (ratio * safeDuration).roundToLong().coerceIn(0L, safeDuration)
-                                onUserInteraction()
-                            },
-                            onHorizontalDrag = { change, _ ->
-                                change.consume()
-                                val ratio = (change.position.x / trackWidthPx).coerceIn(0f, 1f)
-                                seekDragPositionMs = (ratio * safeDuration).roundToLong().coerceIn(0L, safeDuration)
-                                onUserInteraction()
-                            },
-                            onDragEnd = {
-                                val commitPos = seekDragPositionMs
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            down.consume()
+                            val startPos = computeSeekPositionMsForX(
+                                xPx = down.position.x,
+                                trackWidthPx = trackWidthPx,
+                                thumbRadiusPx = dragThumbRadiusPx,
+                                durationMs = latestSafeDuration
+                            )
+                            var currentDragPos = startPos
+                            var committedByRelease = false
+                            isDraggingSeekBar = true
+                            seekDragPositionMs = startPos
+                            latestOnSeekBarDragActive(true)
+                            latestOnUserInteraction()
+                            try {
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (change.changedToUpIgnoreConsumed()) {
+                                        currentDragPos = computeSeekPositionMsForX(
+                                            xPx = change.position.x,
+                                            trackWidthPx = trackWidthPx,
+                                            thumbRadiusPx = dragThumbRadiusPx,
+                                            durationMs = latestSafeDuration
+                                        )
+                                        seekDragPositionMs = currentDragPos
+                                        change.consume()
+                                        committedByRelease = true
+                                        break
+                                    }
+                                    if (!change.pressed) {
+                                        break
+                                    }
+                                    currentDragPos = computeSeekPositionMsForX(
+                                        xPx = change.position.x,
+                                        trackWidthPx = trackWidthPx,
+                                        thumbRadiusPx = dragThumbRadiusPx,
+                                        durationMs = latestSafeDuration
+                                    )
+                                    seekDragPositionMs = currentDragPos
+                                    change.consume()
+                                    latestOnUserInteraction()
+                                }
+                            } finally {
                                 isDraggingSeekBar = false
-                                onSeekBarDragActive(false)
-                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                onSeekToCommit(commitPos)
-                                onUserInteraction()
-                            },
-                            onDragCancel = {
-                                isDraggingSeekBar = false
-                                onSeekBarDragActive(false)
+                                latestOnSeekBarDragActive(false)
+                                if (committedByRelease) {
+                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    latestOnSeekToCommit(currentDragPos)
+                                    latestOnUserInteraction()
+                                }
                             }
-                        )
+                        }
                     }
                     .semantics {
                         progressBarRangeInfo = ProgressBarRangeInfo(

@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import java.io.IOException
+import java.util.Locale
 
 private val Context.videoPreferencesDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "vgm_video_preferences"
@@ -177,7 +178,7 @@ class DataStoreVideoPreferencesRepository(
     }
 
     override suspend fun hideFolder(folderKey: String) {
-        val normalized = folderKey.trim().lowercase()
+        val normalized = folderKey.trim().lowercase(Locale.ROOT)
         if (normalized.isEmpty()) return
         context.videoPreferencesDataStore.edit { prefs ->
             val current = prefs[Keys.HIDDEN_FOLDERS] ?: emptySet()
@@ -186,7 +187,7 @@ class DataStoreVideoPreferencesRepository(
     }
 
     override suspend fun unhideFolder(folderKey: String) {
-        val normalized = folderKey.trim().lowercase()
+        val normalized = folderKey.trim().lowercase(Locale.ROOT)
         if (normalized.isEmpty()) return
         context.videoPreferencesDataStore.edit { prefs ->
             val current = prefs[Keys.HIDDEN_FOLDERS] ?: emptySet()

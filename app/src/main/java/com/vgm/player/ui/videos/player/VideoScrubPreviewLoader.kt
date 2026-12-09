@@ -19,7 +19,10 @@ import java.io.File
 import java.util.Collections
 
 internal const val SCRUB_PREVIEW_DEBOUNCE_MS = 80L
+internal const val SCRUB_PREVIEW_MIN_DECODE_INTERVAL_MS = 55L
 private const val SCRUB_PREVIEW_CACHE_MAX_KB = 6 * 1024 // 6 MB bounded bitmap cache
+private const val SCRUB_PREVIEW_MAX_DECODE_WIDTH_PX = 320
+private const val SCRUB_PREVIEW_MAX_DECODE_HEIGHT_PX = 220
 private const val MIN_PREVIEW_ASPECT_RATIO = 0.75f
 private const val MAX_PREVIEW_ASPECT_RATIO = 2.0f
 private const val DEFAULT_PREVIEW_ASPECT_RATIO = 16f / 9f
@@ -142,6 +145,21 @@ class VideoScrubPreviewLoader(context: Context) {
         return bitmap.takeUnless { it.isRecycled }
     }
 
+    /**
+     * Pre-opens [MediaMetadataRetriever] asynchronously on [Dispatchers.IO] for local videos so
+     * the very first seek-bar scrub renders immediately without cold setDataSource latency.
+     */
+    fun warmUp(source: ScrubPreviewSource, scope: CoroutineScope) {
+        if (released || !isSourceSupported(source)) return
+        scope.launch(Dispatchers.IO) {
+            retrieverMutex.withLock {
+                if (released || !isSourceSupported(source)) return@withLock
+                if (activeSourceKey == source.key && retriever != null) return@withLock
+                ensureRetrieverLocked(source)
+            }
+        }
+    }
+
     suspend fun loadFrame(
         source: ScrubPreviewSource,
         bucketMs: Long,
@@ -152,8 +170,8 @@ class VideoScrubPreviewLoader(context: Context) {
         val key = cacheKey(source.key, bucketMs)
         bitmapCache.get(key)?.takeUnless { it.isRecycled }?.let { return it }
 
-        val targetW = maxWidthPx.coerceIn(96, 640)
-        val targetH = maxHeightPx.coerceIn(54, 480)
+        val targetW = maxWidthPx.coerceIn(96, SCRUB_PREVIEW_MAX_DECODE_WIDTH_PX)
+        val targetH = maxHeightPx.coerceIn(54, SCRUB_PREVIEW_MAX_DECODE_HEIGHT_PX)
 
         return withContext(Dispatchers.IO) {
             retrieverMutex.withLock {

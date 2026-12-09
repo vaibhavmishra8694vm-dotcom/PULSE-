@@ -424,9 +424,11 @@ fun VideoNetworkTabContent(
                     key = { "stream_${it.url}" },
                     contentType = { "stream_row" }
                 ) { stream ->
+                    var deleted by remember(stream.url) { mutableStateOf(false) }
                     val dismissState = rememberSwipeToDismissBoxState(
                         confirmValueChange = { value ->
-                            if (value == SwipeToDismissBoxValue.EndToStart) {
+                            if (value == SwipeToDismissBoxValue.EndToStart && !deleted) {
+                                deleted = true
                                 onDeleteStream(stream.url)
                                 true
                             } else {

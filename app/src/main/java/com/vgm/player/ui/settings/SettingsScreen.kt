@@ -100,10 +100,17 @@ fun SettingsScreen(
     onUnhideVideoFolder: (HiddenFolderItem) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    BackHandler(onBack = onBack)
-
     var isSearchActive by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
+
+    BackHandler {
+        if (isSearchActive) {
+            isSearchActive = false
+            searchQuery = ""
+        } else {
+            onBack()
+        }
+    }
 
     var showCrossfadeDialog by rememberSaveable { mutableStateOf(false) }
     var showSpeedDialog by rememberSaveable { mutableStateOf(false) }

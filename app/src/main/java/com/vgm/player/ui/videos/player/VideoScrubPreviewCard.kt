@@ -1,6 +1,7 @@
 package com.vgm.player.ui.videos.player
 
 import android.graphics.Bitmap
+import android.os.SystemClock
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +41,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.vgm.player.domain.model.formatVideoTimestamp
 import com.vgm.player.ui.theme.VgmTextStyles
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -70,8 +73,9 @@ internal fun resolvePreviewCardDimensionsDp(aspectRatio: Float): Pair<Dp, Dp> {
 }
 
 /**
- * Resolves the preview bitmap for [targetMs] with instant LRU cache hits, ~80 ms debounce for
- * uncached timestamps, and last-frame retention during active scrubbing to avoid blank flashes.
+ * Resolves the preview bitmap for [targetMs] with instant LRU cache hits, immediate first-frame
+ * extraction, conflated continuous decoding during active drags (never freezing while the finger
+ * moves), and last-frame retention to avoid blank flashes.
  */
 @Composable
 internal fun rememberScrubPreviewState(
@@ -84,10 +88,10 @@ internal fun rememberScrubPreviewState(
 ): ScrubPreviewVisualState {
     val density = LocalDensity.current
     val decodeWidthPx = remember(previewWidthDp, density) {
-        with(density) { (previewWidthDp.toPx() * 1.25f).roundToInt().coerceIn(160, 480) }
+        with(density) { (previewWidthDp.toPx() * 1.15f).roundToInt().coerceIn(144, 320) }
     }
     val decodeHeightPx = remember(previewHeightDp, density) {
-        with(density) { (previewHeightDp.toPx() * 1.25f).roundToInt().coerceIn(90, 360) }
+        with(density) { (previewHeightDp.toPx() * 1.15f).roundToInt().coerceIn(81, 220) }
     }
 
     val sourceKey = source?.key
@@ -99,44 +103,81 @@ internal fun rememberScrubPreviewState(
         mutableStateOf(source != null && loader != null && loader.isSourceSupported(source))
     }
 
+    val latestSource by rememberUpdatedState(source)
+    val latestDecodeWidthPx by rememberUpdatedState(decodeWidthPx)
+    val latestDecodeHeightPx by rememberUpdatedState(decodeHeightPx)
+
+    // Conflated channel keeps only the latest requested bucket while a decode is in flight.
+    val requestChannel = remember(isActive, sourceKey, loader) {
+        Channel<Long>(capacity = Channel.CONFLATED)
+    }
+
     val cachedNow = if (isActive && source != null && loader != null && frameSupported) {
         loader.getCachedFrame(source.key, quantizedMs)
     } else {
         null
     }
 
-    LaunchedEffect(isActive, sourceKey, quantizedMs, loader) {
-        if (!isActive || source == null || loader == null) {
+    LaunchedEffect(isActive, sourceKey, quantizedMs, requestChannel) {
+        if (isActive && sourceKey != null) {
+            requestChannel.trySend(quantizedMs)
+        }
+    }
+
+    LaunchedEffect(isActive, sourceKey, loader, requestChannel) {
+        if (!isActive || sourceKey == null || loader == null) {
             lastDecodedBitmap = null
             return@LaunchedEffect
         }
-        val supported = loader.isSourceSupported(source)
+        val initialSource = latestSource ?: return@LaunchedEffect
+        val supported = loader.isSourceSupported(initialSource)
         frameSupported = supported
         if (!supported) {
             lastDecodedBitmap = null
             return@LaunchedEffect
         }
 
-        val immediate = loader.getCachedFrame(source.key, quantizedMs)
-        if (immediate != null) {
-            lastDecodedBitmap = immediate
-            return@LaunchedEffect
-        }
+        var lastDecodeFinishedAtMs = 0L
+        for (requestedBucketMs in requestChannel) {
+            val activeSource = latestSource ?: continue
+            val immediate = loader.getCachedFrame(activeSource.key, requestedBucketMs)
+            if (immediate != null) {
+                lastDecodedBitmap = immediate
+                continue
+            }
 
-        delay(SCRUB_PREVIEW_DEBOUNCE_MS)
+            if (lastDecodeFinishedAtMs > 0L) {
+                val elapsedMs = (SystemClock.elapsedRealtime() - lastDecodeFinishedAtMs).coerceAtLeast(0L)
+                if (elapsedMs < SCRUB_PREVIEW_MIN_DECODE_INTERVAL_MS) {
+                    delay(SCRUB_PREVIEW_MIN_DECODE_INTERVAL_MS - elapsedMs)
+                }
+            }
 
-        val decoded = loader.loadFrame(
-            source = source,
-            bucketMs = quantizedMs,
-            maxWidthPx = decodeWidthPx,
-            maxHeightPx = decodeHeightPx
-        )
-        val stillSupported = loader.isSourceSupported(source)
-        frameSupported = stillSupported
-        if (decoded != null && !decoded.isRecycled) {
-            lastDecodedBitmap = decoded
-        } else if (!stillSupported) {
-            lastDecodedBitmap = null
+            // Pick the freshest timestamp if the finger moved while pacing.
+            val bucketToDecode = requestChannel.tryReceive().getOrNull() ?: requestedBucketMs
+            val freshSource = latestSource ?: continue
+            val cachedAfterPace = loader.getCachedFrame(freshSource.key, bucketToDecode)
+            if (cachedAfterPace != null) {
+                lastDecodedBitmap = cachedAfterPace
+                continue
+            }
+
+            val decoded = loader.loadFrame(
+                source = freshSource,
+                bucketMs = bucketToDecode,
+                maxWidthPx = latestDecodeWidthPx,
+                maxHeightPx = latestDecodeHeightPx
+            )
+            lastDecodeFinishedAtMs = SystemClock.elapsedRealtime()
+
+            val stillSupported = loader.isSourceSupported(freshSource)
+            frameSupported = stillSupported
+            if (decoded != null && !decoded.isRecycled) {
+                lastDecodedBitmap = decoded
+            } else if (!stillSupported) {
+                lastDecodedBitmap = null
+                break
+            }
         }
     }
 

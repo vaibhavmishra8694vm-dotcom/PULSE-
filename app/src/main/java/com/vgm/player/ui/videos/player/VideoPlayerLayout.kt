@@ -93,9 +93,7 @@ internal fun VideoPlayerLayout(
             engine = state.engine,
             aspectRatioMode = state.aspectRatioMode,
             videoWidth = state.videoWidth,
-            videoHeight = state.videoHeight,
-            isMirrored = state.isMirrored,
-            subtitleStyle = videoPrefs.subtitleStyle
+            videoHeight = state.videoHeight
         )
 
         // 2. Night Mode warm dim overlay (above video surface, below controls)
@@ -115,7 +113,7 @@ internal fun VideoPlayerLayout(
             VideoGestureSurface(
                 isLocked = state.isLocked,
                 isSeekEnabled = !state.isLiveOrUnseekable,
-                currentPositionMsProvider = { state.positionMs },
+                currentPositionMsProvider = { state.effectiveCurrentPositionMs() },
                 durationMsProvider = { state.durationMs },
                 onSingleTap = {
                     state.controlsVisible = !state.controlsVisible
@@ -480,9 +478,7 @@ private fun VideoSurfaceContainer(
     engine: VideoEngine,
     aspectRatioMode: VideoAspectRatioMode,
     videoWidth: Int,
-    videoHeight: Int,
-    isMirrored: Boolean,
-    subtitleStyle: SubtitleStyleSettings
+    videoHeight: Int
 ) {
     val density = LocalDensity.current
 
@@ -517,12 +513,7 @@ private fun VideoSurfaceContainer(
             key(engine) {
                 AndroidView(
                     factory = { ctx -> engine.createVideoView(ctx) },
-                    update = { view ->
-                        engine.setAspectRatio(aspectRatioMode)
-                        engine.setMirrored(isMirrored)
-                        engine.setSubtitleStyle(subtitleStyle)
-                        engine.updateVideoView(view)
-                    },
+                    update = { view -> engine.updateVideoView(view) },
                     modifier = Modifier.fillMaxSize()
                 )
             }

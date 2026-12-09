@@ -26,6 +26,7 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.SubtitleView
 import com.vgm.player.domain.model.SubtitleStyleSettings
 import com.vgm.player.domain.model.VideoAspectRatioMode
 import com.vgm.player.domain.model.VideoAudioTrackOption
@@ -49,6 +50,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.lang.ref.WeakReference
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -99,11 +101,15 @@ class ExoVideoEngine(
     private var aspectRatioModeValue: VideoAspectRatioMode = VideoAspectRatioMode.FIT
     private var isMirroredValue: Boolean = false
     private var subtitleStyleValue: SubtitleStyleSettings = SubtitleStyleSettings()
+    private var lastAppliedSubtitleStyle: SubtitleStyleSettings? = null
+    private var lastAppliedSubtitleViewRef: WeakReference<SubtitleView>? = null
     private var hasEmittedFallbackForCurrentMedia: Boolean = false
     private var fastSeekModeEnabled: Boolean = false
-    private var savedSeekParameters: SeekParameters = SeekParameters.DEFAULT
+    private var savedSeekParameters: SeekParameters = SeekParameters.CLOSEST_SYNC
     private var pendingSeekCompletion: CompletableDeferred<Boolean>? = null
     private var awaitingSeekReadyAfterDiscontinuity: Boolean = false
+    private var sawSeekBuffering: Boolean = false
+    private var inSeekCall: Boolean = false
 
     private val _state = MutableStateFlow(
         VideoEngineState(
@@ -234,11 +240,13 @@ class ExoVideoEngine(
             }
 
             if (playbackState == Player.STATE_BUFFERING && pendingSeekCompletion != null) {
+                sawSeekBuffering = true
                 awaitingSeekReadyAfterDiscontinuity = true
             } else if ((playbackState == Player.STATE_READY || playbackState == Player.STATE_ENDED) &&
-                awaitingSeekReadyAfterDiscontinuity
+                awaitingSeekReadyAfterDiscontinuity && sawSeekBuffering
             ) {
                 awaitingSeekReadyAfterDiscontinuity = false
+                sawSeekBuffering = false
                 pendingSeekCompletion?.complete(true)
             }
 
@@ -253,10 +261,11 @@ class ExoVideoEngine(
             reason: Int
         ) {
             if (reason == Player.DISCONTINUITY_REASON_SEEK && pendingSeekCompletion != null) {
-                if (exoPlayer.playbackState == Player.STATE_BUFFERING) {
+                if (inSeekCall || exoPlayer.playbackState == Player.STATE_BUFFERING) {
                     awaitingSeekReadyAfterDiscontinuity = true
-                } else {
+                } else if (sawSeekBuffering) {
                     awaitingSeekReadyAfterDiscontinuity = false
+                    sawSeekBuffering = false
                     pendingSeekCompletion?.complete(true)
                 }
             }
@@ -264,6 +273,7 @@ class ExoVideoEngine(
 
         override fun onRenderedFirstFrame() {
             awaitingSeekReadyAfterDiscontinuity = false
+            sawSeekBuffering = false
             pendingSeekCompletion?.complete(true)
         }
 
@@ -436,18 +446,41 @@ class ExoVideoEngine(
     override suspend fun seekToAndAwaitComplete(positionMs: Long, timeoutMs: Long): Boolean {
         if (released) return false
         val clamped = positionMs.coerceAtLeast(0L)
+        if (abs(clamped - currentPositionMs) < 50L) {
+            return true
+        }
         cancelPendingSeek()
         val deferred = CompletableDeferred<Boolean>()
         pendingSeekCompletion = deferred
-        awaitingSeekReadyAfterDiscontinuity = false
+        awaitingSeekReadyAfterDiscontinuity = true
+        sawSeekBuffering = false
         return try {
-            exoPlayer.seekTo(clamped)
+            inSeekCall = true
+            try {
+                exoPlayer.seekTo(clamped)
+            } finally {
+                inSeekCall = false
+            }
+            if (exoPlayer.playbackState == Player.STATE_BUFFERING) {
+                sawSeekBuffering = true
+            }
             _state.update { it.copy(currentPositionMs = clamped) }
-            withTimeoutOrNull(timeoutMs) { deferred.await() } ?: false
+            // Give ExoPlayerImplInternal a brief window to report STATE_BUFFERING or render a frame;
+            // if the seek stayed on the same buffered keyframe and never buffered, finish promptly.
+            val quickResult = withTimeoutOrNull(minOf(65L, timeoutMs)) { deferred.await() }
+            if (quickResult != null) {
+                quickResult
+            } else if (!sawSeekBuffering && exoPlayer.playbackState == Player.STATE_READY) {
+                true
+            } else {
+                val remainingMs = (timeoutMs - 65L).coerceAtLeast(50L)
+                withTimeoutOrNull(remainingMs) { deferred.await() } ?: false
+            }
         } finally {
             if (pendingSeekCompletion === deferred) {
                 pendingSeekCompletion = null
                 awaitingSeekReadyAfterDiscontinuity = false
+                sawSeekBuffering = false
             }
         }
     }
@@ -634,6 +667,7 @@ class ExoVideoEngine(
 
     private fun cancelPendingSeek() {
         awaitingSeekReadyAfterDiscontinuity = false
+        sawSeekBuffering = false
         pendingSeekCompletion?.complete(false)
         pendingSeekCompletion = null
     }
@@ -667,23 +701,27 @@ class ExoVideoEngine(
             }
         }
 
-        // Apply global SubtitleStyleSettings to Media3 SubtitleView
+        // Apply global SubtitleStyleSettings to Media3 SubtitleView only when changed
         val style = subtitleStyleValue
-        val density = playerView.resources.displayMetrics.density
-        val bottomPaddingPx = (style.bottomPaddingDp * density).roundToInt()
         playerView.subtitleView?.let { sv ->
-            sv.setStyle(
-                CaptionStyleCompat(
-                    style.textColor.argb,
-                    style.background.argb,
-                    android.graphics.Color.TRANSPARENT,
-                    CaptionStyleCompat.EDGE_TYPE_OUTLINE,
-                    android.graphics.Color.BLACK,
-                    null
+            if (lastAppliedSubtitleViewRef?.get() !== sv || lastAppliedSubtitleStyle != style) {
+                val density = playerView.resources.displayMetrics.density
+                val bottomPaddingPx = (style.bottomPaddingDp * density).roundToInt()
+                sv.setStyle(
+                    CaptionStyleCompat(
+                        style.textColor.argb,
+                        style.background.argb,
+                        android.graphics.Color.TRANSPARENT,
+                        CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+                        android.graphics.Color.BLACK,
+                        null
+                    )
                 )
-            )
-            sv.setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, style.textSizeSp)
-            sv.setPadding(0, 0, 0, bottomPaddingPx)
+                sv.setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, style.textSizeSp)
+                sv.setPadding(0, 0, 0, bottomPaddingPx)
+                lastAppliedSubtitleStyle = style
+                lastAppliedSubtitleViewRef = WeakReference(sv)
+            }
         }
     }
 
@@ -726,6 +764,7 @@ class ExoVideoEngine(
         return ExoPlayer.Builder(appContext, renderersFactory)
             .setAudioAttributes(audioAttributes, /* handleAudioFocus = */ true)
             .setHandleAudioBecomingNoisy(true)
+            .setSeekParameters(SeekParameters.CLOSEST_SYNC)
             .build()
     }
 

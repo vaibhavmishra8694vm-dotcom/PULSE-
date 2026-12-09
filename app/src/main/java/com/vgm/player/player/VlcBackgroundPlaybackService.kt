@@ -179,6 +179,7 @@ class VlcBackgroundPlaybackService : Service() {
                     VideoBackgroundSessionBridge.markRunning(true)
                     playIndex(currentIndex, startPosMs = lastKnownPosMs, playImmediately = handoff.playWhenReady)
                 } else {
+                    startForegroundCompat(buildNotification())
                     stopBackgroundPlayback()
                 }
             }

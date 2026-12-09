@@ -58,6 +58,7 @@ import com.vgm.player.domain.model.VideoSortPreference
 import com.vgm.player.domain.model.VideoTrackPrefs
 import com.vgm.player.domain.model.createNetworkStreamVideo
 import com.vgm.player.ui.components.AmbientGlassBackground
+import java.util.Locale
 import com.vgm.player.ui.components.LocalGlassBlurIntensity
 import com.vgm.player.ui.components.VgmBottomTab
 import com.vgm.player.ui.drawer.VgmNavigationDrawerSheet
@@ -319,6 +320,16 @@ fun LibraryScreen(
             if (isQueueOpen) isQueueOpen = false
             if (isNowPlayingOpen) isNowPlayingOpen = false
         },
+        onPrepareForVideoPlayerResume = {
+            if (isQueueOpen) isQueueOpen = false
+            if (isNowPlayingOpen) isNowPlayingOpen = false
+            if (activeOverlay != DrawerOverlayDestination.NONE) {
+                activeOverlay = DrawerOverlayDestination.NONE
+            }
+            if (drawerState.isOpen) {
+                coroutineScope.launch { drawerState.close() }
+            }
+        },
         onDismissPlaybackError = onDismissPlaybackError,
         onClearQueueFeedback = onClearQueueFeedback,
         onClearStatusSnackbar = onClearStatusSnackbar,
@@ -507,6 +518,10 @@ fun LibraryScreen(
                     LibraryBottomDockHost(
                         selectedBottomTab = selectedBottomTab,
                         onSelectTab = { tab ->
+                            if (selectedBottomTab == VgmBottomTab.VIDEOS && tab != VgmBottomTab.VIDEOS) {
+                                if (videosUiState.isSelectionMode) onExitVideoSelectionMode()
+                                if (videosUiState.isTrashSelectionMode) onExitTrashSelectionMode()
+                            }
                             selectedBottomTab = tab
                             if (!isTopLevelLibrary) navController.popBackStack(ROUTE_LIBRARY, inclusive = false)
                         },
@@ -569,13 +584,13 @@ fun LibraryScreen(
                     onShowSongInfo = onShowSongInfo,
                     onShareSong = shareSong,
                     onGoToAlbum = { song ->
-                        val albumKey = song.album.trim().ifBlank { "Unknown Album" }.lowercase()
+                        val albumKey = song.album.trim().ifBlank { "Unknown Album" }.lowercase(Locale.ROOT)
                         isQueueOpen = false
                         isNowPlayingOpen = false
                         navController.navigate("album_detail/${encodeRouteArg(albumKey)}") { launchSingleTop = true }
                     },
                     onGoToArtist = { song ->
-                        val artistKey = song.artist.trim().ifBlank { "Unknown Artist" }.lowercase()
+                        val artistKey = song.artist.trim().ifBlank { "Unknown Artist" }.lowercase(Locale.ROOT)
                         isQueueOpen = false
                         isNowPlayingOpen = false
                         navController.navigate("artist_detail/${encodeRouteArg(artistKey)}") { launchSingleTop = true }
