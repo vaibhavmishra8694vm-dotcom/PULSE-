@@ -1,10 +1,7 @@
 package com.vgm.player.ui.videos.player
 
 import android.view.HapticFeedbackConstants
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,6 +22,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -40,7 +38,10 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -49,6 +50,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.vgm.player.R
 import com.vgm.player.domain.model.AbRepeatState
@@ -57,6 +59,7 @@ import com.vgm.player.ui.theme.VgmIconSize
 import com.vgm.player.ui.theme.VgmMotion
 import com.vgm.player.ui.theme.VgmTextStyles
 import com.vgm.player.ui.theme.VgmTheme
+import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 internal val VideoControlTextShadow = Shadow(
@@ -134,10 +137,13 @@ internal fun VideoPlayerSeekSection(
     primaryColor: Color,
     onSeekBarDragActive: (Boolean) -> Unit,
     onSeekToCommit: (Long) -> Unit,
-    onUserInteraction: () -> Unit
+    onUserInteraction: () -> Unit,
+    scrubPreviewSource: ScrubPreviewSource? = null,
+    scrubPreviewLoader: VideoScrubPreviewLoader? = null
 ) {
     val reduceMotion = VgmTheme.reduceMotion
     val view = LocalView.current
+    val density = LocalDensity.current
 
     if (isLiveStream) {
         Row(
@@ -181,8 +187,10 @@ internal fun VideoPlayerSeekSection(
         return
     }
 
-    var isDraggingSeekBar by remember { mutableStateOf(false) }
-    var seekDragPositionMs by remember { mutableLongStateOf(0L) }
+    var isDraggingSeekBar by remember(scrubPreviewSource?.key) { mutableStateOf(false) }
+    var seekDragPositionMs by remember(scrubPreviewSource?.key) { mutableLongStateOf(0L) }
+    var containerWidthPx by remember { mutableFloatStateOf(0f) }
+    var trackLeftInRowPx by remember { mutableFloatStateOf(0f) }
     var trackWidthPx by remember { mutableFloatStateOf(1f) }
     val durationMs = durationMsProvider()
     val positionMs = positionMsProvider()
@@ -193,6 +201,33 @@ internal fun VideoPlayerSeekSection(
         positionMs.coerceIn(0L, safeDuration)
     }
     val fraction = (displayedPositionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
+
+    DisposableEffect(Unit) {
+        onDispose {
+            if (isDraggingSeekBar) {
+                onSeekBarDragActive(false)
+            }
+        }
+    }
+
+    val previewAspectRatio = resolvePreviewAspectRatio(
+        videoWidth = scrubPreviewSource?.videoWidth ?: 0,
+        videoHeight = scrubPreviewSource?.videoHeight ?: 0
+    )
+    val (previewWidthDp, previewHeightDp) = remember(previewAspectRatio) {
+        resolvePreviewCardDimensionsDp(previewAspectRatio)
+    }
+    val defaultCardWidthPx = with(density) { previewWidthDp.toPx() }
+    var measuredCardWidthPx by remember(previewWidthDp) { mutableFloatStateOf(defaultCardWidthPx) }
+
+    val previewState = rememberScrubPreviewState(
+        isActive = isDraggingSeekBar,
+        targetMs = seekDragPositionMs,
+        source = scrubPreviewSource,
+        loader = scrubPreviewLoader,
+        previewWidthDp = previewWidthDp,
+        previewHeightDp = previewHeightDp
+    )
 
     val thumbRadius by animateDpAsState(
         targetValue = if (isDraggingSeekBar) 8.dp else 5.dp,
@@ -206,26 +241,43 @@ internal fun VideoPlayerSeekSection(
     )
 
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .onSizeChanged { containerWidthPx = it.width.toFloat() },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        AnimatedVisibility(
-            visible = isDraggingSeekBar,
-            enter = fadeIn(animationSpec = VgmMotion.fastTween(reduceMotion)),
-            exit = fadeOut(animationSpec = VgmMotion.fastTween(reduceMotion))
-        ) {
+        if (isDraggingSeekBar) {
+            val radiusPx = with(density) { thumbRadius.toPx() }
+            val startX = radiusPx
+            val endX = (trackWidthPx - radiusPx).coerceAtLeast(startX)
+            val span = (endX - startX).coerceAtLeast(1f)
+            val thumbCenterInContainerPx = trackLeftInRowPx + startX + span * fraction
+            val edgePaddingPx = with(density) { 4.dp.toPx() }
+            val effectiveCardWidthPx = measuredCardWidthPx.takeIf { it > 0f } ?: defaultCardWidthPx
+            val clampedOffsetXPx = computeClampedPreviewOffsetPx(
+                thumbCenterXPx = thumbCenterInContainerPx,
+                cardWidthPx = effectiveCardWidthPx,
+                containerWidthPx = containerWidthPx,
+                edgePaddingPx = edgePaddingPx
+            )
+
             Box(
                 modifier = Modifier
-                    .padding(bottom = 6.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.80f))
-                    .padding(horizontal = 14.dp, vertical = 6.dp)
-                    .testTag("video_player_seek_bubble")
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+                contentAlignment = Alignment.BottomStart
             ) {
-                Text(
-                    text = "${formatVideoTimestamp(seekDragPositionMs)} / ${formatVideoTimestamp(durationMs)}",
-                    style = VgmTextStyles.TabularTimer,
-                    color = Color.White
+                VideoScrubPreviewCard(
+                    targetMs = seekDragPositionMs,
+                    durationMs = durationMs,
+                    previewState = previewState,
+                    previewWidthDp = previewWidthDp,
+                    previewHeightDp = previewHeightDp,
+                    primaryColor = primaryColor,
+                    modifier = Modifier
+                        .offset { IntOffset(x = clampedOffsetXPx.roundToInt(), y = 0) }
+                        .onSizeChanged { measuredCardWidthPx = it.width.toFloat() }
+                        .testTag("video_player_seek_bubble")
                 )
             }
         }
@@ -246,7 +298,10 @@ internal fun VideoPlayerSeekSection(
                 modifier = Modifier
                     .weight(1f)
                     .height(36.dp)
-                    .onSizeChanged { trackWidthPx = it.width.toFloat().coerceAtLeast(1f) }
+                    .onGloballyPositioned { coords ->
+                        trackLeftInRowPx = coords.positionInParent().x
+                        trackWidthPx = coords.size.width.toFloat().coerceAtLeast(1f)
+                    }
                     .pointerInput(safeDuration) {
                         detectTapGestures { offset ->
                             val ratio = (offset.x / trackWidthPx).coerceIn(0f, 1f)

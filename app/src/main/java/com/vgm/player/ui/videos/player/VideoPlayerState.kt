@@ -80,6 +80,13 @@ internal class VideoPlayerState(
     var isSleepTimerInitialized: Boolean = false
         private set
 
+    var isScrubPreviewLoaderInitialized: Boolean = false
+        private set
+    val scrubPreviewLoader: VideoScrubPreviewLoader by lazy(LazyThreadSafetyMode.NONE) {
+        isScrubPreviewLoaderInitialized = true
+        VideoScrubPreviewLoader(this.context)
+    }
+
     var activeEngineType by mutableStateOf(initialEngineType)
     var engine by mutableStateOf(initialEngine)
     var lastWorkingEngine by mutableStateOf<EngineType?>(null)
@@ -115,6 +122,22 @@ internal class VideoPlayerState(
         get() = currentVideo?.id?.let { it in favoriteVideoIds } ?: false
     val isNetworkStream: Boolean
         get() = currentVideo?.isNetworkStream() == true
+    val currentScrubPreviewSource: ScrubPreviewSource?
+        get() {
+            val video = currentVideo ?: return null
+            val effectiveDuration = durationMs.takeIf { it > 0L } ?: video.durationMs
+            val effectiveWidth = videoWidth.takeIf { it > 0 } ?: video.width
+            val effectiveHeight = videoHeight.takeIf { it > 0 } ?: video.height
+            return ScrubPreviewSource(
+                key = "${video.id}:${video.contentUri}",
+                contentUri = video.contentUri,
+                filePath = video.filePath,
+                isNetworkStream = video.isNetworkStream(),
+                durationMs = effectiveDuration,
+                videoWidth = effectiveWidth,
+                videoHeight = effectiveHeight
+            )
+        }
 
     // Core & V3 Playback state
     var activeDecoderMode by mutableStateOf(initialPreferences.decoderMode)
@@ -221,6 +244,9 @@ internal class VideoPlayerState(
     }
 
     fun releaseNonEngineResources() {
+        if (isScrubPreviewLoaderInitialized) {
+            runCatching { scrubPreviewLoader.release(cleanupScope = persistScope) }
+        }
         if (isSleepTimerInitialized) {
             runCatching { sleepTimerManager.cancel() }
         }

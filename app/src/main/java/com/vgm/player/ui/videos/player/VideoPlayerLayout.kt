@@ -159,11 +159,20 @@ internal fun VideoPlayerLayout(
                         )
                     )
                 },
-                onHorizontalSeekCommit = state::handleSeekCommit,
+                onHorizontalSeekCommit = { targetMs ->
+                    state.handleSeekCommit(targetMs)
+                    if (state.gestureFeedback is VideoGestureFeedback.Seek) {
+                        state.gestureFeedback = null
+                    }
+                },
                 onPinchAspectRatio = state::handleSelectAspectRatio,
                 onGestureEnded = {
                     state.isActivelyDraggingGesture = false
-                    state.feedbackNonce++
+                    if (state.gestureFeedback is VideoGestureFeedback.Seek) {
+                        state.gestureFeedback = null
+                    } else {
+                        state.feedbackNonce++
+                    }
                 }
             )
 
@@ -202,6 +211,10 @@ internal fun VideoPlayerLayout(
                 onSeekToCommit = state::handleSeekCommit,
                 onLock = {
                     state.handleLongPressEnd()
+                    state.isSeekBarDragging = false
+                    if (state.gestureFeedback is VideoGestureFeedback.Seek) {
+                        state.gestureFeedback = null
+                    }
                     state.isLocked = true
                     state.controlsVisible = false
                     state.showUnlockButton = true
@@ -224,11 +237,17 @@ internal fun VideoPlayerLayout(
                     state.controlsVisible = false
                     state.activeSheet = ActivePlayerSheet.TOOLS_DRAWER
                 },
-                onUserInteraction = { state.interactionNonce++ }
+                onUserInteraction = { state.interactionNonce++ },
+                scrubPreviewSource = state.currentScrubPreviewSource,
+                scrubPreviewLoader = state.scrubPreviewLoader
             )
 
             // 5. Center Gesture / Status HUD Overlay
-            VideoGestureOverlayHud(feedback = state.gestureFeedback)
+            VideoGestureOverlayHud(
+                feedback = state.gestureFeedback,
+                scrubPreviewSource = state.currentScrubPreviewSource,
+                scrubPreviewLoader = state.scrubPreviewLoader
+            )
 
             // 5b. Network Stream Error / Offline Overlay with Retry
             if (state.streamErrorMessage != null || state.isStreamOfflineError) {

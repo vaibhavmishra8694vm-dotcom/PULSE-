@@ -115,7 +115,9 @@ fun VideoPlayerControlsOverlay(
     onOpenTimerSheet: () -> Unit,
     onOpenToolsDrawer: () -> Unit,
     onUserInteraction: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    scrubPreviewSource: ScrubPreviewSource? = null,
+    scrubPreviewLoader: VideoScrubPreviewLoader? = null
 ) {
     val colors = VgmTheme.colors
     val reduceMotion = VgmTheme.reduceMotion
@@ -330,7 +332,9 @@ fun VideoPlayerControlsOverlay(
                         primaryColor = primaryColor,
                         onSeekBarDragActive = onSeekBarDragActive,
                         onSeekToCommit = onSeekToCommit,
-                        onUserInteraction = onUserInteraction
+                        onUserInteraction = onUserInteraction,
+                        scrubPreviewSource = scrubPreviewSource,
+                        scrubPreviewLoader = scrubPreviewLoader
                     )
 
                     Spacer(modifier = Modifier.height(VgmSpacing.Xs))

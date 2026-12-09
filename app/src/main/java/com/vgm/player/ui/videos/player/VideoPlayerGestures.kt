@@ -36,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,7 +54,6 @@ import com.vgm.player.R
 import com.vgm.player.domain.model.LongPressSeekDirection
 import com.vgm.player.domain.model.VideoAspectRatioMode
 import com.vgm.player.domain.model.formatVideoSpeed
-import com.vgm.player.domain.model.formatVideoTimestamp
 import com.vgm.player.ui.theme.VgmPrimaryDark
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -436,21 +436,54 @@ fun VideoGestureSurface(
 @Composable
 fun VideoGestureOverlayHud(
     feedback: VideoGestureFeedback?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    scrubPreviewSource: ScrubPreviewSource? = null,
+    scrubPreviewLoader: VideoScrubPreviewLoader? = null
 ) {
     val hudContainerColor = Color.Black.copy(alpha = 0.76f)
     val accentColor = VgmPrimaryDark
+    val activeSeekFeedback = feedback as? VideoGestureFeedback.Seek
+    val nonSeekFeedback = feedback?.takeUnless { it is VideoGestureFeedback.Seek }
+
+    val previewAspectRatio = resolvePreviewAspectRatio(
+        videoWidth = scrubPreviewSource?.videoWidth ?: 0,
+        videoHeight = scrubPreviewSource?.videoHeight ?: 0
+    )
+    val (previewWidthDp, previewHeightDp) = remember(previewAspectRatio) {
+        resolvePreviewCardDimensionsDp(previewAspectRatio)
+    }
+    val seekPreviewState = rememberScrubPreviewState(
+        isActive = activeSeekFeedback != null,
+        targetMs = activeSeekFeedback?.targetMs ?: 0L,
+        source = scrubPreviewSource,
+        loader = scrubPreviewLoader,
+        previewWidthDp = previewWidthDp,
+        previewHeightDp = previewHeightDp
+    )
 
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
     ) {
+        if (activeSeekFeedback != null) {
+            VideoScrubPreviewCard(
+                targetMs = activeSeekFeedback.targetMs,
+                durationMs = activeSeekFeedback.durationMs,
+                previewState = seekPreviewState,
+                previewWidthDp = previewWidthDp,
+                previewHeightDp = previewHeightDp,
+                primaryColor = accentColor,
+                deltaMs = activeSeekFeedback.deltaMs,
+                modifier = Modifier.testTag("video_hud_seek_preview")
+            )
+        }
+
         AnimatedVisibility(
-            visible = feedback != null,
+            visible = nonSeekFeedback != null,
             enter = fadeIn(animationSpec = tween(100)),
             exit = fadeOut(animationSpec = tween(140))
         ) {
-            when (val current = feedback) {
+            when (val current = nonSeekFeedback) {
                 is VideoGestureFeedback.Brightness -> {
                     Column(
                         modifier = Modifier
@@ -523,32 +556,7 @@ fun VideoGestureOverlayHud(
                     }
                 }
 
-                is VideoGestureFeedback.Seek -> {
-                    val deltaSeconds = (current.deltaMs / 1000L)
-                    val deltaSign = if (deltaSeconds >= 0L) "+" else ""
-                    Column(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(hudContainerColor)
-                            .padding(horizontal = 22.dp, vertical = 14.dp)
-                            .testTag("video_hud_seek_preview"),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = "${formatVideoTimestamp(current.targetMs)} / ${formatVideoTimestamp(current.durationMs)}",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                        Text(
-                            text = "${deltaSign}${deltaSeconds}s",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = accentColor
-                        )
-                    }
-                }
+                is VideoGestureFeedback.Seek -> Spacer(modifier = Modifier.size(0.dp))
 
                 is VideoGestureFeedback.DoubleTapRewind -> {
                     Row(

@@ -267,6 +267,13 @@ internal fun VideoPlayerEffects(
     LaunchedEffect(state.currentVideo?.id, state.mediaReloadNonce) {
         val video = state.currentVideo ?: return@LaunchedEffect
         val isStream = video.isNetworkStream()
+        state.isSeekBarDragging = false
+        if (state.isScrubPreviewLoaderInitialized) {
+            state.scrubPreviewLoader.onMediaChanged(
+                newSourceKey = "${video.id}:${video.contentUri}",
+                cleanupScope = state.persistScope
+            )
+        }
         state.streamErrorMessage = null
         state.isStreamOfflineError = false
         state.onPauseMusicPlayer()
