@@ -312,11 +312,7 @@ internal fun VideoPlayerRuntimeEffects(
         isInPipMode
     ) {
         val window = state.activity?.window ?: return@LaunchedEffect
-        if (
-            !isInPipMode &&
-            !state.showEqualizerOverlay &&
-            (state.activeSheet == ActivePlayerSheet.NONE || state.activeSheet == ActivePlayerSheet.TOOLS_DRAWER)
-        ) {
+        if (!isInPipMode && !state.showEqualizerOverlay) {
             val controller = WindowCompat.getInsetsController(window, window.decorView)
             controller.systemBarsBehavior =
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE

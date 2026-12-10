@@ -13,14 +13,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Crop
@@ -28,7 +26,6 @@ import androidx.compose.material.icons.rounded.Crop169
 import androidx.compose.material.icons.rounded.CropFree
 import androidx.compose.material.icons.rounded.FitScreen
 import androidx.compose.material.icons.rounded.Memory
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.RestartAlt
@@ -36,15 +33,12 @@ import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ZoomOutMap
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,9 +56,7 @@ import com.vgm.player.domain.model.VideoDecoderMode
 import com.vgm.player.domain.model.VideoOrientationMode
 import com.vgm.player.domain.model.VideoRepeatMode
 import com.vgm.player.domain.model.formatVideoSpeed
-import com.vgm.player.ui.components.VgmSheetDragHandle
 import com.vgm.player.ui.theme.VgmIconSize
-import com.vgm.player.ui.theme.VgmShapes
 import com.vgm.player.ui.theme.VgmSpacing
 import com.vgm.player.ui.theme.VgmTextStyles
 import com.vgm.player.ui.theme.VgmTheme
@@ -104,14 +96,14 @@ fun decoderShortLabelRes(mode: VideoDecoderMode): Int = when (mode) {
 }
 
 fun repeatModeIcon(mode: VideoRepeatMode): ImageVector = when (mode) {
-    VideoRepeatMode.ORDER -> Icons.Rounded.PlayArrow
+    VideoRepeatMode.ORDER -> Icons.AutoMirrored.Rounded.PlaylistPlay
     VideoRepeatMode.REPEAT_ONE -> Icons.Rounded.RepeatOne
     VideoRepeatMode.SHUFFLE -> Icons.Rounded.Shuffle
     VideoRepeatMode.REPEAT_ALL -> Icons.Rounded.Repeat
     VideoRepeatMode.STOP_AFTER_CURRENT -> Icons.Rounded.StopCircle
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun VideoSpeedBottomSheet(
     currentSpeed: Float,
@@ -119,21 +111,14 @@ fun VideoSpeedBottomSheet(
     onResetTo1x: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val colors = VgmTheme.colors
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = colors.surfaceElevated,
-        shape = VgmShapes.SheetTop,
-        dragHandle = { VgmSheetDragHandle() },
-        modifier = Modifier.testTag("video_speed_bottom_sheet")
+    VideoPlayerModalSheet(
+        onDismiss = onDismiss,
+        sheetTestTag = "video_speed_bottom_sheet"
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
                 .padding(horizontal = VgmSpacing.Lg, vertical = VgmSpacing.Sm),
             verticalArrangement = Arrangement.spacedBy(VgmSpacing.Md)
         ) {
@@ -246,28 +231,20 @@ fun VideoSpeedBottomSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VideoAspectRatioBottomSheet(
     currentMode: VideoAspectRatioMode,
     onSelectMode: (VideoAspectRatioMode) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val colors = VgmTheme.colors
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = colors.surfaceElevated,
-        shape = VgmShapes.SheetTop,
-        dragHandle = { VgmSheetDragHandle() },
-        modifier = Modifier.testTag("video_aspect_ratio_bottom_sheet")
+    VideoPlayerModalSheet(
+        onDismiss = onDismiss,
+        sheetTestTag = "video_aspect_ratio_bottom_sheet"
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
                 .padding(bottom = VgmSpacing.Lg)
         ) {
             Text(
@@ -302,28 +279,20 @@ fun VideoAspectRatioBottomSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VideoRepeatModeBottomSheet(
     currentMode: VideoRepeatMode,
     onSelectMode: (VideoRepeatMode) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val colors = VgmTheme.colors
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = colors.surfaceElevated,
-        shape = VgmShapes.SheetTop,
-        dragHandle = { VgmSheetDragHandle() },
-        modifier = Modifier.testTag("video_repeat_mode_bottom_sheet")
+    VideoPlayerModalSheet(
+        onDismiss = onDismiss,
+        sheetTestTag = "video_repeat_mode_bottom_sheet"
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
                 .padding(bottom = VgmSpacing.Lg)
         ) {
             Text(
@@ -350,28 +319,20 @@ fun VideoRepeatModeBottomSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VideoDecoderBottomSheet(
     currentMode: VideoDecoderMode,
     onSelectMode: (VideoDecoderMode) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val colors = VgmTheme.colors
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = colors.surfaceElevated,
-        shape = VgmShapes.SheetTop,
-        dragHandle = { VgmSheetDragHandle() },
-        modifier = Modifier.testTag("video_decoder_bottom_sheet")
+    VideoPlayerModalSheet(
+        onDismiss = onDismiss,
+        sheetTestTag = "video_decoder_bottom_sheet"
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
                 .padding(bottom = VgmSpacing.Lg)
         ) {
             Text(

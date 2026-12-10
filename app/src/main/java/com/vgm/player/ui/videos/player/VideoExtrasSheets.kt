@@ -11,13 +11,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bedtime
@@ -25,17 +23,14 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,7 +52,6 @@ import com.vgm.player.domain.model.SubtitleColorOption
 import com.vgm.player.domain.model.SubtitleStyleSettings
 import com.vgm.player.domain.model.VideoAudioTrackOption
 import com.vgm.player.domain.model.VideoSubtitleTrackOption
-import com.vgm.player.ui.components.VgmSheetDragHandle
 import com.vgm.player.ui.theme.VgmIconSize
 import com.vgm.player.ui.theme.VgmShapes
 import com.vgm.player.ui.theme.VgmSpacing
@@ -67,7 +61,6 @@ import kotlin.math.roundToInt
 
 private val VIDEO_TIMER_PRESET_MINUTES = listOf(5, 10, 15, 30, 45, 60)
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VideoNightModeSheet(
     enabled: Boolean,
@@ -76,21 +69,15 @@ fun VideoNightModeSheet(
     onSetStrength: (Float) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val colors = VgmTheme.colors
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = VgmShapes.SheetTop,
-        containerColor = colors.surfaceElevated,
-        dragHandle = { VgmSheetDragHandle() },
-        modifier = Modifier.testTag("video_night_mode_sheet")
+    VideoPlayerModalSheet(
+        onDismiss = onDismiss,
+        sheetTestTag = "video_night_mode_sheet"
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
                 .padding(horizontal = VgmSpacing.Lg)
                 .padding(bottom = VgmSpacing.Xl),
             verticalArrangement = Arrangement.spacedBy(VgmSpacing.Lg)
@@ -161,7 +148,6 @@ fun VideoNightModeSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VideoSubtitleSheet(
     tracks: List<VideoSubtitleTrackOption>,
@@ -176,22 +162,15 @@ fun VideoSubtitleSheet(
     onUpdateStyle: (SubtitleStyleSettings) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val colors = VgmTheme.colors
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = VgmShapes.SheetTop,
-        containerColor = colors.surfaceElevated,
-        dragHandle = { VgmSheetDragHandle() },
-        modifier = Modifier.testTag("video_subtitle_sheet")
+    VideoPlayerModalSheet(
+        onDismiss = onDismiss,
+        sheetTestTag = "video_subtitle_sheet"
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
                 .padding(horizontal = VgmSpacing.Lg)
                 .padding(bottom = VgmSpacing.Xl),
             verticalArrangement = Arrangement.spacedBy(VgmSpacing.Md)
@@ -373,7 +352,6 @@ fun SubtitleStyleEditor(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VideoAudioTrackSheet(
     tracks: List<VideoAudioTrackOption>,
@@ -383,22 +361,15 @@ fun VideoAudioTrackSheet(
     onAdjustDelay: (Long) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val colors = VgmTheme.colors
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = VgmShapes.SheetTop,
-        containerColor = colors.surfaceElevated,
-        dragHandle = { VgmSheetDragHandle() },
-        modifier = Modifier.testTag("video_audio_track_sheet")
+    VideoPlayerModalSheet(
+        onDismiss = onDismiss,
+        sheetTestTag = "video_audio_track_sheet"
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
                 .padding(horizontal = VgmSpacing.Lg)
                 .padding(bottom = VgmSpacing.Xl),
             verticalArrangement = Arrangement.spacedBy(VgmSpacing.Md)
@@ -438,7 +409,6 @@ fun VideoAudioTrackSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VideoSleepTimerSheet(
     timerState: SleepTimerState,
@@ -447,22 +417,15 @@ fun VideoSleepTimerSheet(
     onCancel: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val colors = VgmTheme.colors
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = VgmShapes.SheetTop,
-        containerColor = colors.surfaceElevated,
-        dragHandle = { VgmSheetDragHandle() },
-        modifier = Modifier.testTag("video_sleep_timer_sheet")
+    VideoPlayerModalSheet(
+        onDismiss = onDismiss,
+        sheetTestTag = "video_sleep_timer_sheet"
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
                 .padding(horizontal = VgmSpacing.Lg)
                 .padding(bottom = VgmSpacing.Xl),
             verticalArrangement = Arrangement.spacedBy(VgmSpacing.Sm)

@@ -161,7 +161,7 @@ fun VideoToolsDrawerSheet(
             VideoToolTile(
                 icon = Icons.Rounded.Headphones,
                 label = stringResource(R.string.video_quick_background),
-                enabled = backgroundPlayEnabled,
+                dimmed = !backgroundPlayEnabled,
                 testTag = "video_tools_background",
                 onClick = onBackgroundPlay
             )

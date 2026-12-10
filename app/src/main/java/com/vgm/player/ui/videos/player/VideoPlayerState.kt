@@ -430,6 +430,10 @@ internal class VideoPlayerState(
             showTransientFeedback(VideoGestureFeedback.PlayPauseToggle(isPlaying = false))
         } else {
             onPauseMusicPlayer()
+            if (engine.playbackState == VideoPlaybackState.ENDED) {
+                engine.seekTo(0L)
+                recordSeekTarget(0L)
+            }
             engine.play()
             showTransientFeedback(VideoGestureFeedback.PlayPauseToggle(isPlaying = true))
         }

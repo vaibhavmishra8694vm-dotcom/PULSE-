@@ -88,6 +88,12 @@ internal fun VideoPlayerState.switchEngine(
 ) {
     if (targetType == activeEngineType) return
     if (targetType == EngineType.VLC && !VideoEngineFactory.isEngineAvailable(EngineType.VLC)) {
+        if (isManualSwitch) {
+            coroutineScope.launch {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                snackbarHostState.showSnackbar(context.getString(R.string.video_engine_vlc_unavailable))
+            }
+        }
         return
     }
     val enginePos = engine.currentPositionMs
@@ -210,6 +216,9 @@ internal fun VideoPlayerState.handleExternalSubtitlePicked(pickedUri: Uri) {
         reloadCurrentMedia = true
     )
     persistTrackPrefsNow()
+    if (activeSheet == ActivePlayerSheet.SUBTITLES) {
+        dismissSheetAndTouch()
+    }
     showTransientFeedback(
         VideoGestureFeedback.StatusBadge(context.getString(R.string.video_subtitles_loaded))
     )
@@ -219,6 +228,9 @@ internal fun VideoPlayerState.handleDisableSubtitles() {
     subtitleDisabled = true
     engine.selectSubtitleTrack(disabled = true, trackKey = null)
     persistTrackPrefsNow()
+    showTransientFeedback(
+        VideoGestureFeedback.StatusBadge(context.getString(R.string.video_subtitles_disabled_status))
+    )
 }
 
 internal fun VideoPlayerState.handleSelectSubtitleTrack(track: VideoSubtitleTrackOption) {
@@ -226,6 +238,7 @@ internal fun VideoPlayerState.handleSelectSubtitleTrack(track: VideoSubtitleTrac
     selectedSubtitleKey = track.key
     engine.selectSubtitleTrack(disabled = false, trackKey = track.key)
     persistTrackPrefsNow()
+    showTransientFeedback(VideoGestureFeedback.StatusBadge(track.label))
 }
 
 internal fun VideoPlayerState.handleAdjustSubtitleDelay(newDelay: Long) {
@@ -239,6 +252,7 @@ internal fun VideoPlayerState.handleSelectAudioTrack(track: VideoAudioTrackOptio
     selectedAudioKey = track.key
     engine.selectAudioTrack(track.key)
     persistTrackPrefsNow()
+    showTransientFeedback(VideoGestureFeedback.StatusBadge(track.label))
 }
 
 internal fun VideoPlayerState.handleAdjustAudioDelay(newDelay: Long) {

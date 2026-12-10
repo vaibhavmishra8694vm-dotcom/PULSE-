@@ -6,7 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -46,6 +45,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -182,6 +182,9 @@ fun VideoPlayerControlsOverlay(
             exit = fadeOut(animationSpec = VgmMotion.standardTween(reduceMotion)),
             modifier = Modifier.fillMaxSize()
         ) {
+            val topBarInteraction = remember { MutableInteractionSource() }
+            val bottomBarInteraction = remember { MutableInteractionSource() }
+
             Box(modifier = Modifier.fillMaxSize()) {
                 Column(
                     modifier = Modifier
@@ -203,6 +206,11 @@ fun VideoPlayerControlsOverlay(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clickable(
+                                interactionSource = topBarInteraction,
+                                indication = null,
+                                onClick = onUserInteraction
+                            )
                             .padding(horizontal = VgmSpacing.Sm),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -320,9 +328,19 @@ fun VideoPlayerControlsOverlay(
                                 )
                             )
                         )
+                        .clickable(
+                            interactionSource = bottomBarInteraction,
+                            indication = null,
+                            onClick = onUserInteraction
+                        )
                         .navigationBarsPadding()
                         .displayCutoutPadding()
-                        .padding(horizontal = VgmSpacing.ScreenHorizontal, vertical = VgmSpacing.Sm)
+                        .padding(
+                            start = VgmSpacing.Lg,
+                            end = VgmSpacing.Lg,
+                            top = VgmSpacing.Sm,
+                            bottom = VgmSpacing.Md
+                        )
                 ) {
                     VideoPlayerSeekSection(
                         isLiveStream = isLiveStream,
@@ -339,6 +357,7 @@ fun VideoPlayerControlsOverlay(
 
                     Spacer(modifier = Modifier.height(VgmSpacing.Xs))
 
+                    val previousButtonEnabled = hasPrevious || !isLiveStream
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.Center,
@@ -350,7 +369,7 @@ fun VideoPlayerControlsOverlay(
                                 view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                 onPrevious()
                             },
-                            enabled = hasPrevious,
+                            enabled = previousButtonEnabled,
                             modifier = Modifier
                                 .size(VgmIconSize.TouchTarget)
                                 .testTag("video_player_previous_button")
@@ -358,7 +377,7 @@ fun VideoPlayerControlsOverlay(
                             ShadowedVideoIcon(
                                 imageVector = Icons.Rounded.SkipPrevious,
                                 contentDescription = stringResource(R.string.video_player_previous_desc),
-                                tint = if (hasPrevious) Color.White else Color.White.copy(alpha = 0.36f),
+                                tint = if (previousButtonEnabled) Color.White else Color.White.copy(alpha = 0.36f),
                                 modifier = Modifier.size(VgmIconSize.Large)
                             )
                         }
@@ -527,7 +546,6 @@ fun VideoPlayerControlsOverlay(
                         }
 
                         Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {

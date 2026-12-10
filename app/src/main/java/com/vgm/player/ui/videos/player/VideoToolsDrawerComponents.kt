@@ -51,6 +51,7 @@ internal data class VideoToolTile(
     val label: String,
     val active: Boolean = false,
     val enabled: Boolean = true,
+    val dimmed: Boolean = false,
     val testTag: String,
     val onClick: () -> Unit
 )
@@ -292,13 +293,15 @@ private fun ToolTileButton(
 ) {
     val iconTint = when {
         item.active -> activeGreen
-        item.enabled -> Color.White
-        else -> Color.White.copy(alpha = 0.36f)
+        !item.enabled -> Color.White.copy(alpha = 0.36f)
+        item.dimmed -> Color.White.copy(alpha = 0.56f)
+        else -> Color.White
     }
     val labelTint = when {
         item.active -> activeGreen
-        item.enabled -> Color.White
-        else -> Color.White.copy(alpha = 0.36f)
+        !item.enabled -> Color.White.copy(alpha = 0.36f)
+        item.dimmed -> Color.White.copy(alpha = 0.56f)
+        else -> Color.White
     }
 
     Column(

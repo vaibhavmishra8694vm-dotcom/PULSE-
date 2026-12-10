@@ -524,6 +524,9 @@
     <string name="video_engine_name_vlc">VLC</string>
     <string name="video_engine_switched_toast">Switched to advanced engine</string>
     <string name="video_engine_manual_switched">Switched to %1$s</string>
+    <string name="video_engine_vlc_unavailable">VLC engine is not available on this device</string>
+    <string name="video_player_close_sheet_desc">Close panel</string>
+    <string name="video_subtitles_disabled_status">Subtitles off</string>
     <string name="video_tools_engine_label">Playback Engine</string>
     <string name="video_tools_play_with_other_engine">Play with other engine</string>
     <string name="video_tools_play_with_engine">Play with %1$s</string>

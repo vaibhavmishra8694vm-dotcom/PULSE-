@@ -5,7 +5,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,7 +38,11 @@ import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -257,25 +263,10 @@ internal fun VideoPlayerLayout(
                 )
             }
 
-            // 6. Local SnackbarHost
             val themeColors = VgmTheme.colors
             val reduceMotion = VgmTheme.reduceMotion
-            SnackbarHost(
-                hostState = state.snackbarHostState,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(horizontal = 20.dp, vertical = 20.dp)
-            ) { data ->
-                Snackbar(
-                    snackbarData = data,
-                    shape = VgmShapes.Medium,
-                    containerColor = themeColors.snackbarBackground,
-                    contentColor = themeColors.snackbarContent,
-                    actionColor = themeColors.accent
-                )
-            }
 
-            // 7. Right-docked Tools Side Panel (closes on outside tap or Back)
+            // 6. Right-docked Tools Side Panel (closes on outside tap or Back)
             AnimatedVisibility(
                 visible = state.activeSheet == ActivePlayerSheet.TOOLS_DRAWER,
                 enter = slideInHorizontally(
@@ -350,7 +341,53 @@ internal fun VideoPlayerLayout(
                 )
             }
 
-            // 8. Full-screen Equalizer overlay bound directly to video engine audio session
+            // 7. In-player option sheets (Speed, Aspect Ratio, Repeat, Decoder, Subtitles, Audio, Night Mode, Timer)
+            val activeModalSheet = state.activeSheet.takeIf {
+                it != ActivePlayerSheet.NONE && it != ActivePlayerSheet.TOOLS_DRAWER
+            }
+            var lastModalSheet by remember { mutableStateOf<ActivePlayerSheet?>(null) }
+            if (activeModalSheet != null) {
+                lastModalSheet = activeModalSheet
+            }
+            AnimatedVisibility(
+                visible = activeModalSheet != null,
+                enter = slideInVertically(
+                    animationSpec = VgmMotion.sheetSpring(reduceMotion),
+                    initialOffsetY = { it / 3 }
+                ) + fadeIn(animationSpec = VgmMotion.standardTween(reduceMotion)),
+                exit = slideOutVertically(
+                    animationSpec = VgmMotion.standardTween(reduceMotion),
+                    targetOffsetY = { it / 3 }
+                ) + fadeOut(animationSpec = VgmMotion.fastTween(reduceMotion)),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                VideoPlayerActiveSheets(
+                    activeSheet = activeModalSheet ?: lastModalSheet ?: ActivePlayerSheet.NONE,
+                    state = state,
+                    onPickSubtitleFile = onPickSubtitleFile,
+                    onSetNightModeEnabled = onSetNightModeEnabled,
+                    onSetNightModeStrength = onSetNightModeStrength,
+                    onSetSubtitleStyle = onSetSubtitleStyle
+                )
+            }
+
+            // 8. Local SnackbarHost (rendered above drawer and modal sheets so feedback is never obscured)
+            SnackbarHost(
+                hostState = state.snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 20.dp, vertical = 20.dp)
+            ) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    shape = VgmShapes.Medium,
+                    containerColor = themeColors.snackbarBackground,
+                    contentColor = themeColors.snackbarContent,
+                    actionColor = themeColors.accent
+                )
+            }
+
+            // 9. Full-screen Equalizer overlay bound directly to video engine audio session
             if (state.showEqualizerOverlay) {
                 EqualizerScreen(
                     settings = appSettings,
@@ -366,28 +403,18 @@ internal fun VideoPlayerLayout(
             }
         }
     }
-
-    // Bottom sheets (suppressed in PiP)
-    if (!isInPipMode) {
-        VideoPlayerActiveSheets(
-            state = state,
-            onPickSubtitleFile = onPickSubtitleFile,
-            onSetNightModeEnabled = onSetNightModeEnabled,
-            onSetNightModeStrength = onSetNightModeStrength,
-            onSetSubtitleStyle = onSetSubtitleStyle
-        )
-    }
 }
 
 @Composable
 private fun VideoPlayerActiveSheets(
+    activeSheet: ActivePlayerSheet,
     state: VideoPlayerState,
     onPickSubtitleFile: () -> Unit,
     onSetNightModeEnabled: (Boolean) -> Unit,
     onSetNightModeStrength: (Float) -> Unit,
     onSetSubtitleStyle: (SubtitleStyleSettings) -> Unit
 ) {
-    when (state.activeSheet) {
+    when (activeSheet) {
         ActivePlayerSheet.TOOLS_DRAWER,
         ActivePlayerSheet.NONE -> Unit
 
