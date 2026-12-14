@@ -26,6 +26,9 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -35,7 +38,8 @@ class OnlineCatalogViewModel(
     private val networkConnectivityRepository: NetworkConnectivityRepository,
     private val onlineApiKeyRepository: OnlineApiKeyRepository? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default
+    private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val enableDiscoveryShelves: Boolean = false
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -49,6 +53,7 @@ class OnlineCatalogViewModel(
     private val sortOptionFlow = MutableStateFlow(SortOption.TITLE_ASC)
 
     private var featuredLoadJob: Job? = null
+    private var discoveryLoadJob: Job? = null
     private var searchJob: Job? = null
     private var lastRemoteSearchQuery: String = ""
     private var cachedRemoteSearchSongs: List<Song> = emptyList()
@@ -77,6 +82,7 @@ class OnlineCatalogViewModel(
                     }
                     if (!online) {
                         featuredLoadJob?.cancel()
+                        discoveryLoadJob?.cancel()
                         searchJob?.cancel()
                     } else if (!current.userSelectedDeviceMode &&
                         (current.allOnlineSongs.isEmpty() || current.error != null)
@@ -240,6 +246,9 @@ class OnlineCatalogViewModel(
                             partialErrors = result.sourceErrors
                         )
                     }
+                    if (enableDiscoveryShelves && (isRefresh || _uiState.value.discoveryMixTracks.isEmpty())) {
+                        loadDiscoveryShelves()
+                    }
                 }
 
                 is OnlineCatalogResult.Failure -> {
@@ -252,6 +261,53 @@ class OnlineCatalogViewModel(
                             partialErrors = result.sourceErrors
                         )
                     }
+                }
+            }
+        }
+    }
+
+    private fun loadDiscoveryShelves() {
+        if (!_uiState.value.isOnline) return
+        discoveryLoadJob?.cancel()
+        discoveryLoadJob = viewModelScope.launch {
+            val queries = listOf(
+                HomeCuratedFeedBuilder.DISCOVERY_KEY_HINDI to "hindi bollywood",
+                HomeCuratedFeedBuilder.DISCOVERY_KEY_REGIONAL to "punjabi desi",
+                HomeCuratedFeedBuilder.DISCOVERY_KEY_CHILL to "lofi chill",
+                HomeCuratedFeedBuilder.DISCOVERY_KEY_ENERGY to "electronic dance"
+            )
+            val fetched = withContext(ioDispatcher) {
+                coroutineScope {
+                    queries.map { (key, query) ->
+                        async {
+                            val result = runCatching {
+                                onlineMusicRepository.search(query = query, limit = DISCOVERY_LIMIT_PER_SHELF)
+                            }.getOrNull()
+                            key to (result as? OnlineCatalogResult.Success)?.tracks.orEmpty()
+                        }
+                    }.awaitAll()
+                }
+            }
+            val mappedByKey = withContext(defaultDispatcher) {
+                val out = LinkedHashMap<String, List<Song>>(fetched.size)
+                val pairsToRegister = ArrayList<Pair<OnlineTrack, Song>>()
+                for ((key, rawTracks) in fetched) {
+                    val mapped = mapValidatedTracks(rawTracks)
+                    if (mapped.isNotEmpty()) {
+                        out[key] = mapped.map { it.second }
+                        pairsToRegister.addAll(mapped)
+                    }
+                }
+                out to pairsToRegister
+            }
+            synchronized(trackBySongId) {
+                mappedByKey.second.forEach { (track, song) ->
+                    trackBySongId.putIfAbsent(song.id, track)
+                }
+            }
+            if (mappedByKey.first.isNotEmpty()) {
+                _uiState.update { state ->
+                    state.copy(discoveryMixTracks = mappedByKey.first)
                 }
             }
         }
@@ -457,6 +513,7 @@ class OnlineCatalogViewModel(
         const val SEARCH_DEBOUNCE_MS = 200L
         private const val FEATURED_LIMIT_PER_SOURCE = 25
         private const val SEARCH_LIMIT_PER_SOURCE = 20
+        private const val DISCOVERY_LIMIT_PER_SHELF = 12
         private const val QUICK_ACCESS_MAX_ITEMS = 6
 
         fun provideFactory(
@@ -469,7 +526,8 @@ class OnlineCatalogViewModel(
                 return OnlineCatalogViewModel(
                     onlineMusicRepository = onlineMusicRepository,
                     networkConnectivityRepository = networkConnectivityRepository,
-                    onlineApiKeyRepository = onlineApiKeyRepository
+                    onlineApiKeyRepository = onlineApiKeyRepository,
+                    enableDiscoveryShelves = true
                 ) as T
             }
         }

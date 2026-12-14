@@ -489,7 +489,35 @@ fun PulsePlayerRoot(
                             )
                             videosViewModel?.onResetAllVideoSettings()
                         },
-                        onPlayRecentRecord = viewModel::onPlayRecentRecord,
+                        onPlayRecentRecord = { record ->
+                            requestNotificationPermissionIfNeeded()
+                            activeOnlinePlaybackJob?.cancel()
+                            if (record.songId >= 0L) {
+                                viewModel.onPlayRecentRecord(record)
+                            } else {
+                                val candidate = Song(
+                                    id = record.songId,
+                                    title = record.title,
+                                    artist = record.artist,
+                                    album = record.album,
+                                    durationMs = record.durationMs,
+                                    albumArtUri = record.albumArtUri,
+                                    contentUri = record.contentUri
+                                )
+                                activeOnlinePlaybackJob = rootScope.launch {
+                                    val validated = onlineCatalogViewModel?.resolveValidatedSongForPlayback(candidate)
+                                        ?: (AudioPlaybackUrlGuard.validateForPlayback(candidate) as? AudioStreamValidationOutcome.Valid)?.song
+                                    if (validated != null) {
+                                        val queue = onlineCatalogState.allOnlineSongs
+                                            .ifEmpty { listOf(validated) }
+                                            .let { q -> if (q.any { it.id == validated.id }) q else listOf(validated) + q }
+                                        viewModel.onSongClick(validated, queue, "Recents")
+                                    } else {
+                                        viewModel.onShowStatusMessage(onlineValidationErrorMessage(candidate))
+                                    }
+                                }
+                            }
+                        },
                         onPlayStatSong = viewModel::onPlayStatSong,
                         onCreatePlaylist = { name ->
                             viewModel.onCreatePlaylist(name) { created ->

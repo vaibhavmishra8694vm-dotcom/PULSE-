@@ -245,6 +245,10 @@ fun LibraryScreen(
     var videoForRenameDialog by remember { mutableStateOf<Video?>(null) }
     var videosPendingDelete by remember { mutableStateOf<List<Video>>(emptyList()) }
     var activeVideoQueue by remember { mutableStateOf<List<Video>>(emptyList()) }
+    var recentCollectionVisits by remember { mutableStateOf<List<RecentCollectionVisit>>(emptyList()) }
+    val recordCollectionVisit: (RecentCollectionVisit) -> Unit = { visit ->
+        recentCollectionVisits = (listOf(visit) + recentCollectionVisits.filterNot { it.id == visit.id }).take(20)
+    }
 
     val openAddToPlaylistSheet: (Song) -> Unit = { song ->
         if (!song.isOnlineTrack) {
@@ -550,7 +554,10 @@ fun LibraryScreen(
                         deviceListState = deviceListState,
                         onRefreshOnline = onRefreshOnline,
                         onRetryOnline = onRetryOnline,
-                        onShuffleOnline = onShuffleOnline
+                        onShuffleOnline = onShuffleOnline,
+                        recentCollectionVisits = recentCollectionVisits,
+                        onRecordCollectionVisit = recordCollectionVisit,
+                        onOpenRecents = { activeOverlay = DrawerOverlayDestination.RECENTS }
                     )
                 }
 

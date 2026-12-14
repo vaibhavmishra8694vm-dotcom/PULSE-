@@ -958,4 +958,30 @@
     <string name="online_fallback_api_key_missing_message">API key needed for online catalog · Showing device audio</string>
     <string name="online_fallback_api_key_invalid_message">API key was rejected · Check Connect API in Settings</string>
     <string name="online_search_error_message">Online search failed · Showing loaded tracks</string>
+
+    <!-- Curated Spotify-style Home Feed -->
+    <string name="home_section_recents">Recents</string>
+    <string name="home_section_trending">Popular &amp; Trending</string>
+    <string name="home_section_hindi_regional">Hindi &amp; Regional</string>
+    <string name="home_section_mood_genre">Mood &amp; Genre Mixes</string>
+    <string name="home_section_popular_artists">Popular Artists</string>
+    <string name="home_section_your_playlists">Your Playlists &amp; Mixes</string>
+    <string name="home_section_device_albums">Jump Back Into Albums</string>
+    <string name="home_section_device_artists">Your Artists</string>
+    <string name="home_show_all">Show all</string>
+    <string name="home_type_playlist">Playlist</string>
+    <string name="home_type_album">Album</string>
+    <string name="home_type_artist">Artist</string>
+    <string name="home_type_mix">Mix</string>
+    <string name="home_type_radio">Radio</string>
+    <string name="home_type_track">Track</string>
+    <string name="home_liked_songs_title">Liked Songs</string>
+    <string name="home_play_collection_desc">Play %1$s</string>
+    <string name="home_collection_badge_online">ONLINE MIX</string>
+    <string name="home_collection_badge_regional">HINDI &amp; REGIONAL</string>
+    <string name="home_collection_badge_device">DEVICE MIX</string>
+    <string name="home_collection_badge_trending">TRENDING</string>
+    <string name="home_collection_play_button">Play</string>
+    <string name="home_collection_shuffle_button">Shuffle</string>
+    <string name="home_collection_empty_title">Nothing in this mix yet</string>
 </resources>

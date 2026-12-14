@@ -46,7 +46,8 @@ data class OnlineCatalogUiState(
     val error: OnlineCatalogError? = null,
     val searchError: OnlineCatalogError? = null,
     val activeSources: Set<OnlineAudioSource> = emptySet(),
-    val partialErrors: Map<OnlineAudioSource, OnlineCatalogError> = emptyMap()
+    val partialErrors: Map<OnlineAudioSource, OnlineCatalogError> = emptyMap(),
+    val discoveryMixTracks: Map<String, List<Song>> = emptyMap()
 ) {
     fun findAlbumByKey(key: String): Album? = albums.firstOrNull { it.key == key }
 
