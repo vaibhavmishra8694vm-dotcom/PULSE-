@@ -188,6 +188,19 @@ internal fun shareAudioFile(
 ) {
     runCatching {
         val shareUri = Uri.parse(song.contentUri)
+        if (song.isOnlineTrack && shareUri.scheme.equals("https", ignoreCase = true)) {
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, song.title)
+                putExtra(Intent.EXTRA_TEXT, "${song.title} — ${song.artist}\n${song.contentUri}")
+            }
+            val chooser = Intent.createChooser(
+                sendIntent,
+                context.getString(R.string.share_song_title, song.title)
+            )
+            context.startActivity(chooser)
+            return
+        }
         if (shareUri.scheme != ContentResolver.SCHEME_CONTENT) {
             onFailure()
             return

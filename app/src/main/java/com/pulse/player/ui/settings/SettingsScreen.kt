@@ -35,18 +35,27 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import com.pulse.player.R
 import com.pulse.player.data.preferences.VideoPreferences
 import com.pulse.player.domain.model.AppSettings
 import com.pulse.player.domain.model.AppThemeMode
 import com.pulse.player.domain.model.DeviceFolder
 import com.pulse.player.domain.model.HiddenFolderItem
+import com.pulse.player.domain.model.OnlineAudioSource
+import com.pulse.player.domain.model.OnlineProviderConfigState
 import com.pulse.player.domain.model.SubtitleStyleSettings
 import com.pulse.player.domain.model.VideoAspectRatioMode
 import com.pulse.player.domain.model.VideoOrientationMode
+import com.pulse.player.domain.repository.SaveApiKeyResult
 import com.pulse.player.security.LocalCrashReporter
 import com.pulse.player.ui.components.AmbientGlassBackground
 import com.pulse.player.ui.components.PulseQuietEmptyState
+import com.pulse.player.ui.theme.PulseMotion
 import com.pulse.player.ui.theme.PulseSpacing
 import com.pulse.player.ui.theme.PulseTheme
 import com.pulse.player.ui.videos.player.engine.VideoEnginePreference
@@ -98,13 +107,20 @@ fun SettingsScreen(
     onSetVideoShowNewBadgeOnFolders: (Boolean) -> Unit = {},
     onSetVideoAllowInsecureHttpStreams: (Boolean) -> Unit = {},
     onUnhideVideoFolder: (HiddenFolderItem) -> Unit = {},
+    onlineProviderConfigs: Map<OnlineAudioSource, OnlineProviderConfigState> = defaultOnlineProviderConfigs(),
+    isOnline: Boolean = false,
+    onSaveOnlineApiKey: suspend (OnlineAudioSource, String) -> SaveApiKeyResult = { _, _ -> SaveApiKeyResult.Saved },
+    onClearOnlineApiKey: suspend (OnlineAudioSource) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var isSearchActive by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    var showConnectApiScreen by rememberSaveable { mutableStateOf(false) }
 
     BackHandler {
-        if (isSearchActive) {
+        if (showConnectApiScreen) {
+            showConnectApiScreen = false
+        } else if (isSearchActive) {
             isSearchActive = false
             searchQuery = ""
         } else {
@@ -197,7 +213,9 @@ fun SettingsScreen(
         onShowResetSettingsDialog = { showResetSettingsDialog = true },
         onShowLicensesDialog = { showLicensesDialog = true },
         hasCrashNote = hasCrashNote,
-        onShowCrashDetailsDialog = { showCrashDetailsDialog = true }
+        onShowCrashDetailsDialog = { showCrashDetailsDialog = true },
+        onlineProviderConfigs = onlineProviderConfigs,
+        onOpenConnectApi = { showConnectApiScreen = true }
     )
 
     val trimmedQuery = searchQuery.trim()
@@ -333,6 +351,26 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(PulseSpacing.Md))
                 }
             }
+        }
+        val reduceMotion = PulseTheme.reduceMotion
+        AnimatedVisibility(
+            visible = showConnectApiScreen,
+            enter = slideInHorizontally(
+                animationSpec = PulseMotion.standardTween(reduceMotion),
+                initialOffsetX = { it / 3 }
+            ) + fadeIn(animationSpec = PulseMotion.standardTween(reduceMotion)),
+            exit = slideOutHorizontally(
+                animationSpec = PulseMotion.fastTween(reduceMotion),
+                targetOffsetX = { it / 3 }
+            ) + fadeOut(animationSpec = PulseMotion.fastTween(reduceMotion))
+        ) {
+            ConnectApiScreen(
+                providerConfigs = onlineProviderConfigs,
+                isOnline = isOnline,
+                onSaveApiKey = onSaveOnlineApiKey,
+                onClearApiKey = onClearOnlineApiKey,
+                onBack = { showConnectApiScreen = false }
+            )
         }
     }
 

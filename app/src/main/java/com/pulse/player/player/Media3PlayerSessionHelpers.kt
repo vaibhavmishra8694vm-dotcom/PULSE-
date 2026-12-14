@@ -103,11 +103,11 @@ internal fun Media3PlayerController.reconcileLibrarySongsInternal(validSongIds: 
         if (queueManager.isEmpty || controller.mediaItemCount == 0) return@runOnMainThread
 
         val entries = queueManager.entries
-        val missingEntries = entries.filter { it.song.id !in validSongIds }
+        val missingEntries = entries.filter { it.song.id >= 0L && it.song.id !in validSongIds }
         if (missingEntries.isEmpty()) return@runOnMainThread
 
         val currentSong = queueManager.resolveCurrentSong(controller)
-        val currentMissing = currentSong != null && currentSong.id !in validSongIds
+        val currentMissing = currentSong != null && currentSong.id >= 0L && currentSong.id !in validSongIds
 
         if (!currentMissing) {
             // Only upcoming/previous tracks were deleted; prune cleanly without interrupting active audio
@@ -124,9 +124,9 @@ internal fun Media3PlayerController.reconcileLibrarySongsInternal(validSongIds: 
                 orderedQueue.take(currentOrdIdx.coerceAtLeast(0))
             )
             .map { it.song }
-            .firstOrNull { it.id in validSongIds }
+            .firstOrNull { it.id < 0L || it.id in validSongIds }
 
-        val remainingSongs = entries.map { it.song }.filter { it.id in validSongIds }
+        val remainingSongs = entries.map { it.song }.filter { it.id < 0L || it.id in validSongIds }
         if (remainingSongs.isEmpty() || nextValidSong == null) {
             val removedTitle = currentSong?.title ?: "Track"
             stop()
@@ -268,6 +268,7 @@ internal fun Media3PlayerController.applySettingsToController(
 internal fun Media3PlayerController.triggerAutoplaySimilarTracksIfNeededInternal() {
     val repo = songRepository ?: return
     val currentSong = queueManager.resolveCurrentSong(mediaController) ?: return
+    if (currentSong.id < 0L) return
     if (autoplayTriggeredForSongId == currentSong.id) return
     autoplayTriggeredForSongId = currentSong.id
     val queuedIds = queueManager.entries.map { it.song.id }.toSet()

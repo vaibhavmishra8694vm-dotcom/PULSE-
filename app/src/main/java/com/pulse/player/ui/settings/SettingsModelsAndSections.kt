@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -44,6 +45,8 @@ import com.pulse.player.data.preferences.VideoPreferences
 import com.pulse.player.domain.model.AppSettings
 import com.pulse.player.domain.model.AppThemeMode
 import com.pulse.player.domain.model.HiddenFolderItem
+import com.pulse.player.domain.model.OnlineAudioSource
+import com.pulse.player.domain.model.OnlineProviderConfigState
 import com.pulse.player.domain.model.SubtitleBackgroundOption
 import com.pulse.player.domain.model.SubtitleColorOption
 import com.pulse.player.domain.model.VideoDecoderMode
@@ -369,8 +372,13 @@ internal fun buildAllSettingsGroups(
     onShowResetSettingsDialog: () -> Unit = {},
     onShowLicensesDialog: () -> Unit,
     hasCrashNote: Boolean = false,
-    onShowCrashDetailsDialog: () -> Unit = {}
+    onShowCrashDetailsDialog: () -> Unit = {},
+    onlineProviderConfigs: Map<OnlineAudioSource, OnlineProviderConfigState> = defaultOnlineProviderConfigs(),
+    onOpenConnectApi: () -> Unit = {}
 ): List<SettingGroupSpec> {
+    val allOnlineProvidersReady = OnlineAudioSource.entries.all { source ->
+        onlineProviderConfigs[source]?.isReadyForRequests == true
+    }
     return listOf(
         SettingGroupSpec(
             title = stringResource(R.string.settings_group_appearance),
@@ -534,6 +542,25 @@ internal fun buildAllSettingsGroups(
                     icon = Icons.Rounded.Refresh,
                     iconTint = neutralIconColor,
                     onClick = onClearCacheAndRescan
+                )
+            )
+        ),
+        SettingGroupSpec(
+            title = stringResource(R.string.settings_group_online_music),
+            rows = listOf(
+                SettingRowSpec(
+                    id = "connect_api",
+                    title = stringResource(R.string.settings_connect_api_title),
+                    subtitle = stringResource(
+                        if (allOnlineProvidersReady) {
+                            R.string.settings_connect_api_subtitle_all_ready
+                        } else {
+                            R.string.settings_connect_api_subtitle_partial
+                        }
+                    ),
+                    icon = Icons.Rounded.VpnKey,
+                    iconTint = if (allOnlineProvidersReady) primaryColor else neutralIconColor,
+                    onClick = onOpenConnectApi
                 )
             )
         ),

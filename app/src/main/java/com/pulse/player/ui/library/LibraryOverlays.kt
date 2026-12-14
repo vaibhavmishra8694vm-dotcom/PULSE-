@@ -17,15 +17,19 @@ import com.pulse.player.domain.model.RecentPlayRecord
 import com.pulse.player.domain.model.RemovedQueueItem
 import com.pulse.player.domain.model.Song
 import com.pulse.player.domain.model.SubtitleStyleSettings
+import com.pulse.player.domain.model.OnlineAudioSource
+import com.pulse.player.domain.model.OnlineProviderConfigState
 import com.pulse.player.domain.model.VideoAspectRatioMode
 import com.pulse.player.domain.model.VideoDecoderMode
 import com.pulse.player.domain.model.VideoOrientationMode
+import com.pulse.player.domain.repository.SaveApiKeyResult
 import com.pulse.player.ui.drawer.ListeningStatsScreen
 import com.pulse.player.ui.drawer.RecentsScreen
 import com.pulse.player.ui.equalizer.EqualizerScreen
 import com.pulse.player.ui.player.NowPlayingScreen
 import com.pulse.player.ui.player.QueueScreen
 import com.pulse.player.ui.settings.SettingsScreen
+import com.pulse.player.ui.settings.defaultOnlineProviderConfigs
 import com.pulse.player.ui.theme.PulseMotion
 import com.pulse.player.ui.theme.PulseTheme
 import com.pulse.player.ui.videos.VideosUiState
@@ -117,7 +121,11 @@ internal fun LibraryOverlays(
     onSetVideoDeleteDirectlySkipTrash: (Boolean) -> Unit,
     onSetVideoShowNewBadgeOnFolders: (Boolean) -> Unit,
     onSetVideoAllowInsecureHttpStreams: (Boolean) -> Unit,
-    onUnhideVideoFolder: (HiddenFolderItem) -> Unit
+    onUnhideVideoFolder: (HiddenFolderItem) -> Unit,
+    onlineProviderConfigs: Map<OnlineAudioSource, OnlineProviderConfigState> = defaultOnlineProviderConfigs(),
+    isOnline: Boolean = false,
+    onSaveOnlineApiKey: suspend (OnlineAudioSource, String) -> SaveApiKeyResult = { _, _ -> SaveApiKeyResult.Saved },
+    onClearOnlineApiKey: suspend (OnlineAudioSource) -> Unit = {}
 ) {
     val reduceMotion = PulseTheme.reduceMotion
 
@@ -305,7 +313,11 @@ internal fun LibraryOverlays(
             onSetVideoDeleteDirectlySkipTrash = onSetVideoDeleteDirectlySkipTrash,
             onSetVideoShowNewBadgeOnFolders = onSetVideoShowNewBadgeOnFolders,
             onSetVideoAllowInsecureHttpStreams = onSetVideoAllowInsecureHttpStreams,
-            onUnhideVideoFolder = onUnhideVideoFolder
+            onUnhideVideoFolder = onUnhideVideoFolder,
+            onlineProviderConfigs = onlineProviderConfigs,
+            isOnline = isOnline,
+            onSaveOnlineApiKey = onSaveOnlineApiKey,
+            onClearOnlineApiKey = onClearOnlineApiKey
         )
     }
 }

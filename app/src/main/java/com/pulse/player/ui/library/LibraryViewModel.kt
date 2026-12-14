@@ -407,6 +407,7 @@ class LibraryViewModel(
     }
 
     fun onClearStatusSnackbar() { controlState.update { it.copy(statusSnackbarMessage = null) } }
+    fun onShowStatusMessage(message: String) { controlState.update { it.copy(statusSnackbarMessage = message) } }
     fun onUpdateDisplayName(name: String) = secondaryActions.updateDisplayName(name)
     fun onUpdateAvatarAccent(index: Int) = secondaryActions.updateAvatarAccent(index)
     fun onSetGaplessPlayback(enabled: Boolean) = secondaryActions.setGaplessPlayback(enabled)

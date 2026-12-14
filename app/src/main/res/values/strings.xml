@@ -899,4 +899,55 @@
         <item quantity="one">Share 1 video</item>
         <item quantity="other">Share %1$d videos</item>
     </plurals>
+
+    <!-- Online Music / Connect API -->
+    <string name="settings_group_online_music">Online Music</string>
+    <string name="settings_connect_api_title">Connect API</string>
+    <string name="settings_connect_api_subtitle_all_ready">Jamendo &amp; Audius ready • Manage API keys</string>
+    <string name="settings_connect_api_subtitle_partial">Audius ready • Add Jamendo API key to enable</string>
+    <string name="connect_api_title">Connect API</string>
+    <string name="connect_api_intro">Pulse includes pre-configured endpoints for free and open catalogs. Manage your API keys here — no background requests are sent while offline.</string>
+    <string name="connect_api_network_online">Online</string>
+    <string name="connect_api_network_offline">Offline</string>
+    <string name="connect_api_status_key_saved">Key saved</string>
+    <string name="connect_api_status_build_key">Build key active</string>
+    <string name="connect_api_status_public_ready">Ready (Public API)</string>
+    <string name="connect_api_status_key_required">API key required</string>
+    <string name="connect_api_jamendo_desc">Free Creative Commons music catalog. Paste your free Jamendo Client ID from the developer portal to enable browsing and streaming.</string>
+    <string name="connect_api_audius_desc">Open artist-driven streaming catalog. Ready out of the box using public API access; optionally add your Audius API key for higher limits.</string>
+    <string name="connect_api_saved_key_preview">Saved key: %1$s</string>
+    <string name="connect_api_add_key_button">Add API Key</string>
+    <string name="connect_api_update_key_button">Update Key</string>
+    <string name="connect_api_get_key_button">Get API Key</string>
+    <string name="connect_api_remove_key_desc">Remove saved %1$s API key</string>
+    <string name="connect_api_remove_saved_key_button">Remove saved key</string>
+    <string name="connect_api_dialog_add_title">Add %1$s API Key</string>
+    <string name="connect_api_dialog_update_title">Update %1$s API Key</string>
+    <string name="connect_api_jamendo_dialog_hint">Paste your Jamendo Client ID from devportal.jamendo.com. It is encrypted locally on your device.</string>
+    <string name="connect_api_audius_dialog_hint">Optional: paste an Audius API key from api.audius.co. Leave empty or remove to use public access.</string>
+    <string name="connect_api_jamendo_key_label">Jamendo Client ID</string>
+    <string name="connect_api_audius_key_label">Audius API Key</string>
+    <string name="connect_api_show_key_desc">Show API key</string>
+    <string name="connect_api_hide_key_desc">Hide API key</string>
+    <string name="connect_api_error_empty">Enter an API key before saving</string>
+    <string name="connect_api_error_whitespace">API key cannot contain spaces</string>
+    <string name="connect_api_error_invalid_chars">API key contains unsupported characters</string>
+    <string name="connect_api_error_too_long">API key is too long</string>
+    <string name="connect_api_key_saved_snackbar">%1$s API key saved</string>
+    <string name="connect_api_key_cleared_snackbar">%1$s API key removed</string>
+    <string name="connect_api_browser_unavailable">No browser app found to open the developer portal</string>
+    <string name="connect_api_storage_note_title">Private on-device storage</string>
+    <string name="connect_api_storage_note_body">API keys are encrypted with Android Keystore on this device, never sent anywhere except the selected catalog API, and never included in crash notes.</string>
+
+    <!-- Online Home & Device Mode -->
+    <string name="filter_device">Device</string>
+    <string name="online_music_header">Online Music</string>
+    <string name="online_songs_header">Online Songs</string>
+    <string name="device_audio_header">Device Audio</string>
+    <string name="playback_source_online">Online Music</string>
+    <string name="online_fallback_offline_message">Offline · Showing device audio</string>
+    <string name="online_fallback_error_message">Couldn\'t load online music · Showing device audio</string>
+    <string name="online_fallback_empty_message">No online tracks available · Showing device audio</string>
+    <string name="online_fallback_retry_button">Retry</string>
+    <string name="online_stream_invalid_error">Track link could not be verified for playback</string>
 </resources>

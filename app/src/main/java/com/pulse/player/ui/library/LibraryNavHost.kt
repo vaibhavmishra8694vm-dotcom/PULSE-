@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -171,7 +173,16 @@ internal fun LibraryNavHost(
     onSetEqualizerEnabled: (Boolean) -> Unit,
     onSelectEqualizerPreset: (EqualizerPresetOption) -> Unit,
     onSetEqualizerBandLevel: (Int, Int) -> Unit,
-    onSetBassBoostStrength: (Int) -> Unit
+    onSetBassBoostStrength: (Int) -> Unit,
+    onlineCatalogState: OnlineCatalogUiState = OnlineCatalogUiState(),
+    onlineListState: LazyListState = rememberLazyListState(),
+    onlineSongsListState: LazyListState = rememberLazyListState(),
+    onlineAlbumsGridState: LazyGridState = rememberLazyGridState(),
+    onlineArtistsListState: LazyListState = rememberLazyListState(),
+    deviceListState: LazyListState = rememberLazyListState(),
+    onRefreshOnline: () -> Unit = {},
+    onRetryOnline: () -> Unit = {},
+    onShuffleOnline: () -> Unit = {}
 ) {
     NavHost(
         navController = navController,
@@ -182,140 +193,316 @@ internal fun LibraryNavHost(
     ) {
         composable(ROUTE_LIBRARY) {
             val reduceMotion = PulseTheme.reduceMotion
+            val currentHomeMode = remember(selectedBottomTab, selectedPill, onlineCatalogState) {
+                if (selectedBottomTab == PulseBottomTab.HOME) {
+                    onlineCatalogState.resolveMode(selectedPill)
+                } else {
+                    null
+                }
+            }
+            val onlineSourceLabel = stringResource(R.string.playback_source_online)
             AnimatedContent(
-                targetState = Pair(selectedBottomTab, if (selectedBottomTab == PulseBottomTab.HOME) selectedPill else null),
+                targetState = Triple(
+                    selectedBottomTab,
+                    if (selectedBottomTab == PulseBottomTab.HOME) selectedPill else null,
+                    currentHomeMode
+                ),
                 transitionSpec = {
                     fadeIn(PulseMotion.standardTween(reduceMotion)) togetherWith
                         fadeOut(PulseMotion.fastTween(reduceMotion))
                 },
                 label = "library_tab_crossfade"
-            ) { (activeTab, activePill) ->
+            ) { (activeTab, activePill, resolvedMode) ->
             when (activeTab) {
-                PulseBottomTab.HOME -> when (activePill ?: selectedPill) {
-                    LibraryFilterPill.ALL -> SongsTab(
-                        songs = uiState.songs,
-                        totalCachedSongsCount = uiState.totalCachedSongsCount,
-                        likedCount = uiState.likedCount,
-                        debouncedQuery = uiState.debouncedQuery,
-                        sortOption = uiState.sortOption,
-                        isRefreshing = uiState.isRefreshing,
-                        hasCompletedInitialLoad = uiState.hasCompletedInitialLoad,
-                        showQuickAccessGrid = true,
-                        quickAccessSongs = quickAccessSongs,
-                        showAlphabetScroller = false,
-                        isFavoritesView = false,
-                        headerTitle = stringResource(R.string.filter_all_songs),
-                        currentSongId = activeSongId,
-                        isPlaying = isCurrentlyPlaying,
-                        listState = allListState,
-                        bottomOverlayPadding = bottomOverlayPadding,
-                        onRefresh = onRefresh,
-                        onClearSearch = onCloseSearch,
-                        onSongClick = { song -> onSongClick(song, uiState.songs, null) },
-                        onQuickAccessClick = { song ->
-                            val queue = uiState.allSongs.ifEmpty { listOf(song) }
-                            onSongClick(song, queue, PlayerState.DEFAULT_PLAYBACK_SOURCE)
-                        },
-                        onShuffleAll = onShuffleAll,
-                        onPlayNext = onPlayNext,
-                        onAddToQueue = onAddToQueue,
-                        onSongInfo = onShowSongInfo,
-                        onShare = onShareSong,
-                        onAddToPlaylist = onOpenAddToPlaylistSheet,
-                        onDeleteSong = onRequestDeleteSong,
-                        alphabetIndexMap = uiState.alphabetIndexMap
-                    )
-
-                    LibraryFilterPill.SONGS -> SongsTab(
-                        songs = uiState.songs,
-                        totalCachedSongsCount = uiState.totalCachedSongsCount,
-                        likedCount = uiState.likedCount,
-                        debouncedQuery = uiState.debouncedQuery,
-                        sortOption = uiState.sortOption,
-                        isRefreshing = uiState.isRefreshing,
-                        hasCompletedInitialLoad = uiState.hasCompletedInitialLoad,
-                        showQuickAccessGrid = false,
-                        showAlphabetScroller = true,
-                        isFavoritesView = false,
-                        headerTitle = stringResource(R.string.tab_songs),
-                        currentSongId = activeSongId,
-                        isPlaying = isCurrentlyPlaying,
-                        listState = songsListState,
-                        bottomOverlayPadding = bottomOverlayPadding,
-                        onRefresh = onRefresh,
-                        onClearSearch = onCloseSearch,
-                        onSongClick = { song -> onSongClick(song, uiState.songs, null) },
-                        onShuffleAll = onShuffleAll,
-                        onPlayNext = onPlayNext,
-                        onAddToQueue = onAddToQueue,
-                        onSongInfo = onShowSongInfo,
-                        onShare = onShareSong,
-                        onAddToPlaylist = onOpenAddToPlaylistSheet,
-                        onDeleteSong = onRequestDeleteSong,
-                        alphabetIndexMap = uiState.alphabetIndexMap
-                    )
-
-                    LibraryFilterPill.ALBUMS -> AlbumsTab(
-                        albums = uiState.albums,
-                        totalCachedSongsCount = uiState.totalCachedSongsCount,
-                        debouncedQuery = uiState.debouncedQuery,
-                        isRefreshing = uiState.isRefreshing,
-                        hasCompletedInitialLoad = uiState.hasCompletedInitialLoad,
-                        gridState = albumsGridState,
-                        bottomOverlayPadding = bottomOverlayPadding,
-                        onRefresh = onRefresh,
-                        onClearSearch = onCloseSearch,
-                        onAlbumClick = { album ->
-                            navController.navigate("album_detail/${encodeRouteArg(album.key)}")
+                PulseBottomTab.HOME -> {
+                    val effectivePill = activePill ?: selectedPill
+                    val effectiveMode = resolvedMode ?: onlineCatalogState.resolveMode(effectivePill)
+                    val fallbackReason = onlineCatalogState.resolveFallbackReason(effectivePill)
+                    val fallbackBanner: (@Composable () -> Unit)? = if (fallbackReason != OnlineFallbackReason.NONE) {
+                        {
+                            OnlineFallbackStatusBanner(
+                                reason = fallbackReason,
+                                onRetry = onRetryOnline
+                            )
                         }
-                    )
-
-                    LibraryFilterPill.ARTISTS -> ArtistsTab(
-                        artists = uiState.artists,
-                        totalCachedSongsCount = uiState.totalCachedSongsCount,
-                        debouncedQuery = uiState.debouncedQuery,
-                        isRefreshing = uiState.isRefreshing,
-                        hasCompletedInitialLoad = uiState.hasCompletedInitialLoad,
-                        listState = artistsListState,
-                        bottomOverlayPadding = bottomOverlayPadding,
-                        onRefresh = onRefresh,
-                        onClearSearch = onCloseSearch,
-                        onArtistClick = { artist ->
-                            navController.navigate("artist_detail/${encodeRouteArg(artist.key)}")
+                    } else {
+                        null
+                    }
+                    when (effectivePill) {
+                        LibraryFilterPill.ALL -> {
+                            if (effectiveMode == HomeCatalogMode.ONLINE_CATALOG) {
+                                SongsTab(
+                                    songs = onlineCatalogState.displayedSongs,
+                                    totalCachedSongsCount = onlineCatalogState.allOnlineSongs.size,
+                                    likedCount = 0,
+                                    debouncedQuery = onlineCatalogState.debouncedQuery,
+                                    sortOption = onlineCatalogState.sortOption,
+                                    isRefreshing = onlineCatalogState.isRefreshing || onlineCatalogState.isSearchingRemote,
+                                    hasCompletedInitialLoad = onlineCatalogState.hasCompletedInitialLoad && !onlineCatalogState.isLoading,
+                                    showQuickAccessGrid = true,
+                                    quickAccessSongs = onlineCatalogState.quickAccessSongs,
+                                    showAlphabetScroller = false,
+                                    isFavoritesView = false,
+                                    headerTitle = stringResource(R.string.online_music_header),
+                                    currentSongId = activeSongId,
+                                    isPlaying = isCurrentlyPlaying,
+                                    listState = onlineListState,
+                                    bottomOverlayPadding = bottomOverlayPadding,
+                                    onRefresh = onRefreshOnline,
+                                    onClearSearch = onCloseSearch,
+                                    onSongClick = { song ->
+                                        onSongClick(song, onlineCatalogState.displayedSongs, onlineSourceLabel)
+                                    },
+                                    onQuickAccessClick = { song ->
+                                        val queue = onlineCatalogState.allOnlineSongs.ifEmpty { listOf(song) }
+                                        onSongClick(song, queue, onlineSourceLabel)
+                                    },
+                                    onShuffleAll = onShuffleOnline,
+                                    onPlayNext = onPlayNext,
+                                    onAddToQueue = onAddToQueue,
+                                    onSongInfo = onShowSongInfo,
+                                    onShare = onShareSong,
+                                    onAddToPlaylist = onOpenAddToPlaylistSheet,
+                                    onDeleteSong = onRequestDeleteSong,
+                                    alphabetIndexMap = onlineCatalogState.alphabetIndexMap
+                                )
+                            } else {
+                                SongsTab(
+                                    songs = uiState.songs,
+                                    totalCachedSongsCount = uiState.totalCachedSongsCount,
+                                    likedCount = uiState.likedCount,
+                                    debouncedQuery = uiState.debouncedQuery,
+                                    sortOption = uiState.sortOption,
+                                    isRefreshing = uiState.isRefreshing,
+                                    hasCompletedInitialLoad = uiState.hasCompletedInitialLoad,
+                                    showQuickAccessGrid = true,
+                                    quickAccessSongs = quickAccessSongs,
+                                    showAlphabetScroller = false,
+                                    isFavoritesView = false,
+                                    headerTitle = stringResource(R.string.filter_all_songs),
+                                    currentSongId = activeSongId,
+                                    isPlaying = isCurrentlyPlaying,
+                                    listState = allListState,
+                                    bottomOverlayPadding = bottomOverlayPadding,
+                                    onRefresh = onRefresh,
+                                    onClearSearch = onCloseSearch,
+                                    onSongClick = { song -> onSongClick(song, uiState.songs, null) },
+                                    onQuickAccessClick = { song ->
+                                        val queue = uiState.allSongs.ifEmpty { listOf(song) }
+                                        onSongClick(song, queue, PlayerState.DEFAULT_PLAYBACK_SOURCE)
+                                    },
+                                    onShuffleAll = onShuffleAll,
+                                    onPlayNext = onPlayNext,
+                                    onAddToQueue = onAddToQueue,
+                                    onSongInfo = onShowSongInfo,
+                                    onShare = onShareSong,
+                                    onAddToPlaylist = onOpenAddToPlaylistSheet,
+                                    onDeleteSong = onRequestDeleteSong,
+                                    alphabetIndexMap = uiState.alphabetIndexMap,
+                                    headerBanner = fallbackBanner
+                                )
+                            }
                         }
-                    )
 
-                    LibraryFilterPill.FAVORITES -> SongsTab(
-                        songs = filteredFavoriteSongs,
-                        totalCachedSongsCount = uiState.totalCachedSongsCount,
-                        likedCount = uiState.likedCount,
-                        debouncedQuery = uiState.debouncedQuery,
-                        sortOption = uiState.sortOption,
-                        isRefreshing = uiState.isRefreshing,
-                        hasCompletedInitialLoad = uiState.hasCompletedInitialLoad,
-                        showQuickAccessGrid = false,
-                        showAlphabetScroller = false,
-                        isFavoritesView = true,
-                        headerTitle = stringResource(R.string.filter_favorites_label),
-                        currentSongId = activeSongId,
-                        isPlaying = isCurrentlyPlaying,
-                        listState = favoritesListState,
-                        bottomOverlayPadding = bottomOverlayPadding,
-                        onRefresh = onRefresh,
-                        onClearSearch = onCloseSearch,
-                        onSwitchToAllSongs = {
-                            onSelectPill(LibraryFilterPill.ALL)
-                            onToggleFavoritesFilter(false)
-                        },
-                        onSongClick = { song -> onSongClick(song, filteredFavoriteSongs, "Favorites") },
-                        onShuffleAll = onShuffleAll,
-                        onPlayNext = onPlayNext,
-                        onAddToQueue = onAddToQueue,
-                        onSongInfo = onShowSongInfo,
-                        onShare = onShareSong,
-                        onAddToPlaylist = onOpenAddToPlaylistSheet,
-                        onDeleteSong = onRequestDeleteSong
-                    )
+                        LibraryFilterPill.SONGS -> {
+                            if (effectiveMode == HomeCatalogMode.ONLINE_CATALOG) {
+                                SongsTab(
+                                    songs = onlineCatalogState.displayedSongs,
+                                    totalCachedSongsCount = onlineCatalogState.allOnlineSongs.size,
+                                    likedCount = 0,
+                                    debouncedQuery = onlineCatalogState.debouncedQuery,
+                                    sortOption = onlineCatalogState.sortOption,
+                                    isRefreshing = onlineCatalogState.isRefreshing || onlineCatalogState.isSearchingRemote,
+                                    hasCompletedInitialLoad = onlineCatalogState.hasCompletedInitialLoad && !onlineCatalogState.isLoading,
+                                    showQuickAccessGrid = false,
+                                    showAlphabetScroller = true,
+                                    isFavoritesView = false,
+                                    headerTitle = stringResource(R.string.online_songs_header),
+                                    currentSongId = activeSongId,
+                                    isPlaying = isCurrentlyPlaying,
+                                    listState = onlineSongsListState,
+                                    bottomOverlayPadding = bottomOverlayPadding,
+                                    onRefresh = onRefreshOnline,
+                                    onClearSearch = onCloseSearch,
+                                    onSongClick = { song ->
+                                        onSongClick(song, onlineCatalogState.displayedSongs, onlineSourceLabel)
+                                    },
+                                    onShuffleAll = onShuffleOnline,
+                                    onPlayNext = onPlayNext,
+                                    onAddToQueue = onAddToQueue,
+                                    onSongInfo = onShowSongInfo,
+                                    onShare = onShareSong,
+                                    onAddToPlaylist = onOpenAddToPlaylistSheet,
+                                    onDeleteSong = onRequestDeleteSong,
+                                    alphabetIndexMap = onlineCatalogState.alphabetIndexMap
+                                )
+                            } else {
+                                SongsTab(
+                                    songs = uiState.songs,
+                                    totalCachedSongsCount = uiState.totalCachedSongsCount,
+                                    likedCount = uiState.likedCount,
+                                    debouncedQuery = uiState.debouncedQuery,
+                                    sortOption = uiState.sortOption,
+                                    isRefreshing = uiState.isRefreshing,
+                                    hasCompletedInitialLoad = uiState.hasCompletedInitialLoad,
+                                    showQuickAccessGrid = false,
+                                    showAlphabetScroller = true,
+                                    isFavoritesView = false,
+                                    headerTitle = stringResource(R.string.tab_songs),
+                                    currentSongId = activeSongId,
+                                    isPlaying = isCurrentlyPlaying,
+                                    listState = songsListState,
+                                    bottomOverlayPadding = bottomOverlayPadding,
+                                    onRefresh = onRefresh,
+                                    onClearSearch = onCloseSearch,
+                                    onSongClick = { song -> onSongClick(song, uiState.songs, null) },
+                                    onShuffleAll = onShuffleAll,
+                                    onPlayNext = onPlayNext,
+                                    onAddToQueue = onAddToQueue,
+                                    onSongInfo = onShowSongInfo,
+                                    onShare = onShareSong,
+                                    onAddToPlaylist = onOpenAddToPlaylistSheet,
+                                    onDeleteSong = onRequestDeleteSong,
+                                    alphabetIndexMap = uiState.alphabetIndexMap,
+                                    headerBanner = if (fallbackReason == OnlineFallbackReason.REQUEST_FAILED) fallbackBanner else null
+                                )
+                            }
+                        }
+
+                        LibraryFilterPill.ALBUMS -> {
+                            if (effectiveMode == HomeCatalogMode.ONLINE_CATALOG) {
+                                AlbumsTab(
+                                    albums = onlineCatalogState.albums,
+                                    totalCachedSongsCount = onlineCatalogState.allOnlineSongs.size,
+                                    debouncedQuery = onlineCatalogState.debouncedQuery,
+                                    isRefreshing = onlineCatalogState.isRefreshing || onlineCatalogState.isSearchingRemote,
+                                    hasCompletedInitialLoad = onlineCatalogState.hasCompletedInitialLoad && !onlineCatalogState.isLoading,
+                                    gridState = onlineAlbumsGridState,
+                                    bottomOverlayPadding = bottomOverlayPadding,
+                                    onRefresh = onRefreshOnline,
+                                    onClearSearch = onCloseSearch,
+                                    onAlbumClick = { album ->
+                                        navController.navigate("album_detail/${encodeRouteArg(album.key)}")
+                                    }
+                                )
+                            } else {
+                                AlbumsTab(
+                                    albums = uiState.albums,
+                                    totalCachedSongsCount = uiState.totalCachedSongsCount,
+                                    debouncedQuery = uiState.debouncedQuery,
+                                    isRefreshing = uiState.isRefreshing,
+                                    hasCompletedInitialLoad = uiState.hasCompletedInitialLoad,
+                                    gridState = albumsGridState,
+                                    bottomOverlayPadding = bottomOverlayPadding,
+                                    onRefresh = onRefresh,
+                                    onClearSearch = onCloseSearch,
+                                    onAlbumClick = { album ->
+                                        navController.navigate("album_detail/${encodeRouteArg(album.key)}")
+                                    }
+                                )
+                            }
+                        }
+
+                        LibraryFilterPill.ARTISTS -> {
+                            if (effectiveMode == HomeCatalogMode.ONLINE_CATALOG) {
+                                ArtistsTab(
+                                    artists = onlineCatalogState.artists,
+                                    totalCachedSongsCount = onlineCatalogState.allOnlineSongs.size,
+                                    debouncedQuery = onlineCatalogState.debouncedQuery,
+                                    isRefreshing = onlineCatalogState.isRefreshing || onlineCatalogState.isSearchingRemote,
+                                    hasCompletedInitialLoad = onlineCatalogState.hasCompletedInitialLoad && !onlineCatalogState.isLoading,
+                                    listState = onlineArtistsListState,
+                                    bottomOverlayPadding = bottomOverlayPadding,
+                                    onRefresh = onRefreshOnline,
+                                    onClearSearch = onCloseSearch,
+                                    onArtistClick = { artist ->
+                                        navController.navigate("artist_detail/${encodeRouteArg(artist.key)}")
+                                    }
+                                )
+                            } else {
+                                ArtistsTab(
+                                    artists = uiState.artists,
+                                    totalCachedSongsCount = uiState.totalCachedSongsCount,
+                                    debouncedQuery = uiState.debouncedQuery,
+                                    isRefreshing = uiState.isRefreshing,
+                                    hasCompletedInitialLoad = uiState.hasCompletedInitialLoad,
+                                    listState = artistsListState,
+                                    bottomOverlayPadding = bottomOverlayPadding,
+                                    onRefresh = onRefresh,
+                                    onClearSearch = onCloseSearch,
+                                    onArtistClick = { artist ->
+                                        navController.navigate("artist_detail/${encodeRouteArg(artist.key)}")
+                                    }
+                                )
+                            }
+                        }
+
+                        LibraryFilterPill.FAVORITES -> SongsTab(
+                            songs = filteredFavoriteSongs,
+                            totalCachedSongsCount = uiState.totalCachedSongsCount,
+                            likedCount = uiState.likedCount,
+                            debouncedQuery = uiState.debouncedQuery,
+                            sortOption = uiState.sortOption,
+                            isRefreshing = uiState.isRefreshing,
+                            hasCompletedInitialLoad = uiState.hasCompletedInitialLoad,
+                            showQuickAccessGrid = false,
+                            showAlphabetScroller = false,
+                            isFavoritesView = true,
+                            headerTitle = stringResource(R.string.filter_favorites_label),
+                            currentSongId = activeSongId,
+                            isPlaying = isCurrentlyPlaying,
+                            listState = favoritesListState,
+                            bottomOverlayPadding = bottomOverlayPadding,
+                            onRefresh = onRefresh,
+                            onClearSearch = onCloseSearch,
+                            onSwitchToAllSongs = {
+                                onSelectPill(LibraryFilterPill.ALL)
+                                onToggleFavoritesFilter(false)
+                            },
+                            onSongClick = { song -> onSongClick(song, filteredFavoriteSongs, "Favorites") },
+                            onShuffleAll = onShuffleAll,
+                            onPlayNext = onPlayNext,
+                            onAddToQueue = onAddToQueue,
+                            onSongInfo = onShowSongInfo,
+                            onShare = onShareSong,
+                            onAddToPlaylist = onOpenAddToPlaylistSheet,
+                            onDeleteSong = onRequestDeleteSong
+                        )
+
+                        LibraryFilterPill.DEVICE -> SongsTab(
+                            songs = uiState.songs,
+                            totalCachedSongsCount = uiState.totalCachedSongsCount,
+                            likedCount = uiState.likedCount,
+                            debouncedQuery = uiState.debouncedQuery,
+                            sortOption = uiState.sortOption,
+                            isRefreshing = uiState.isRefreshing,
+                            hasCompletedInitialLoad = uiState.hasCompletedInitialLoad,
+                            showQuickAccessGrid = true,
+                            quickAccessSongs = quickAccessSongs,
+                            showAlphabetScroller = false,
+                            isFavoritesView = false,
+                            headerTitle = stringResource(R.string.device_audio_header),
+                            currentSongId = activeSongId,
+                            isPlaying = isCurrentlyPlaying,
+                            listState = deviceListState,
+                            bottomOverlayPadding = bottomOverlayPadding,
+                            onRefresh = onRefresh,
+                            onClearSearch = onCloseSearch,
+                            onSongClick = { song -> onSongClick(song, uiState.songs, null) },
+                            onQuickAccessClick = { song ->
+                                val queue = uiState.allSongs.ifEmpty { listOf(song) }
+                                onSongClick(song, queue, PlayerState.DEFAULT_PLAYBACK_SOURCE)
+                            },
+                            onShuffleAll = onShuffleAll,
+                            onPlayNext = onPlayNext,
+                            onAddToQueue = onAddToQueue,
+                            onSongInfo = onShowSongInfo,
+                            onShare = onShareSong,
+                            onAddToPlaylist = onOpenAddToPlaylistSheet,
+                            onDeleteSong = onRequestDeleteSong,
+                            alphabetIndexMap = uiState.alphabetIndexMap
+                        )
+                    }
                 }
 
                 PulseBottomTab.SEARCH -> SearchScreen(
@@ -435,7 +622,7 @@ internal fun LibraryNavHost(
             arguments = listOf(navArgument("albumKey") { type = NavType.StringType })
         ) { backStackEntry ->
             val albumKey = decodeRouteArg(backStackEntry.arguments?.getString("albumKey").orEmpty())
-            val album = uiState.findAlbumByKey(albumKey)
+            val album = uiState.findAlbumByKey(albumKey) ?: onlineCatalogState.findAlbumByKey(albumKey)
             val albumSource = album?.name ?: PlayerState.DEFAULT_PLAYBACK_SOURCE
             AlbumDetailScreen(
                 album = album,
@@ -459,7 +646,7 @@ internal fun LibraryNavHost(
             arguments = listOf(navArgument("artistKey") { type = NavType.StringType })
         ) { backStackEntry ->
             val artistKey = decodeRouteArg(backStackEntry.arguments?.getString("artistKey").orEmpty())
-            val artist = uiState.findArtistByKey(artistKey)
+            val artist = uiState.findArtistByKey(artistKey) ?: onlineCatalogState.findArtistByKey(artistKey)
             val artistSource = artist?.name ?: PlayerState.DEFAULT_PLAYBACK_SOURCE
             ArtistDetailScreen(
                 artist = artist,

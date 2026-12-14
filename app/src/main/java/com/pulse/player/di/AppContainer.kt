@@ -7,6 +7,13 @@ import com.pulse.player.data.local.QueueDao
 import com.pulse.player.data.local.SongDao
 import com.pulse.player.data.local.PulseDatabase
 import com.pulse.player.data.local.VideoDao
+import com.pulse.player.data.network.AndroidNetworkConnectivityRepository
+import com.pulse.player.data.network.OnlineHttpClient
+import com.pulse.player.data.network.UrlConnectionOnlineHttpClient
+import com.pulse.player.data.online.AudiusMusicProvider
+import com.pulse.player.data.online.JamendoMusicProvider
+import com.pulse.player.data.online.OnlineMusicRepositoryImpl
+import com.pulse.player.data.preferences.DataStoreOnlineApiKeyRepository
 import com.pulse.player.data.preferences.DataStorePlaybackPreferencesRepository
 import com.pulse.player.data.preferences.DataStoreSearchHistoryRepository
 import com.pulse.player.data.preferences.DataStoreSettingsPreferencesRepository
@@ -24,6 +31,9 @@ import com.pulse.player.data.repository.SongRepositoryImpl
 import com.pulse.player.data.repository.VideoRepositoryImpl
 import com.pulse.player.data.scanner.MediaStoreAudioScanner
 import com.pulse.player.data.scanner.MediaStoreVideoScanner
+import com.pulse.player.domain.repository.NetworkConnectivityRepository
+import com.pulse.player.domain.repository.OnlineApiKeyRepository
+import com.pulse.player.domain.repository.OnlineMusicRepository
 import com.pulse.player.domain.repository.PlaylistRepository
 import com.pulse.player.domain.repository.SongRepository
 import com.pulse.player.domain.repository.VideoRepository
@@ -48,6 +58,9 @@ interface AppContainer {
     val searchHistoryRepository: SearchHistoryRepository
     val playbackPreferencesRepository: PlaybackPreferencesRepository
     val playerController: PlayerController
+    val networkConnectivityRepository: NetworkConnectivityRepository
+    val onlineApiKeyRepository: OnlineApiKeyRepository
+    val onlineMusicRepository: OnlineMusicRepository
 }
 
 class DefaultAppContainer(context: Context) : AppContainer {
@@ -144,6 +157,35 @@ class DefaultAppContainer(context: Context) : AppContainer {
             settingsPreferencesRepository = settingsPreferencesRepository,
             listeningHistoryRepository = listeningHistoryRepository,
             songRepository = songRepository
+        )
+    }
+
+    private val onlineHttpClient: OnlineHttpClient by lazy {
+        UrlConnectionOnlineHttpClient()
+    }
+
+    override val networkConnectivityRepository: NetworkConnectivityRepository by lazy {
+        AndroidNetworkConnectivityRepository(appContext)
+    }
+
+    override val onlineApiKeyRepository: OnlineApiKeyRepository by lazy {
+        DataStoreOnlineApiKeyRepository(appContext)
+    }
+
+    override val onlineMusicRepository: OnlineMusicRepository by lazy {
+        OnlineMusicRepositoryImpl(
+            providers = listOf(
+                JamendoMusicProvider(
+                    httpClient = onlineHttpClient,
+                    apiKeyRepository = onlineApiKeyRepository
+                ),
+                AudiusMusicProvider(
+                    httpClient = onlineHttpClient,
+                    apiKeyRepository = onlineApiKeyRepository
+                )
+            ),
+            apiKeyRepository = onlineApiKeyRepository,
+            connectivityRepository = networkConnectivityRepository
         )
     }
 }

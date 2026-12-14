@@ -14,6 +14,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -31,18 +32,28 @@ import com.pulse.player.data.preferences.SettingsPreferencesRepository
 import com.pulse.player.data.preferences.SortPreferencesRepository
 import com.pulse.player.data.preferences.VideoPreferencesRepository
 import com.pulse.player.data.repository.ListeningHistoryRepository
+import com.pulse.player.domain.model.Song
+import com.pulse.player.domain.repository.NetworkConnectivityRepository
+import com.pulse.player.domain.repository.OnlineApiKeyRepository
+import com.pulse.player.domain.repository.OnlineMusicRepository
 import com.pulse.player.domain.repository.PlaylistRepository
+import com.pulse.player.domain.repository.SaveApiKeyResult
 import com.pulse.player.domain.repository.SongRepository
 import com.pulse.player.domain.repository.VideoRepository
 import com.pulse.player.player.PlayerController
 import com.pulse.player.ui.library.LibraryScreen
 import com.pulse.player.ui.library.LibraryViewModel
+import com.pulse.player.ui.library.OnlineCatalogUiState
+import com.pulse.player.ui.library.OnlineCatalogViewModel
+import com.pulse.player.ui.library.OnlineTrackMapper
 import com.pulse.player.ui.library.PermissionState
+import com.pulse.player.ui.library.isOnlineTrack
 import com.pulse.player.ui.permission.AudioPermissionHelper
 import com.pulse.player.ui.permission.PermissionDeniedScreen
 import com.pulse.player.ui.permission.PermissionRationaleScreen
 import com.pulse.player.ui.permission.VideoAccessLevel
 import com.pulse.player.ui.permission.VideoPermissionHelper
+import com.pulse.player.ui.settings.defaultOnlineProviderConfigs
 import com.pulse.player.ui.theme.PulsePlayerTheme
 import com.pulse.player.ui.videos.VideoPermissionState
 import com.pulse.player.ui.videos.VideosUiState
@@ -50,6 +61,7 @@ import com.pulse.player.ui.videos.VideosViewModel
 import com.pulse.player.ui.videos.rememberVideoFileActionController
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 @Composable
 fun PulsePlayerRoot(
@@ -62,6 +74,9 @@ fun PulsePlayerRoot(
     playlistRepository: PlaylistRepository? = null,
     videoRepository: VideoRepository? = null,
     videoPreferencesRepository: VideoPreferencesRepository? = null,
+    networkConnectivityRepository: NetworkConnectivityRepository? = null,
+    onlineApiKeyRepository: OnlineApiKeyRepository? = null,
+    onlineMusicRepository: OnlineMusicRepository? = null,
     resumeBackgroundVideoNonce: Int = 0,
     onInitialLoadCompleteChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
@@ -98,6 +113,30 @@ fun PulsePlayerRoot(
     }
     val videosUiState by (videosViewModel?.uiState?.collectAsStateWithLifecycle()
         ?: remember { mutableStateOf(VideosUiState()) })
+    val onlineCatalogViewModel: OnlineCatalogViewModel? =
+        if (onlineMusicRepository != null && networkConnectivityRepository != null) {
+            viewModel(
+                factory = OnlineCatalogViewModel.provideFactory(
+                    onlineMusicRepository = onlineMusicRepository,
+                    networkConnectivityRepository = networkConnectivityRepository,
+                    onlineApiKeyRepository = onlineApiKeyRepository
+                )
+            )
+        } else {
+            null
+        }
+    val isOnline by (networkConnectivityRepository?.isOnline?.collectAsStateWithLifecycle()
+        ?: remember { mutableStateOf(false) })
+    val onlineCatalogState by (onlineCatalogViewModel?.uiState?.collectAsStateWithLifecycle()
+        ?: remember(isOnline) { mutableStateOf(OnlineCatalogUiState(isOnline = isOnline)) })
+    val onlineProviderConfigs by (onlineApiKeyRepository?.providerConfigs?.collectAsStateWithLifecycle(
+        initialValue = defaultOnlineProviderConfigs()
+    ) ?: remember { mutableStateOf(defaultOnlineProviderConfigs()) })
+    val rootScope = rememberCoroutineScope()
+
+    LaunchedEffect(uiState.sortOption) {
+        onlineCatalogViewModel?.onSortOptionChange(uiState.sortOption)
+    }
 
     LaunchedEffect(uiState.hasCompletedInitialLoad, uiState.songs.isNotEmpty()) {
         onInitialLoadCompleteChanged(uiState.hasCompletedInitialLoad || uiState.songs.isNotEmpty())
@@ -266,28 +305,110 @@ fun PulsePlayerRoot(
                             )
                         },
                         onOpenSearch = viewModel::onOpenSearch,
-                        onCloseSearch = viewModel::onCloseSearch,
-                        onSearchQueryChange = viewModel::onSearchQueryChange,
+                        onCloseSearch = {
+                            viewModel.onCloseSearch()
+                            onlineCatalogViewModel?.onSearchQueryChange("")
+                        },
+                        onSearchQueryChange = { query ->
+                            viewModel.onSearchQueryChange(query)
+                            onlineCatalogViewModel?.onSearchQueryChange(query)
+                        },
                         onCommitRecentSearch = viewModel::onCommitRecentSearch,
                         onRemoveRecentSearch = viewModel::onRemoveRecentSearch,
                         onClearRecentSearches = viewModel::onClearRecentSearches,
-                        onSortOptionChange = viewModel::onSortOptionChange,
+                        onSortOptionChange = { option ->
+                            viewModel.onSortOptionChange(option)
+                            onlineCatalogViewModel?.onSortOptionChange(option)
+                        },
                         onToggleFavoritesFilter = viewModel::onToggleFavoritesFilter,
                         onToggleFavorite = viewModel::onToggleFavorite,
                         onSongClick = { song, queue, source ->
                             requestNotificationPermissionIfNeeded()
-                            viewModel.onSongClick(song, queue, source)
+                            if (!song.isOnlineTrack) {
+                                viewModel.onSongClick(song, queue, source)
+                            } else {
+                                rootScope.launch {
+                                    val validatedSong = onlineCatalogViewModel?.resolveValidatedSongForPlayback(song)
+                                        ?: song.takeIf { OnlineTrackMapper.isSafeForPlayback(it) }
+                                    if (validatedSong == null) {
+                                        viewModel.onShowStatusMessage(
+                                            context.getString(R.string.online_stream_invalid_error)
+                                        )
+                                        return@launch
+                                    }
+                                    val safeQueue = (onlineCatalogViewModel?.filterSafePlaybackQueue(queue)
+                                        ?: queue.filter { OnlineTrackMapper.isSafeForPlayback(it) })
+                                        .map { if (it.id == validatedSong.id) validatedSong else it }
+                                        .ifEmpty { listOf(validatedSong) }
+                                    viewModel.onSongClick(validatedSong, safeQueue, source)
+                                }
+                            }
                         },
                         onPlayAll = { songs, source ->
                             requestNotificationPermissionIfNeeded()
-                            viewModel.onPlayAll(songs, source)
+                            val hasOnline = songs.any { it.isOnlineTrack }
+                            if (!hasOnline) {
+                                viewModel.onPlayAll(songs, source)
+                            } else {
+                                rootScope.launch {
+                                    val safeQueue = onlineCatalogViewModel?.filterSafePlaybackQueue(songs)
+                                        ?: songs.filter { OnlineTrackMapper.isSafeForPlayback(it) }
+                                    val first = safeQueue.firstOrNull()
+                                    val validatedFirst = first?.let {
+                                        onlineCatalogViewModel?.resolveValidatedSongForPlayback(it)
+                                            ?: it.takeIf { s -> OnlineTrackMapper.isSafeForPlayback(s) }
+                                    }
+                                    if (validatedFirst == null) {
+                                        viewModel.onShowStatusMessage(
+                                            context.getString(R.string.online_stream_invalid_error)
+                                        )
+                                        return@launch
+                                    }
+                                    val finalQueue = safeQueue.map {
+                                        if (it.id == validatedFirst.id) validatedFirst else it
+                                    }
+                                    viewModel.onPlayAll(finalQueue, source)
+                                }
+                            }
                         },
                         onShuffleAll = {
                             requestNotificationPermissionIfNeeded()
                             viewModel.onShuffleAll()
                         },
-                        onPlayNext = viewModel::onPlayNext,
-                        onAddToQueue = viewModel::onAddToQueue,
+                        onPlayNext = { song ->
+                            if (!song.isOnlineTrack) {
+                                viewModel.onPlayNext(song)
+                            } else {
+                                rootScope.launch {
+                                    val validated = onlineCatalogViewModel?.resolveValidatedSongForPlayback(song)
+                                        ?: song.takeIf { OnlineTrackMapper.isSafeForPlayback(it) }
+                                    if (validated != null) {
+                                        viewModel.onPlayNext(validated)
+                                    } else {
+                                        viewModel.onShowStatusMessage(
+                                            context.getString(R.string.online_stream_invalid_error)
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                        onAddToQueue = { song ->
+                            if (!song.isOnlineTrack) {
+                                viewModel.onAddToQueue(song)
+                            } else {
+                                rootScope.launch {
+                                    val validated = onlineCatalogViewModel?.resolveValidatedSongForPlayback(song)
+                                        ?: song.takeIf { OnlineTrackMapper.isSafeForPlayback(it) }
+                                    if (validated != null) {
+                                        viewModel.onAddToQueue(validated)
+                                    } else {
+                                        viewModel.onShowStatusMessage(
+                                            context.getString(R.string.online_stream_invalid_error)
+                                        )
+                                    }
+                                }
+                            }
+                        },
                         onShowSongInfo = viewModel::onShowSongInfo,
                         onDismissSongInfo = viewModel::onDismissSongInfo,
                         onClearQueueFeedback = viewModel::onClearQueueFeedback,
@@ -560,6 +681,51 @@ fun PulsePlayerRoot(
                         onLoadVideoTrackPrefs = { vid -> videosViewModel?.loadTrackPrefs(vid) },
                         onSaveVideoTrackPrefs = { prefs -> videosViewModel?.saveTrackPrefs(prefs) },
                         resumeBackgroundVideoNonce = resumeBackgroundVideoNonce,
+                        onlineProviderConfigs = onlineProviderConfigs,
+                        isOnline = isOnline,
+                        onSaveOnlineApiKey = { source, rawKey ->
+                            onlineApiKeyRepository?.saveApiKey(source, rawKey) ?: SaveApiKeyResult.Saved
+                        },
+                        onClearOnlineApiKey = { source ->
+                            onlineApiKeyRepository?.clearApiKey(source)
+                        },
+                        onlineCatalogState = onlineCatalogState,
+                        onSelectHomePill = { clickedPill ->
+                            onlineCatalogViewModel?.onPillSelected(clickedPill) ?: clickedPill
+                        },
+                        onRefreshOnline = { onlineCatalogViewModel?.refresh() },
+                        onRetryOnline = { onlineCatalogViewModel?.retry() },
+                        onShuffleOnline = {
+                            requestNotificationPermissionIfNeeded()
+                            val sourceList = onlineCatalogState.displayedSongs
+                                .ifEmpty { onlineCatalogState.allOnlineSongs }
+                            if (sourceList.isNotEmpty()) {
+                                rootScope.launch {
+                                    val safeQueue = (onlineCatalogViewModel?.filterSafePlaybackQueue(sourceList)
+                                        ?: sourceList.filter { OnlineTrackMapper.isSafeForPlayback(it) })
+                                        .shuffled()
+                                    val first = safeQueue.firstOrNull()
+                                    val validatedFirst = first?.let {
+                                        onlineCatalogViewModel?.resolveValidatedSongForPlayback(it)
+                                            ?: it.takeIf { s -> OnlineTrackMapper.isSafeForPlayback(s) }
+                                    }
+                                    if (validatedFirst == null) {
+                                        viewModel.onShowStatusMessage(
+                                            context.getString(R.string.online_stream_invalid_error)
+                                        )
+                                        return@launch
+                                    }
+                                    val finalQueue = safeQueue.map {
+                                        if (it.id == validatedFirst.id) validatedFirst else it
+                                    }
+                                    viewModel.onSongClick(
+                                        song = validatedFirst,
+                                        queue = finalQueue,
+                                        playbackSource = context.getString(R.string.playback_source_online)
+                                    )
+                                }
+                            }
+                        },
                         modifier = modifier
                     )
                 }

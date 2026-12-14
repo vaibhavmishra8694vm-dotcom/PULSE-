@@ -109,6 +109,7 @@ fun SongsTab(
     onAddToPlaylist: (Song) -> Unit = {},
     onDeleteSong: (Song) -> Unit = {},
     alphabetIndexMap: Map<Char, Int> = emptyMap(),
+    headerBanner: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val coroutineScope = rememberCoroutineScope()
@@ -139,7 +140,8 @@ fun SongsTab(
     val quickAccessRows = remember(quickAccessSongs, shouldShowQuickAccess) {
         if (shouldShowQuickAccess) quickAccessSongs.chunked(2) else emptyList()
     }
-    val headerOffsetItems = quickAccessRows.size + 1
+    val bannerOffsetItems = if (headerBanner != null) 1 else 0
+    val headerOffsetItems = bannerOffsetItems + quickAccessRows.size + 1
 
     val totalDurationFormatted = remember(songs) {
         Song.formatDuration(songs.sumOf { it.durationMs })
@@ -174,30 +176,48 @@ fun SongsTab(
                         .padding(bottom = bottomOverlayPadding)
                 )
             } else if (songs.isEmpty()) {
-                if (isFavoritesView) {
-                    val isSearchingFavorites = debouncedQuery.isNotBlank() && likedCount > 0
-                    LibraryEmptyStateView(
-                        isSearchFiltered = isSearchingFavorites,
-                        isRefreshing = isRefreshing,
-                        emptyTitle = stringResource(R.string.empty_favorites_title),
-                        emptyBody = stringResource(R.string.empty_favorites_body),
-                        emptyIcon = Icons.Outlined.FavoriteBorder,
-                        actionLabel = stringResource(R.string.filter_all_songs),
-                        onRescan = onSwitchToAllSongs,
-                        onClearSearch = onClearSearch,
-                        modifier = Modifier.padding(bottom = bottomOverlayPadding)
-                    )
-                } else {
-                    LibraryEmptyStateView(
-                        isSearchFiltered = debouncedQuery.isNotBlank() && totalCachedSongsCount > 0,
-                        isRefreshing = isRefreshing,
-                        emptyTitle = stringResource(R.string.empty_library_title),
-                        emptyBody = stringResource(R.string.empty_library_body),
-                        emptyIcon = Icons.Outlined.MusicOff,
-                        onRescan = onRefresh,
-                        onClearSearch = onClearSearch,
-                        modifier = Modifier.padding(bottom = bottomOverlayPadding)
-                    )
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 720.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    if (headerBanner != null) {
+                        Spacer(modifier = Modifier.height(PulseSpacing.Sm))
+                        headerBanner()
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isFavoritesView) {
+                            val isSearchingFavorites = debouncedQuery.isNotBlank() && likedCount > 0
+                            LibraryEmptyStateView(
+                                isSearchFiltered = isSearchingFavorites,
+                                isRefreshing = isRefreshing,
+                                emptyTitle = stringResource(R.string.empty_favorites_title),
+                                emptyBody = stringResource(R.string.empty_favorites_body),
+                                emptyIcon = Icons.Outlined.FavoriteBorder,
+                                actionLabel = stringResource(R.string.filter_all_songs),
+                                onRescan = onSwitchToAllSongs,
+                                onClearSearch = onClearSearch,
+                                modifier = Modifier.padding(bottom = bottomOverlayPadding)
+                            )
+                        } else {
+                            LibraryEmptyStateView(
+                                isSearchFiltered = debouncedQuery.isNotBlank() && totalCachedSongsCount > 0,
+                                isRefreshing = isRefreshing,
+                                emptyTitle = stringResource(R.string.empty_library_title),
+                                emptyBody = stringResource(R.string.empty_library_body),
+                                emptyIcon = Icons.Outlined.MusicOff,
+                                onRescan = onRefresh,
+                                onClearSearch = onClearSearch,
+                                modifier = Modifier.padding(bottom = bottomOverlayPadding)
+                            )
+                        }
+                    }
                 }
             } else {
                 LazyColumn(
@@ -213,6 +233,12 @@ fun SongsTab(
                     ),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
+                    if (headerBanner != null) {
+                        item(key = "songs_status_banner", contentType = "songs_status_banner") {
+                            headerBanner()
+                        }
+                    }
+
                     if (quickAccessRows.isNotEmpty()) {
                         items(
                             count = quickAccessRows.size,
@@ -280,8 +306,8 @@ fun SongsTab(
                             onAddToQueue = { onAddToQueue(song) },
                             onSongInfo = { onSongInfo(song) },
                             onShare = { onShare(song) },
-                            onAddToPlaylist = { onAddToPlaylist(song) },
-                            onDelete = { onDeleteSong(song) },
+                            onAddToPlaylist = if (song.isOnlineTrack) null else ({ onAddToPlaylist(song) }),
+                            onDelete = if (song.isOnlineTrack) null else ({ onDeleteSong(song) }),
                             modifier = Modifier.padding(
                                 end = if (showAlphabetIndex) 24.dp else 0.dp
                             )
@@ -290,7 +316,6 @@ fun SongsTab(
                 }
 
                 if (showAlphabetIndex) {
-                    val headerOffsetItems = quickAccessRows.size + 1
                     AlphabetFastScroller(
                         songs = songs,
                         descending = sortOption == SortOption.TITLE_DESC,
