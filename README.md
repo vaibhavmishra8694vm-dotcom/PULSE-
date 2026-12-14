@@ -1,4 +1,4 @@
-# VGM Player
+# Pulse
 
 An offline-first local music and video player for Android built with Kotlin, Jetpack Compose, Material Design 3, Media3 (ExoPlayer), libVLC, and Room.
 
@@ -42,7 +42,7 @@ On every push to `main`, pull request to `main`, or manual dispatch, the workflo
 1. Restores or generates the debug keystore (`debug.keystore`) and release keystore (`my-upload-key.jks`, decoded from `KEYSTORE_BASE64` / `STORE_PASSWORD` secrets when configured, or a cached fallback key).
 2. Stamps `versionCode` to the workflow run number and `versionName` to `1.0.<run_number>` in `app/build.gradle.kts`.
 3. Runs `:app:testDebugUnitTest` and uploads the test report artifact.
-4. Builds both `app-debug.apk` and `app-release.apk` (minified with R8), renames them to `VGM-Player-v1.0.<run_number>-{debug,release}.apk`, and uploads both as workflow artifacts.
+4. Builds both `app-debug.apk` and `app-release.apk` (minified with R8), renames them to `Pulse-v1.0.<run_number>-{debug,release}.apk`, and uploads both as workflow artifacts.
 5. Publishes a GitHub Release tagged `v1.0.<run_number>` with both APKs attached on pushes to `main`.
 
 ## Pending dependency updates

@@ -49,7 +49,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: my-upload-key.jks
-          key: release-keystore-v1
+          key: release-keystore-v2
 
       - name: Prepare release key
         env:
@@ -63,12 +63,12 @@ jobs:
           else
             if [ ! -f my-upload-key.jks ]; then
               keytool -genkeypair -keystore my-upload-key.jks \
-                -storepass vgmrelease123 -alias upload -keypass vgmrelease123 \
+                -storepass pulserelease123 -alias upload -keypass pulserelease123 \
                 -keyalg RSA -keysize 2048 -validity 10000 \
-                -dname "CN=VGM Player,O=VGM,C=IN"
+                -dname "CN=Pulse,O=Pulse,C=IN"
             fi
-            echo "STORE_PASSWORD=vgmrelease123" >> $GITHUB_ENV
-            echo "KEY_PASSWORD=vgmrelease123" >> $GITHUB_ENV
+            echo "STORE_PASSWORD=pulserelease123" >> $GITHUB_ENV
+            echo "KEY_PASSWORD=pulserelease123" >> $GITHUB_ENV
           fi
 
       - name: Build debug APK
@@ -85,15 +85,15 @@ jobs:
 
       - name: Rename APKs
         run: |
-          cp app/build/outputs/apk/release/app-release.apk VGM-Player-v1.0.${{ github.run_number }}-release.apk
-          cp app/build/outputs/apk/debug/app-debug.apk VGM-Player-v1.0.${{ github.run_number }}-debug.apk
+          cp app/build/outputs/apk/release/app-release.apk Pulse-v1.0.${{ github.run_number }}-release.apk
+          cp app/build/outputs/apk/debug/app-debug.apk Pulse-v1.0.${{ github.run_number }}-debug.apk
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
-          name: VGM Player v1.0.${{ github.run_number }}
+          name: Pulse v1.0.${{ github.run_number }}
           files: |
-            VGM-Player-v1.0.${{ github.run_number }}-release.apk
-            VGM-Player-v1.0.${{ github.run_number }}-debug.apk
+            Pulse-v1.0.${{ github.run_number }}-release.apk
+            Pulse-v1.0.${{ github.run_number }}-debug.apk
             

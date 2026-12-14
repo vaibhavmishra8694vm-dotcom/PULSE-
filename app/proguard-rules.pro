@@ -13,13 +13,13 @@
 -keep class * extends androidx.room.RoomDatabase
 -keep @androidx.room.Entity class *
 -keep @androidx.room.Dao interface *
--keepclassmembers class com.vgm.player.data.local.** { *; }
+-keepclassmembers class com.pulse.player.data.local.** { *; }
 -dontwarn androidx.room.**
 
 # Playback services (Media3 relies on its own bundled consumer ProGuard rules)
--keep class com.vgm.player.player.PlaybackService { *; }
--keep class com.vgm.player.player.VideoBackgroundPlaybackService { *; }
--keep class com.vgm.player.player.VlcBackgroundPlaybackService { *; }
+-keep class com.pulse.player.player.PlaybackService { *; }
+-keep class com.pulse.player.player.VideoBackgroundPlaybackService { *; }
+-keep class com.pulse.player.player.VlcBackgroundPlaybackService { *; }
 -dontwarn androidx.media3.**
 
 # Kotlin Coroutines

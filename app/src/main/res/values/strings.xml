@@ -1,15 +1,15 @@
 <resources>
-    <string name="app_name">VGM Player</string>
+    <string name="app_name">Pulse</string>
     <string name="app_subtitle">Offline Local Audio Library</string>
     <string name="offline_badge">100% OFFLINE • NO ADS</string>
     <string name="permission_rationale_title">Access Your Device Audio</string>
-    <string name="permission_rationale_body">VGM Player is a strictly offline music player. To display and organize the soundtracks and songs stored on your device, it needs permission to scan your local audio files.</string>
+    <string name="permission_rationale_body">Pulse is a strictly offline music player. To display and organize the soundtracks and songs stored on your device, it needs permission to scan your local audio files.</string>
     <string name="permission_feature_no_internet">Zero internet access — everything stays on your device</string>
     <string name="permission_feature_smart_filter">Automatically skips ringtones, alarms, notifications, and clips under 10s</string>
     <string name="permission_feature_fast_cache">Instant library loading powered by a local Room database cache</string>
     <string name="permission_grant_button">Grant Audio Permission</string>
     <string name="permission_denied_title">Audio Permission Required</string>
-    <string name="permission_denied_body">Permission to read local audio files was denied. Without audio access, VGM Player cannot scan your device\'s music library. You can enable Storage / Music &amp; Audio permission in system settings or try again.</string>
+    <string name="permission_denied_body">Permission to read local audio files was denied. Without audio access, Pulse cannot scan your device\'s music library. You can enable Storage / Music &amp; Audio permission in system settings or try again.</string>
     <string name="open_settings_button">Open Settings</string>
     <string name="try_again_button">Request Permission Again</string>
     <string name="song_count_header">%1$d songs</string>
@@ -330,7 +330,7 @@
     <string name="videos_no_results_title">No results</string>
     <string name="videos_no_results_body">No videos matched your search query.</string>
     <string name="videos_permission_title">Access Your Device Videos</string>
-    <string name="videos_permission_body">To browse and organize videos stored on this device offline, VGM Player needs permission to read your local video library.</string>
+    <string name="videos_permission_body">To browse and organize videos stored on this device offline, Pulse needs permission to read your local video library.</string>
     <string name="videos_permission_feature_offline">100% offline — your videos never leave this device</string>
     <string name="videos_permission_feature_folders">Browse by folders, recent additions, and quick search</string>
     <string name="videos_permission_feature_cache">Fast local thumbnail loading and automatic refresh</string>
@@ -613,7 +613,7 @@
     <string name="videos_network_rename_title">Rename stream</string>
     <string name="videos_network_clipboard_empty">Clipboard is empty</string>
     <string name="videos_network_empty_title">No recent streams</string>
-    <string name="videos_network_empty_body">Enter or paste a network video URL above to play it directly in VGM Player.</string>
+    <string name="videos_network_empty_body">Enter or paste a network video URL above to play it directly in Pulse.</string>
     <string name="videos_network_error_empty">Enter a stream URL first</string>
     <string name="videos_network_error_whitespace">URL cannot contain spaces</string>
     <string name="videos_network_error_missing_scheme">Include a protocol such as https://, http://, rtsp://, rtmp://, or mms://</string>
@@ -725,7 +725,7 @@
     <string name="settings_clear_history_title">Clear listening history &amp; stats</string>
     <string name="settings_clear_history_subtitle">Erase local recent plays and play count analytics</string>
     <string name="settings_version_title">Version</string>
-    <string name="settings_version_subtitle">VGM Player v%1$s (%2$d) • Offline local engine</string>
+    <string name="settings_version_subtitle">Pulse v%1$s (%2$d) • Offline local engine</string>
     <string name="settings_supported_formats_title">Supported formats</string>
     <string name="settings_supported_formats_subtitle">Audio: MP3, FLAC, OGG, WAV, M4A, OPUS • Video: MP4, MKV, AVI, WMV, FLV, TS &amp; more</string>
     <string name="settings_open_source_title">Open source licenses</string>
@@ -742,7 +742,7 @@
 
     <string name="eq_preset_flat">Flat</string>
     <string name="eq_preset_bass_boost">Bass Boost</string>
-    <string name="eq_preset_vgm_arcade">VGM Chiptune</string>
+    <string name="eq_preset_pulse_arcade">Pulse Chiptune</string>
     <string name="eq_preset_orchestral">Orchestral</string>
     <string name="eq_preset_vocal_clear">Vocal Clarity</string>
     <string name="eq_preset_rock_synth">Synth / Rock</string>

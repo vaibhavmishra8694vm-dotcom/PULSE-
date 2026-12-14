@@ -1,31 +1,31 @@
-# Hand-written Baseline Profile rules for VGM Player cold start and primary UI hot paths.
+# Hand-written Baseline Profile rules for Pulse cold start and primary UI hot paths.
 # Uses HRF wildcard class/method rules compatible with AGP / ProfileInstaller without needing a device.
 
 # Application & Activity entry points
-HSPLcom/vgm/player/VgmPlayerApp;->**(**)**
-HSPLcom/vgm/player/MainActivity;->**(**)**
-HSPLcom/vgm/player/MainActivityKt;->**(**)**
-HSPLcom/vgm/player/di/**;->**(**)**
+HSPLcom/pulse/player/PulsePlayerApp;->**(**)**
+HSPLcom/pulse/player/MainActivity;->**(**)**
+HSPLcom/pulse/player/MainActivityKt;->**(**)**
+HSPLcom/pulse/player/di/**;->**(**)**
 
 # Data, Room & Repositories (cold start cache hydration)
-HSPLcom/vgm/player/data/local/**;->**(**)**
-HSPLcom/vgm/player/data/repository/**;->**(**)**
-HSPLcom/vgm/player/data/preferences/**;->**(**)**
-HSPLcom/vgm/player/data/scanner/**;->**(**)**
+HSPLcom/pulse/player/data/local/**;->**(**)**
+HSPLcom/pulse/player/data/repository/**;->**(**)**
+HSPLcom/pulse/player/data/preferences/**;->**(**)**
+HSPLcom/pulse/player/data/scanner/**;->**(**)**
 
 # Domain models & Playback controllers
-HSPLcom/vgm/player/domain/model/**;->**(**)**
-HSPLcom/vgm/player/player/**;->**(**)**
+HSPLcom/pulse/player/domain/model/**;->**(**)**
+HSPLcom/pulse/player/player/**;->**(**)**
 
 # Primary UI screens: Library, Videos, Video Player, Audio Player, Shared Components & Theme
-HSPLcom/vgm/player/ui/theme/**;->**(**)**
-HSPLcom/vgm/player/ui/components/**;->**(**)**
-HSPLcom/vgm/player/ui/library/**;->**(**)**
-HSPLcom/vgm/player/ui/player/**;->**(**)**
-HSPLcom/vgm/player/ui/videos/**;->**(**)**
-HSPLcom/vgm/player/ui/videos/player/**;->**(**)**
-HSPLcom/vgm/player/ui/playlist/**;->**(**)**
-HSPLcom/vgm/player/ui/settings/**;->**(**)**
+HSPLcom/pulse/player/ui/theme/**;->**(**)**
+HSPLcom/pulse/player/ui/components/**;->**(**)**
+HSPLcom/pulse/player/ui/library/**;->**(**)**
+HSPLcom/pulse/player/ui/player/**;->**(**)**
+HSPLcom/pulse/player/ui/videos/**;->**(**)**
+HSPLcom/pulse/player/ui/videos/player/**;->**(**)**
+HSPLcom/pulse/player/ui/playlist/**;->**(**)**
+HSPLcom/pulse/player/ui/settings/**;->**(**)**
 
 # Compose runtime & UI hot paths
 HSPLandroidx/compose/runtime/**;->**(**)**

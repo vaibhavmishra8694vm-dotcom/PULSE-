@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-  namespace = "com.vgm.player"
+  namespace = "com.pulse.player"
   compileSdk { version = release(37) }
 
   defaultConfig {
-    applicationId = "com.vgm.player"
+    applicationId = "com.pulse.player"
     minSdk = 26
     targetSdk = 36
     versionCode = 1

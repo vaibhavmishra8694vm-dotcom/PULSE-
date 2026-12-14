@@ -24,7 +24,7 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application
-        android:name=".VgmPlayerApp"
+        android:name=".PulsePlayerApp"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:enableOnBackInvokedCallback="true"
@@ -34,7 +34,7 @@
         android:networkSecurityConfig="@xml/network_security_config"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.VgmPlayer"
+        android:theme="@style/Theme.PulsePlayer"
         tools:targetApi="tiramisu">
         <activity
             android:name=".MainActivity"

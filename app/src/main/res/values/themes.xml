@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.VgmPlayer" parent="android:Theme.Material.Light.NoActionBar">
+    <style name="Theme.PulsePlayer" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">#000000</item>
     </style>
 
     <style name="Theme.App.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">#000000</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo</item>
-        <item name="postSplashScreenTheme">@style/Theme.VgmPlayer</item>
+        <item name="postSplashScreenTheme">@style/Theme.PulsePlayer</item>
     </style>
 </resources>

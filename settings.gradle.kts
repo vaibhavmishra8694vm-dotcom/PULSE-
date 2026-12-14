@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "VGM Player"
+rootProject.name = "Pulse"
 
 include(":app")

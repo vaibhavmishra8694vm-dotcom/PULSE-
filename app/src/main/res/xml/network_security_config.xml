@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Network security configuration for VGM Player.
+    Network security configuration for Pulse.
 
     Cleartext HTTP is BLOCKED BY DEFAULT in application code via UrlValidator and the
     "Allow insecure (http) streams" Video Setting (default: OFF). No http:// URL can reach
