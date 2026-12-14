@@ -429,6 +429,7 @@ fun LibraryScreen(
                                 isSearchExpanded = uiState.isSearchExpanded,
                                 sortOption = uiState.sortOption,
                                 isRefreshing = uiState.isRefreshing ||
+                                    onlineCatalogState.isResolvingStream ||
                                     (isOnlineModeActive && (onlineCatalogState.isRefreshing || onlineCatalogState.isSearchingRemote)),
                                 onOpenSearch = onOpenSearch,
                                 onCloseSearch = onCloseSearch,

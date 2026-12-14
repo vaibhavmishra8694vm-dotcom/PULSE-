@@ -950,4 +950,12 @@
     <string name="online_fallback_empty_message">No online tracks available · Showing device audio</string>
     <string name="online_fallback_retry_button">Retry</string>
     <string name="online_stream_invalid_error">Track link could not be verified for playback</string>
+    <string name="online_stream_http_blocked_error">Insecure HTTP audio streams are blocked for your safety</string>
+    <string name="online_stream_unsupported_scheme_error">Unsupported audio stream link</string>
+    <string name="online_stream_malformed_error">Invalid or malformed audio stream URL</string>
+    <string name="playback_error_stream_skip">Unable to stream \"%1$s\". Skipping to next track.</string>
+    <string name="playback_error_stream_failed">Unable to stream \"%1$s\". Check your connection and try again.</string>
+    <string name="online_fallback_api_key_missing_message">API key needed for online catalog · Showing device audio</string>
+    <string name="online_fallback_api_key_invalid_message">API key was rejected · Check Connect API in Settings</string>
+    <string name="online_search_error_message">Online search failed · Showing loaded tracks</string>
 </resources>

@@ -172,11 +172,16 @@ class Media3PlayerController(
             val failedTitle = currentSong?.title
                 ?: controller?.currentMediaItem?.mediaMetadata?.title?.toString()
                 ?: "track"
-            val hasNext = (controller?.hasNextMediaItem() == true) && (controller.mediaItemCount > 1)
-            val message = if (hasNext) {
-                appContext.getString(R.string.playback_error_skip, failedTitle)
-            } else {
-                appContext.getString(R.string.playback_error_generic, failedTitle)
+            val isRepeatOne = controller?.repeatMode == Player.REPEAT_MODE_ONE
+            val hasNext = (controller?.hasNextMediaItem() == true) &&
+                (controller.mediaItemCount > 1) &&
+                !isRepeatOne
+            val isStreamFailure = (currentSong?.id ?: 0L) < 0L || isNetworkStreamError(error)
+            val message = when {
+                isStreamFailure && hasNext -> appContext.getString(R.string.playback_error_stream_skip, failedTitle)
+                isStreamFailure -> appContext.getString(R.string.playback_error_stream_failed, failedTitle)
+                hasNext -> appContext.getString(R.string.playback_error_skip, failedTitle)
+                else -> appContext.getString(R.string.playback_error_generic, failedTitle)
             }
             if (!hasNext && controller != null) {
                 controller.playWhenReady = false
@@ -232,8 +237,21 @@ class Media3PlayerController(
     }
 
     override fun play(song: Song, queue: List<Song>, playbackSource: String) {
-        val effectiveQueue = if (queue.any { it.id == song.id }) queue else listOf(song) + queue
-        val startIndex = effectiveQueue.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
+        val validatedTarget = when (val outcome = AudioPlaybackUrlGuard.validateForPlayback(song)) {
+            is AudioStreamValidationOutcome.Valid -> outcome.song
+            is AudioStreamValidationOutcome.Rejected -> {
+                reportValidationError(outcome.reason)
+                return
+            }
+        }
+        val safeQueue = AudioPlaybackUrlGuard.filterPlayableQueue(queue)
+            .map { if (it.id == validatedTarget.id) validatedTarget else it }
+        val effectiveQueue = if (safeQueue.any { it.id == validatedTarget.id }) {
+            safeQueue
+        } else {
+            listOf(validatedTarget) + safeQueue
+        }
+        val startIndex = effectiveQueue.indexOfFirst { it.id == validatedTarget.id }.coerceAtLeast(0)
         val normalizedSource = playbackSource.trim().ifEmpty { PlayerState.DEFAULT_PLAYBACK_SOURCE }
 
         executeWhenConnected { controller ->
@@ -255,15 +273,22 @@ class Media3PlayerController(
 
             syncStateFromControllerInternal()
             historyTracker.markPlaybackTickNow()
-            historyTracker.recordTrackStarted(song)
+            historyTracker.recordTrackStarted(validatedTarget)
             queueManager.persistFullQueueState(startIndex, 0L, normalizedSource)
         }
     }
 
     override fun playNext(song: Song) {
+        val validatedSong = when (val outcome = AudioPlaybackUrlGuard.validateForPlayback(song)) {
+            is AudioStreamValidationOutcome.Valid -> outcome.song
+            is AudioStreamValidationOutcome.Rejected -> {
+                reportValidationError(outcome.reason)
+                return
+            }
+        }
         executeWhenConnected { controller ->
             if (controller.mediaItemCount == 0 || queueManager.isEmpty) {
-                play(song, listOf(song))
+                play(validatedSong, listOf(validatedSong))
                 return@executeWhenConnected
             }
             val preOrder = queueManager.buildOrderedMediaIndices(controller)
@@ -273,13 +298,13 @@ class Media3PlayerController(
             val currentDisplayPos = preOrder.indexOf(currentMediaIdx)
 
             val newShuffleOrder = queueManager.insertPlayNext(
-                song = song,
+                song = validatedSong,
                 insertRawIdx = insertRawIdx,
                 preOrder = preOrder,
                 currentDisplayPos = currentDisplayPos,
                 shuffleEnabled = controller.shuffleModeEnabled
             )
-            controller.addMediaItem(insertRawIdx, song.toMediaItem())
+            controller.addMediaItem(insertRawIdx, validatedSong.toMediaItem())
             newShuffleOrder?.let { sendCustomShuffleOrder(controller, it) }
 
             syncStateFromControllerInternal()
@@ -292,14 +317,21 @@ class Media3PlayerController(
     }
 
     override fun addToQueue(song: Song) {
+        val validatedSong = when (val outcome = AudioPlaybackUrlGuard.validateForPlayback(song)) {
+            is AudioStreamValidationOutcome.Valid -> outcome.song
+            is AudioStreamValidationOutcome.Rejected -> {
+                reportValidationError(outcome.reason)
+                return
+            }
+        }
         executeWhenConnected { controller ->
             if (controller.mediaItemCount == 0 || queueManager.isEmpty) {
-                play(song, listOf(song))
+                play(validatedSong, listOf(validatedSong))
                 return@executeWhenConnected
             }
             val preOrder = queueManager.buildOrderedMediaIndices(controller)
-            val newShuffleOrder = queueManager.appendToQueue(song, preOrder, controller.shuffleModeEnabled)
-            controller.addMediaItem(song.toMediaItem())
+            val newShuffleOrder = queueManager.appendToQueue(validatedSong, preOrder, controller.shuffleModeEnabled)
+            controller.addMediaItem(validatedSong.toMediaItem())
             newShuffleOrder?.let { sendCustomShuffleOrder(controller, it) }
 
             syncStateFromControllerInternal()
@@ -502,14 +534,22 @@ class Media3PlayerController(
     }
 
     override fun restoreQueueItem(removed: RemovedQueueItem) {
+        val validatedSong = when (val outcome = AudioPlaybackUrlGuard.validateForPlayback(removed.song)) {
+            is AudioStreamValidationOutcome.Valid -> outcome.song
+            is AudioStreamValidationOutcome.Rejected -> {
+                reportValidationError(outcome.reason)
+                return
+            }
+        }
+        val safeRemoved = if (validatedSong == removed.song) removed else removed.copy(song = validatedSong)
         executeWhenConnected { controller ->
             if (queueManager.isEmpty || controller.mediaItemCount == 0) {
-                queueManager.replaceAll(listOf(removed.song))
-                val posMs = removed.previousPositionMs.coerceAtLeast(0L)
-                controller.playWhenReady = removed.wasCurrent
-                controller.setMediaItems(listOf(removed.song.toMediaItem()), 0, posMs)
+                queueManager.replaceAll(listOf(safeRemoved.song))
+                val posMs = safeRemoved.previousPositionMs.coerceAtLeast(0L)
+                controller.playWhenReady = safeRemoved.wasCurrent
+                controller.setMediaItems(listOf(safeRemoved.song.toMediaItem()), 0, posMs)
                 controller.prepare()
-                if (removed.wasCurrent) controller.play()
+                if (safeRemoved.wasCurrent) controller.play()
                 syncStateFromControllerInternal()
                 queueManager.persistFullQueueState(0, posMs, playerStateFlow.value.playbackSource)
                 return@executeWhenConnected
@@ -517,7 +557,7 @@ class Media3PlayerController(
 
             val preOrder = queueManager.buildOrderedMediaIndices(controller)
             val newShuffleOrder = queueManager.restoreItem(
-                removed = removed,
+                removed = safeRemoved,
                 preOrder = preOrder,
                 shuffleEnabled = controller.shuffleModeEnabled,
                 onInsertLinearMediaItem = { idx, song -> controller.addMediaItem(idx, song.toMediaItem()) },
@@ -647,5 +687,21 @@ class Media3PlayerController(
 
     internal fun runOnMainThread(block: () -> Unit) {
         if (Looper.myLooper() == Looper.getMainLooper()) block() else mainHandler.post(block)
+    }
+
+    private fun reportValidationError(reason: com.pulse.player.domain.model.StreamUrlValidationError) {
+        val message = appContext.getString(AudioPlaybackUrlGuard.validationErrorMessageRes(reason))
+        playerStateFlow.update { it.copy(errorMessage = message, isBuffering = false) }
+    }
+
+    private fun isNetworkStreamError(error: PlaybackException): Boolean {
+        return when (error.errorCode) {
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+            PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
+            PlaybackException.ERROR_CODE_IO_CLEARTEXT_NOT_PERMITTED,
+            PlaybackException.ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE -> true
+            else -> false
+        }
     }
 }

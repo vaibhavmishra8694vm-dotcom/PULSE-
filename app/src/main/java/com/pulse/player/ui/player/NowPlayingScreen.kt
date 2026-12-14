@@ -47,6 +47,7 @@ import com.pulse.player.R
 import com.pulse.player.domain.model.PlayerState
 import com.pulse.player.domain.model.RemovedQueueItem
 import com.pulse.player.domain.model.Song
+import com.pulse.player.ui.library.isOnlineTrack
 import com.pulse.player.player.AudioOutputCategory
 import com.pulse.player.player.AudioOutputHelper
 import com.pulse.player.ui.theme.PulseShapes
@@ -215,7 +216,8 @@ fun NowPlayingScreen(
                         onGoToAlbum = { onGoToAlbum(currentSong) },
                         onGoToArtist = { onGoToArtist(currentSong) },
                         onAddToPlaylist = { onAddToPlaylist(currentSong) },
-                        onDelete = { onDeleteSong(currentSong) }
+                        onDelete = { onDeleteSong(currentSong) },
+                        isOnlineTrack = currentSong.isOnlineTrack
                     )
 
                     Spacer(modifier = Modifier.height(PulseSpacing.Sm))
@@ -320,7 +322,8 @@ fun NowPlayingScreen(
                         onGoToAlbum = { onGoToAlbum(currentSong) },
                         onGoToArtist = { onGoToArtist(currentSong) },
                         onAddToPlaylist = { onAddToPlaylist(currentSong) },
-                        onDelete = { onDeleteSong(currentSong) }
+                        onDelete = { onDeleteSong(currentSong) },
+                        isOnlineTrack = currentSong.isOnlineTrack
                     )
 
                     Spacer(modifier = Modifier.height(PulseSpacing.Lg))

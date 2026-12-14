@@ -59,6 +59,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.pulse.player.R
 import com.pulse.player.domain.model.Song
+import com.pulse.player.ui.library.isOnlineTrack
 import com.pulse.player.ui.theme.PulseIconSize
 import com.pulse.player.ui.theme.PulseShapes
 import com.pulse.player.ui.theme.PulseSpacing
@@ -241,7 +242,7 @@ fun SongListItemCard(
                     },
                     modifier = Modifier.testTag("menu_add_to_queue_${song.id}")
                 )
-                if (onAddToPlaylist != null) {
+                if (onAddToPlaylist != null && !song.isOnlineTrack) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.menu_add_to_playlist), color = colors.textPrimary) },
                         leadingIcon = {
@@ -291,7 +292,7 @@ fun SongListItemCard(
                     },
                     modifier = Modifier.testTag("menu_share_${song.id}")
                 )
-                if (onDelete != null) {
+                if (onDelete != null && !song.isOnlineTrack) {
                     DropdownMenuItem(
                         text = {
                             Text(

@@ -34,9 +34,20 @@ internal object QueueRestorePlanner {
         repeatMode: RepeatMode
     ): RestoredQueuePlan? {
         if (savedItems.isEmpty()) return null
-        val songs = savedItems.sortedBy { it.position }.map { it.toDomain() }
-        val startIndex = (snapshot?.currentIndex ?: 0).coerceIn(0, songs.lastIndex)
-        val startPositionMs = (snapshot?.positionMs ?: 0L).coerceAtLeast(0L)
+        val sortedSongs = savedItems.sortedBy { it.position }.map { it.toDomain() }
+        val rawIndex = (snapshot?.currentIndex ?: 0).coerceIn(0, sortedSongs.lastIndex)
+        val targetSongId = sortedSongs.getOrNull(rawIndex)?.id
+        val songs = AudioPlaybackUrlGuard.filterPlayableQueue(sortedSongs)
+        if (songs.isEmpty()) return null
+        val startIndex = targetSongId?.let { id ->
+            songs.indexOfFirst { it.id == id }.takeIf { it >= 0 }
+        } ?: rawIndex.coerceIn(0, songs.lastIndex)
+        val preservedTarget = targetSongId != null && songs.getOrNull(startIndex)?.id == targetSongId
+        val startPositionMs = if (preservedTarget) {
+            (snapshot?.positionMs ?: 0L).coerceAtLeast(0L)
+        } else {
+            0L
+        }
         val restoredSource = snapshot?.playbackSource
             ?.trim()
             ?.takeIf { it.isNotEmpty() }

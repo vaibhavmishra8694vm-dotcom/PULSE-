@@ -26,6 +26,7 @@ class PlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private var consecutiveErrorCount = 0
+    private val failedErrorIndices = mutableSetOf<Int>()
 
     private var dspController: ServiceAudioDspController? = null
     private val wakeLockHelper by lazy(LazyThreadSafetyMode.NONE) {
@@ -128,6 +129,12 @@ class PlaybackService : MediaSessionService() {
             }
 
             override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK ||
+                    reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED
+                ) {
+                    consecutiveErrorCount = 0
+                    failedErrorIndices.clear()
+                }
                 if (player.isPlaying) {
                     wakeLockHelper.refreshIfHeld()
                 }
@@ -155,13 +162,25 @@ class PlaybackService : MediaSessionService() {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_READY) {
                     consecutiveErrorCount = 0
+                    failedErrorIndices.clear()
                 }
             }
 
             override fun onPlayerError(error: PlaybackException) {
                 consecutiveErrorCount++
-                val itemCount = player.mediaItemCount
-                if (itemCount > 1 && consecutiveErrorCount < itemCount && player.hasNextMediaItem()) {
+                val currentIdx = player.currentMediaItemIndex
+                val shouldSkip = PlaybackErrorRecoveryPolicy.shouldAutoSkipAfterError(
+                    itemCount = player.mediaItemCount,
+                    currentIndex = currentIdx,
+                    hasNextMediaItem = player.hasNextMediaItem(),
+                    repeatMode = player.repeatMode,
+                    failedIndices = failedErrorIndices,
+                    consecutiveErrors = consecutiveErrorCount
+                )
+                if (currentIdx >= 0) {
+                    failedErrorIndices.add(currentIdx)
+                }
+                if (shouldSkip) {
                     // Post so MediaSession broadcasts onPlayerError to controllers before advancing
                     mainHandler.post {
                         if (player.hasNextMediaItem()) {
@@ -171,9 +190,10 @@ class PlaybackService : MediaSessionService() {
                         }
                     }
                 } else {
-                    // Stop retrying on final/single unreadable track while keeping controller notified
+                    // Stop retrying on final/repeated unreadable track while keeping controller notified
                     mainHandler.post {
                         consecutiveErrorCount = 0
+                        failedErrorIndices.clear()
                         player.playWhenReady = false
                         player.pause()
                     }

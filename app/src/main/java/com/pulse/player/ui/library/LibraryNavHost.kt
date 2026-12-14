@@ -222,12 +222,24 @@ internal fun LibraryNavHost(
                         {
                             OnlineFallbackStatusBanner(
                                 reason = fallbackReason,
+                                error = onlineCatalogState.error,
                                 onRetry = onRetryOnline
                             )
                         }
                     } else {
                         null
                     }
+                    val onlineSearchBanner: (@Composable () -> Unit)? =
+                        if (onlineCatalogState.debouncedQuery.isNotBlank() && onlineCatalogState.searchError != null) {
+                            {
+                                OnlineSearchErrorBanner(
+                                    error = onlineCatalogState.searchError,
+                                    onRetry = onRetryOnline
+                                )
+                            }
+                        } else {
+                            null
+                        }
                     when (effectivePill) {
                         LibraryFilterPill.ALL -> {
                             if (effectiveMode == HomeCatalogMode.ONLINE_CATALOG) {
@@ -264,7 +276,8 @@ internal fun LibraryNavHost(
                                     onShare = onShareSong,
                                     onAddToPlaylist = onOpenAddToPlaylistSheet,
                                     onDeleteSong = onRequestDeleteSong,
-                                    alphabetIndexMap = onlineCatalogState.alphabetIndexMap
+                                    alphabetIndexMap = onlineCatalogState.alphabetIndexMap,
+                                    headerBanner = onlineSearchBanner
                                 )
                             } else {
                                 SongsTab(
@@ -334,7 +347,8 @@ internal fun LibraryNavHost(
                                     onShare = onShareSong,
                                     onAddToPlaylist = onOpenAddToPlaylistSheet,
                                     onDeleteSong = onRequestDeleteSong,
-                                    alphabetIndexMap = onlineCatalogState.alphabetIndexMap
+                                    alphabetIndexMap = onlineCatalogState.alphabetIndexMap,
+                                    headerBanner = onlineSearchBanner
                                 )
                             } else {
                                 SongsTab(

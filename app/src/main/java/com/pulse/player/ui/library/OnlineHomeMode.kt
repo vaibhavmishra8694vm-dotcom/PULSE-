@@ -32,6 +32,7 @@ data class OnlineCatalogUiState(
     val isLoading: Boolean = false,
     val isRefreshing: Boolean = false,
     val isSearchingRemote: Boolean = false,
+    val isResolvingStream: Boolean = false,
     val hasCompletedInitialLoad: Boolean = false,
     val allOnlineTracks: List<OnlineTrack> = emptyList(),
     val allOnlineSongs: List<Song> = emptyList(),
@@ -43,6 +44,7 @@ data class OnlineCatalogUiState(
     val debouncedQuery: String = "",
     val sortOption: SortOption = SortOption.TITLE_ASC,
     val error: OnlineCatalogError? = null,
+    val searchError: OnlineCatalogError? = null,
     val activeSources: Set<OnlineAudioSource> = emptySet(),
     val partialErrors: Map<OnlineAudioSource, OnlineCatalogError> = emptyMap()
 ) {

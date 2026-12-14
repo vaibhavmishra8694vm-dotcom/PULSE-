@@ -70,6 +70,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.pulse.player.R
 import com.pulse.player.domain.model.QueueItem
+import com.pulse.player.ui.library.isOnlineTrack
 import com.pulse.player.ui.components.GlassIconButton
 
 internal const val SONG_KEY_PREFIX = "queue_song_"
@@ -472,18 +473,20 @@ internal fun DraggableSwipeableQueueRow(
                             onClick = { menuExpanded = false; onSwipeRemove() },
                             modifier = Modifier.testTag("queue_menu_remove_${item.song.id}")
                         )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.menu_add_to_playlist)) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.QueueMusic,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            },
-                            onClick = { menuExpanded = false; onAddToPlaylist() },
-                            modifier = Modifier.testTag("queue_menu_add_to_playlist_${item.song.id}")
-                        )
+                        if (!item.song.isOnlineTrack) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.menu_add_to_playlist)) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                },
+                                onClick = { menuExpanded = false; onAddToPlaylist() },
+                                modifier = Modifier.testTag("queue_menu_add_to_playlist_${item.song.id}")
+                            )
+                        }
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.menu_song_info)) },
                             leadingIcon = {
@@ -508,23 +511,25 @@ internal fun DraggableSwipeableQueueRow(
                             onClick = { menuExpanded = false; onShare() },
                             modifier = Modifier.testTag("queue_menu_share_${item.song.id}")
                         )
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = stringResource(R.string.menu_delete),
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Delete,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.error
-                                )
-                            },
-                            onClick = { menuExpanded = false; onDelete() },
-                            modifier = Modifier.testTag("queue_menu_delete_${item.song.id}")
-                        )
+                        if (!item.song.isOnlineTrack) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.menu_delete),
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Delete,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                },
+                                onClick = { menuExpanded = false; onDelete() },
+                                modifier = Modifier.testTag("queue_menu_delete_${item.song.id}")
+                            )
+                        }
                     }
                 }
             }

@@ -12,6 +12,8 @@ import com.pulse.player.domain.model.SortOption
 import com.pulse.player.domain.repository.NetworkConnectivityRepository
 import com.pulse.player.domain.repository.OnlineApiKeyRepository
 import com.pulse.player.domain.repository.OnlineMusicRepository
+import com.pulse.player.player.AudioPlaybackUrlGuard
+import com.pulse.player.player.AudioStreamValidationOutcome
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -68,7 +70,9 @@ class OnlineCatalogViewModel(
                             isOnline = online,
                             isLoading = if (!online) false else state.isLoading,
                             isRefreshing = if (!online) false else state.isRefreshing,
-                            isSearchingRemote = if (!online) false else state.isSearchingRemote
+                            isSearchingRemote = if (!online) false else state.isSearchingRemote,
+                            isResolvingStream = if (!online) false else state.isResolvingStream,
+                            searchError = if (!online) null else state.searchError
                         )
                     }
                     if (!online) {
@@ -259,6 +263,7 @@ class OnlineCatalogViewModel(
             searchJob?.cancel()
             lastRemoteSearchQuery = ""
             cachedRemoteSearchSongs = emptyList()
+            _uiState.update { it.copy(searchError = null) }
             recomputeDisplayedCatalog(
                 baseFeaturedSongs = current.allOnlineSongs,
                 remoteSearchSongs = emptyList(),
@@ -270,6 +275,7 @@ class OnlineCatalogViewModel(
         }
 
         // Immediately show locally filtered matches from already-loaded online tracks
+        _uiState.update { it.copy(searchError = null) }
         recomputeDisplayedCatalog(
             baseFeaturedSongs = current.allOnlineSongs,
             remoteSearchSongs = if (trimmedQuery == lastRemoteSearchQuery) cachedRemoteSearchSongs else emptyList(),
@@ -289,7 +295,8 @@ class OnlineCatalogViewModel(
             _uiState.update {
                 it.copy(
                     isSearchingRemote = true,
-                    isRefreshing = isRefresh
+                    isRefreshing = isRefresh,
+                    searchError = null
                 )
             }
             val result = withContext(ioDispatcher) {
@@ -316,13 +323,15 @@ class OnlineCatalogViewModel(
                         isSearchingRemote = false,
                         isRefreshing = false
                     )
+                    _uiState.update { it.copy(searchError = null) }
                 }
 
                 is OnlineCatalogResult.Failure -> {
                     _uiState.update {
                         it.copy(
                             isSearchingRemote = false,
-                            isRefreshing = false
+                            isRefreshing = false,
+                            searchError = result.error
                         )
                     }
                 }
@@ -362,24 +371,33 @@ class OnlineCatalogViewModel(
 
     /**
      * Validates a candidate [Song] (and re-validates via [OnlineMusicRepository.resolveValidatedStreamUrl]
-     * when backed by an [OnlineTrack]) before handing it to Media3 playback.
+     * and [AudioPlaybackUrlGuard]) before handing it to Media3 playback.
      */
     suspend fun resolveValidatedSongForPlayback(song: Song): Song? {
         if (!song.isOnlineTrack) return song
-        val track = synchronized(trackBySongId) { trackBySongId[song.id] }
-        val validatedUrl: String = if (track != null) {
-            withContext(ioDispatcher) {
-                onlineMusicRepository.resolveValidatedStreamUrl(track).getOrNull()
-            }
-        } else {
-            if (OnlineTrackMapper.isSafeForPlayback(song)) song.contentUri else null
-        } ?: return null
+        _uiState.update { it.copy(isResolvingStream = true) }
+        return try {
+            val track = synchronized(trackBySongId) { trackBySongId[song.id] }
+            val resolvedUrl: String = if (track != null) {
+                withContext(ioDispatcher) {
+                    onlineMusicRepository.resolveValidatedStreamUrl(track).getOrNull()
+                }
+            } else {
+                song.contentUri
+            } ?: return null
 
-        return if (validatedUrl == song.contentUri) song else song.copy(contentUri = validatedUrl)
+            val candidate = if (resolvedUrl == song.contentUri) song else song.copy(contentUri = resolvedUrl)
+            when (val outcome = AudioPlaybackUrlGuard.validateForPlayback(candidate)) {
+                is AudioStreamValidationOutcome.Valid -> outcome.song
+                is AudioStreamValidationOutcome.Rejected -> null
+            }
+        } finally {
+            _uiState.update { it.copy(isResolvingStream = false) }
+        }
     }
 
     fun filterSafePlaybackQueue(songs: List<Song>): List<Song> {
-        return songs.filter { OnlineTrackMapper.isSafeForPlayback(it) }
+        return AudioPlaybackUrlGuard.filterPlayableQueue(songs)
     }
 
     private data class DerivedOnlineCatalog(
