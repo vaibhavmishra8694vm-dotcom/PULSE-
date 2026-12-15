@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.pulse.player.BuildConfig
+import com.pulse.player.data.online.OnlineCatalogUrlHelper
 import com.pulse.player.domain.model.ApiKeyValidationError
 import com.pulse.player.domain.model.OnlineAudioSource
 import com.pulse.player.domain.model.OnlineProviderConfigState
@@ -18,14 +19,15 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.io.IOException
+import java.net.URI
 
 internal val Context.onlineApiKeyDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "pulse_online_api_credentials"
 )
 
 /**
- * Optional build-time default key lookup. Defaults to BuildConfig fields which remain empty
- * unless explicitly supplied via build environment/Gradle properties.
+ * Optional build-time default credential / endpoint lookup. Defaults to BuildConfig fields
+ * which remain empty unless explicitly supplied via build environment/Gradle properties.
  */
 fun interface OnlineApiBuildDefaults {
     fun defaultKeyFor(source: OnlineAudioSource): String?
@@ -34,7 +36,9 @@ fun interface OnlineApiBuildDefaults {
         val BuildConfigDefaults = OnlineApiBuildDefaults { source ->
             when (source) {
                 OnlineAudioSource.JAMENDO -> BuildConfig.JAMENDO_CLIENT_ID.trim().ifBlank { null }
-                OnlineAudioSource.AUDIUS -> BuildConfig.AUDIUS_API_KEY.trim().ifBlank { null }
+                OnlineAudioSource.JIOSAAVN -> OnlineCatalogUrlHelper.validateCatalogBaseUrl(
+                    BuildConfig.JIOSAAVN_BASE_URL
+                )
             }
         }
     }
@@ -58,11 +62,11 @@ class DataStoreOnlineApiKeyRepository(
 
     private object Keys {
         val JAMENDO_API_KEY = stringPreferencesKey("jamendo_api_key_encrypted")
-        val AUDIUS_API_KEY = stringPreferencesKey("audius_api_key_encrypted")
+        val JIOSAAVN_BASE_URL = stringPreferencesKey("jiosaavn_base_url_encrypted")
 
         fun keyFor(source: OnlineAudioSource): Preferences.Key<String> = when (source) {
             OnlineAudioSource.JAMENDO -> JAMENDO_API_KEY
-            OnlineAudioSource.AUDIUS -> AUDIUS_API_KEY
+            OnlineAudioSource.JIOSAAVN -> JIOSAAVN_BASE_URL
         }
     }
 
@@ -77,38 +81,83 @@ class DataStoreOnlineApiKeyRepository(
             }
             .map { prefs ->
                 OnlineAudioSource.entries.associateWith { source ->
-                    val encodedUserKey = prefs[Keys.keyFor(source)]
-                    val decryptedUserKey = encodedUserKey
+                    val encodedUserValue = prefs[Keys.keyFor(source)]
+                    val decryptedUserValue = encodedUserValue
                         ?.let { cipher.decrypt(it) }
                         ?.trim()
                         ?.ifBlank { null }
-                    val buildKey = buildDefaults.defaultKeyFor(source)?.trim()?.ifBlank { null }
+                        ?.let { raw ->
+                            if (source.usesBaseUrlConfig) {
+                                OnlineCatalogUrlHelper.validateCatalogBaseUrl(raw)
+                            } else {
+                                raw
+                            }
+                        }
+                    val buildValue = buildDefaults.defaultKeyFor(source)
+                        ?.trim()
+                        ?.ifBlank { null }
+                        ?.let { raw ->
+                            if (source.usesBaseUrlConfig) {
+                                OnlineCatalogUrlHelper.validateCatalogBaseUrl(raw)
+                            } else {
+                                raw
+                            }
+                        }
+                    val preview = when {
+                        decryptedUserValue == null -> null
+                        source.usesBaseUrlConfig -> decryptedUserValue.removePrefix("https://")
+                        else -> maskApiKey(decryptedUserValue)
+                    }
                     OnlineProviderConfigState(
                         source = source,
-                        hasUserApiKey = decryptedUserKey != null,
-                        hasBuildDefaultKey = buildKey != null,
-                        maskedKeyPreview = decryptedUserKey?.let(::maskApiKey)
+                        hasUserApiKey = decryptedUserValue != null,
+                        hasBuildDefaultKey = buildValue != null,
+                        maskedKeyPreview = preview,
+                        savedBaseUrl = if (source.usesBaseUrlConfig) decryptedUserValue else null
                     )
                 }
             }
 
     override suspend fun getEffectiveApiKey(source: OnlineAudioSource): String? {
         val prefs = runCatching { dataStore.data.first() }.getOrElse { emptyPreferences() }
-        val userKey = prefs[Keys.keyFor(source)]
+        val userValue = prefs[Keys.keyFor(source)]
             ?.let { cipher.decrypt(it) }
             ?.trim()
             ?.ifBlank { null }
-        if (userKey != null) return userKey
-        return buildDefaults.defaultKeyFor(source)?.trim()?.ifBlank { null }
+            ?.let { raw ->
+                if (source.usesBaseUrlConfig) {
+                    OnlineCatalogUrlHelper.validateCatalogBaseUrl(raw)
+                } else {
+                    raw
+                }
+            }
+        if (userValue != null) return userValue
+        val buildValue = buildDefaults.defaultKeyFor(source)?.trim()?.ifBlank { null } ?: return null
+        return if (source.usesBaseUrlConfig) {
+            OnlineCatalogUrlHelper.validateCatalogBaseUrl(buildValue)
+        } else {
+            buildValue
+        }
     }
 
     override suspend fun saveApiKey(source: OnlineAudioSource, rawKey: String): SaveApiKeyResult {
         val trimmed = rawKey.trim()
-        val validationError = validateApiKeyInput(trimmed)
-        if (validationError != null) {
-            return SaveApiKeyResult.Invalid(validationError)
+        val normalizedToSave: String = if (source.usesBaseUrlConfig) {
+            val urlError = validateBaseUrlInput(trimmed)
+            if (urlError != null) {
+                return SaveApiKeyResult.Invalid(urlError)
+            }
+            OnlineCatalogUrlHelper.validateCatalogBaseUrl(trimmed)
+                ?: return SaveApiKeyResult.Invalid(ApiKeyValidationError.INVALID_BASE_URL)
+        } else {
+            val validationError = validateApiKeyInput(trimmed)
+            if (validationError != null) {
+                return SaveApiKeyResult.Invalid(validationError)
+            }
+            trimmed
         }
-        val encrypted = cipher.encrypt(trimmed)
+
+        val encrypted = cipher.encrypt(normalizedToSave)
         dataStore.edit { prefs ->
             prefs[Keys.keyFor(source)] = encrypted
         }
@@ -130,6 +179,27 @@ class DataStoreOnlineApiKeyRepository(
             if (trimmedKey.any { it.isWhitespace() }) return ApiKeyValidationError.CONTAINS_WHITESPACE
             if (trimmedKey.any { Character.isISOControl(it) || it.code < 0x21 || it.code > 0x7E }) {
                 return ApiKeyValidationError.CONTAINS_INVALID_CHARACTERS
+            }
+            return null
+        }
+
+        fun validateBaseUrlInput(trimmedUrl: String): ApiKeyValidationError? {
+            if (trimmedUrl.isEmpty()) return ApiKeyValidationError.EMPTY
+            if (trimmedUrl.length > MAX_API_KEY_LENGTH) return ApiKeyValidationError.TOO_LONG
+            if (trimmedUrl.any { it.isWhitespace() }) return ApiKeyValidationError.CONTAINS_WHITESPACE
+            if (trimmedUrl.any { Character.isISOControl(it) || it.code < 0x21 || it.code > 0x7E }) {
+                return ApiKeyValidationError.CONTAINS_INVALID_CHARACTERS
+            }
+            val httpsValidated = OnlineCatalogUrlHelper.validateHttpsUrl(trimmedUrl)
+                ?: return ApiKeyValidationError.INVALID_BASE_URL
+            val uri = runCatching { URI(httpsValidated) }.getOrNull()
+                ?: return ApiKeyValidationError.INVALID_BASE_URL
+            if (!uri.rawQuery.isNullOrEmpty() || !uri.rawFragment.isNullOrEmpty()) {
+                return ApiKeyValidationError.INVALID_BASE_URL
+            }
+            val host = uri.host?.trim().orEmpty()
+            if (host.isEmpty() || OnlineCatalogUrlHelper.isBlockedPrivateOrLoopbackHost(host)) {
+                return ApiKeyValidationError.UNSAFE_HOST
             }
             return null
         }

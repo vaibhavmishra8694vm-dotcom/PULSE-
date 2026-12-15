@@ -18,6 +18,7 @@ import com.pulse.player.domain.model.RemovedQueueItem
 import com.pulse.player.domain.model.Song
 import com.pulse.player.domain.model.SubtitleStyleSettings
 import com.pulse.player.domain.model.OnlineAudioSource
+import com.pulse.player.domain.model.OnlineConnectionTestResult
 import com.pulse.player.domain.model.OnlineProviderConfigState
 import com.pulse.player.domain.model.VideoAspectRatioMode
 import com.pulse.player.domain.model.VideoDecoderMode
@@ -125,7 +126,10 @@ internal fun LibraryOverlays(
     onlineProviderConfigs: Map<OnlineAudioSource, OnlineProviderConfigState> = defaultOnlineProviderConfigs(),
     isOnline: Boolean = false,
     onSaveOnlineApiKey: suspend (OnlineAudioSource, String) -> SaveApiKeyResult = { _, _ -> SaveApiKeyResult.Saved },
-    onClearOnlineApiKey: suspend (OnlineAudioSource) -> Unit = {}
+    onClearOnlineApiKey: suspend (OnlineAudioSource) -> Unit = {},
+    onTestOnlineProviderConnection: suspend (OnlineAudioSource, String) -> OnlineConnectionTestResult = { source, _ ->
+        OnlineConnectionTestResult.Failure("Connection test unavailable for ${source.displayName}")
+    }
 ) {
     val reduceMotion = PulseTheme.reduceMotion
 
@@ -317,7 +321,8 @@ internal fun LibraryOverlays(
             onlineProviderConfigs = onlineProviderConfigs,
             isOnline = isOnline,
             onSaveOnlineApiKey = onSaveOnlineApiKey,
-            onClearOnlineApiKey = onClearOnlineApiKey
+            onClearOnlineApiKey = onClearOnlineApiKey,
+            onTestOnlineProviderConnection = onTestOnlineProviderConnection
         )
     }
 }

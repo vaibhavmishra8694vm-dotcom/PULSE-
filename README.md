@@ -24,15 +24,15 @@ An offline-first local music and video player for Android built with Kotlin, Jet
 - `FOREGROUND_SERVICE` & `FOREGROUND_SERVICE_MEDIA_PLAYBACK` — background audio and video playback
 - `POST_NOTIFICATIONS` (Android 13+) — playback controls notification (playback still works if denied)
 - `WAKE_LOCK` — prevent CPU sleep during background playback
-- `INTERNET` & `ACCESS_NETWORK_STATE` — used for passive connectivity detection, user-entered network stream URLs, and user-initiated online catalog requests (Jamendo & Audius)
+- `INTERNET` & `ACCESS_NETWORK_STATE` — used for passive connectivity detection, user-entered network stream URLs, and user-initiated online catalog requests (JioSaavn & Jamendo)
 
 ## Online Music APIs (Connect API)
 
-Pulse includes pre-configured endpoints for **Jamendo** (`https://api.jamendo.com/v3.0`) and **Audius** (`https://api.audius.co/v1`). No personal API keys are committed to the repository:
+Pulse supports **JioSaavn** (via your self-hosted `sumitkolhe/jiosaavn-api` / `saavn.dev`-compatible HTTPS endpoint) and **Jamendo** (`https://api.jamendo.com/v3.0`). No personal API keys or private endpoints are committed to the repository:
 
-- **Audius**: Works out of the box using public API access (`app_name=Pulse`). You can optionally add an Audius API key in **Settings → Connect API** (or open `https://api.audius.co/` via **Get API Key**).
+- **JioSaavn**: Open **Settings → Connect API**, tap **Add Base URL** on the JioSaavn card, enter your self-hosted HTTPS wrapper URL (e.g., `https://your-jiosaavn-api.vercel.app`), tap **Test** to verify connectivity, and tap **Save**. Streams the highest available bitrate (preferring `320kbps`, falling back to `160kbps`/`96kbps`).
 - **Jamendo**: Requires a free Jamendo Client ID. Open **Settings → Connect API**, tap **Get API Key** (`https://devportal.jamendo.com/`), then tap **Add API Key** to save it encrypted on-device with Android Keystore.
-- Optional build-time defaults can also be supplied via Gradle properties or environment variables (`JAMENDO_CLIENT_ID`, `AUDIUS_API_KEY`); user-saved keys in **Connect API** always take precedence.
+- Optional build-time defaults can also be supplied via Gradle properties or environment variables (`JIOSAAVN_BASE_URL`, `JAMENDO_CLIENT_ID`); user-saved settings in **Connect API** always take precedence.
 
 ## Build & CI
 

@@ -31,7 +31,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -126,23 +125,31 @@ class HomeCuratedFeedTest {
     }
 
     @Test
-    fun `online mode builds curated trending, hindi regional, mood genre, and artist shelves`() {
+    fun `online mode builds curated trending hindi, bollywood, arijit romantic, mood genre, and artist shelves`() {
         val onlineTracks = sampleOnlineTracks()
         val onlineSongs = onlineTracks.mapNotNull { OnlineTrackMapper.toValidatedSongOrNull(it) }
         val hindiSongs = listOf(
             OnlineTrackMapper.toValidatedSongOrNull(
-                sampleOnlineTrack("audius:h1", "Kesariya Vibes", "Arijit Cover", "Hindi")
+                sampleOnlineTrack("jiosaavn:h1", "Kesariya", "Pritam, Arijit Singh", "Brahmastra")
             )!!,
             OnlineTrackMapper.toValidatedSongOrNull(
-                sampleOnlineTrack("audius:h2", "Tum Hi Ho Acoustic", "Indie India", "Bollywood")
+                sampleOnlineTrack("jiosaavn:h2", "Apna Bana Le", "Arijit Singh", "Bhediya")
+            )!!
+        )
+        val arijitSongs = listOf(
+            OnlineTrackMapper.toValidatedSongOrNull(
+                sampleOnlineTrack("jiosaavn:r1", "Tum Hi Ho", "Arijit Singh", "Aashiqui 2")
+            )!!,
+            OnlineTrackMapper.toValidatedSongOrNull(
+                sampleOnlineTrack("jiosaavn:r2", "Channa Mereya", "Arijit Singh", "Ae Dil Hai Mushkil")
             )!!
         )
         val regionalSongs = listOf(
             OnlineTrackMapper.toValidatedSongOrNull(
-                sampleOnlineTrack("audius:p1", "Desi Beat", "Punjab Crew", "Punjabi")
+                sampleOnlineTrack("jiosaavn:p1", "Softly", "Karan Aujla", "Making Memories")
             )!!,
             OnlineTrackMapper.toValidatedSongOrNull(
-                sampleOnlineTrack("audius:p2", "Bhangra Night", "Punjab Crew", "Punjabi")
+                sampleOnlineTrack("jiosaavn:p2", "Lover", "Diljit Dosanjh", "MoonChild Era")
             )!!
         )
         val chillSongs = listOf(
@@ -152,10 +159,10 @@ class HomeCuratedFeedTest {
         )
         val onlineArtists = listOf(
             Artist(
-                key = "nova",
-                name = "Nova",
+                key = "arijit singh",
+                name = "Arijit Singh",
                 avatarUri = onlineSongs.first().albumArtUri,
-                albumCount = 1,
+                albumCount = 2,
                 songs = onlineSongs.take(2)
             )
         )
@@ -176,6 +183,7 @@ class HomeCuratedFeedTest {
             onlineArtists = onlineArtists,
             discoveryMixTracks = mapOf(
                 HomeCuratedFeedBuilder.DISCOVERY_KEY_HINDI to hindiSongs,
+                HomeCuratedFeedBuilder.DISCOVERY_KEY_ARIJIT to arijitSongs,
                 HomeCuratedFeedBuilder.DISCOVERY_KEY_REGIONAL to regionalSongs,
                 HomeCuratedFeedBuilder.DISCOVERY_KEY_CHILL to chillSongs
             )
@@ -189,11 +197,13 @@ class HomeCuratedFeedTest {
 
         val trendingShelf = feed.shelves.first { it.id == "shelf_trending" }
         assertEquals(HomeShelfAction.SHOW_ALL_SONGS, trendingShelf.actionTarget)
+        assertTrue(trendingShelf.cards.any { it.title == "Trending Hindi" })
         assertTrue(trendingShelf.cards.all { it.mixId != null && feed.mixesById.containsKey(it.mixId) })
 
         val hindiShelf = feed.shelves.first { it.id == "shelf_hindi_regional" }
-        assertTrue(hindiShelf.cards.any { it.title.contains("Hindi", ignoreCase = true) })
-        assertTrue(hindiShelf.cards.any { it.title.contains("Punjabi", ignoreCase = true) })
+        assertTrue(hindiShelf.cards.any { it.title == "Bollywood Hits" })
+        assertTrue(hindiShelf.cards.any { it.title == "Arijit Singh & Romantic Mix" })
+        assertTrue(hindiShelf.cards.any { it.title == "Desi & Punjabi Vibes" })
     }
 
     @Test
@@ -221,8 +231,8 @@ class HomeCuratedFeedTest {
             title = "Online Track",
             artist = "Stream Artist",
             album = "Online",
-            albumArtUri = "https://cdn.example.com/art.jpg",
-            contentUri = "https://api.audius.co/v1/tracks/500/stream",
+            albumArtUri = "https://c.saavncdn.com/art.jpg",
+            contentUri = "https://aac.saavncdn.com/tracks/500_320.mp4",
             durationMs = 200_000L,
             playedAtMs = 80_000L
         )
@@ -277,14 +287,17 @@ class HomeCuratedFeedTest {
     }
 
     @Test
-    fun `OnlineCatalogViewModel loads discovery shelves when enabled and online`() = runTest(testDispatcher) {
+    fun `OnlineCatalogViewModel loads JioSaavn Hindi discovery shelves when enabled and online`() = runTest(testDispatcher) {
         val connectivity = FakeConnectivityRepo(initialOnline = true)
         val repo = FakeOnlineMusicRepo(
             featuredResult = OnlineCatalogResult.Success(sampleOnlineTracks()),
             searchByQuery = { q ->
                 when {
-                    q.contains("hindi") -> OnlineCatalogResult.Success(
-                        listOf(sampleOnlineTrack("audius:hi1", "Dil Se", "Hindi Indie", "Bollywood"))
+                    q.contains("bollywood") -> OnlineCatalogResult.Success(
+                        listOf(sampleOnlineTrack("jiosaavn:hi1", "Kesariya", "Arijit Singh", "Brahmastra"))
+                    )
+                    q.contains("arijit") -> OnlineCatalogResult.Success(
+                        listOf(sampleOnlineTrack("jiosaavn:ar1", "Tum Hi Ho", "Arijit Singh", "Aashiqui 2"))
                     )
                     q.contains("lofi") -> OnlineCatalogResult.Success(
                         listOf(sampleOnlineTrack("jamendo:lo1", "Midnight Study", "Chillhop", "Lo-Fi"))
@@ -305,6 +318,7 @@ class HomeCuratedFeedTest {
 
         val discovery = vm.uiState.value.discoveryMixTracks
         assertEquals(1, discovery[HomeCuratedFeedBuilder.DISCOVERY_KEY_HINDI]?.size)
+        assertEquals(1, discovery[HomeCuratedFeedBuilder.DISCOVERY_KEY_ARIJIT]?.size)
         assertEquals(1, discovery[HomeCuratedFeedBuilder.DISCOVERY_KEY_CHILL]?.size)
     }
 
@@ -329,19 +343,19 @@ class HomeCuratedFeedTest {
     ): OnlineTrack = OnlineTrack(
         id = id,
         sourceTrackId = id,
-        source = if (id.startsWith("jamendo")) OnlineAudioSource.JAMENDO else OnlineAudioSource.AUDIUS,
+        source = if (id.startsWith("jamendo")) OnlineAudioSource.JAMENDO else OnlineAudioSource.JIOSAAVN,
         title = title,
         artist = artist,
         album = album,
         durationMs = 210_000L,
-        artworkUrl = "https://cdn.example.com/art/$id.jpg",
-        streamUrl = "https://api.audius.co/v1/tracks/$id/stream?app_name=Pulse"
+        artworkUrl = "https://c.saavncdn.com/art/${id.replace(':', '_')}_500x500.jpg",
+        streamUrl = "https://aac.saavncdn.com/tracks/${id.replace(':', '_')}_320.mp4"
     )
 
     private fun sampleOnlineTracks(): List<OnlineTrack> = listOf(
-        sampleOnlineTrack("audius:1", "Neon Sky", "Nova", "Electronic"),
-        sampleOnlineTrack("audius:2", "Pulse Wave", "Nova", "Electronic"),
-        sampleOnlineTrack("audius:3", "Night Drive", "Echo", "Synthwave"),
+        sampleOnlineTrack("jiosaavn:1", "Kesariya", "Arijit Singh", "Brahmastra"),
+        sampleOnlineTrack("jiosaavn:2", "Apna Bana Le", "Arijit Singh", "Bhediya"),
+        sampleOnlineTrack("jiosaavn:3", "Chaleya", "Arijit Singh", "Jawan"),
         sampleOnlineTrack("jamendo:4", "Sunset Acoustic", "Solstice", "Acoustic"),
         sampleOnlineTrack("jamendo:5", "Warm Breeze", "Solstice", "Acoustic"),
         sampleOnlineTrack("jamendo:6", "City Lights", "Velvet", "Indie")

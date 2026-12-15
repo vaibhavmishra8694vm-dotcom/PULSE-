@@ -10,8 +10,8 @@ import com.pulse.player.data.local.VideoDao
 import com.pulse.player.data.network.AndroidNetworkConnectivityRepository
 import com.pulse.player.data.network.OnlineHttpClient
 import com.pulse.player.data.network.UrlConnectionOnlineHttpClient
-import com.pulse.player.data.online.AudiusMusicProvider
 import com.pulse.player.data.online.JamendoMusicProvider
+import com.pulse.player.data.online.JioSaavnProvider
 import com.pulse.player.data.online.OnlineMusicRepositoryImpl
 import com.pulse.player.data.preferences.DataStoreOnlineApiKeyRepository
 import com.pulse.player.data.preferences.DataStorePlaybackPreferencesRepository
@@ -175,11 +175,11 @@ class DefaultAppContainer(context: Context) : AppContainer {
     override val onlineMusicRepository: OnlineMusicRepository by lazy {
         OnlineMusicRepositoryImpl(
             providers = listOf(
-                JamendoMusicProvider(
+                JioSaavnProvider(
                     httpClient = onlineHttpClient,
                     apiKeyRepository = onlineApiKeyRepository
                 ),
-                AudiusMusicProvider(
+                JamendoMusicProvider(
                     httpClient = onlineHttpClient,
                     apiKeyRepository = onlineApiKeyRepository
                 )

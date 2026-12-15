@@ -47,6 +47,7 @@ import com.pulse.player.domain.model.AppThemeMode
 import com.pulse.player.domain.model.DeviceFolder
 import com.pulse.player.domain.model.HiddenFolderItem
 import com.pulse.player.domain.model.OnlineAudioSource
+import com.pulse.player.domain.model.OnlineConnectionTestResult
 import com.pulse.player.domain.model.OnlineProviderConfigState
 import com.pulse.player.domain.model.SubtitleStyleSettings
 import com.pulse.player.domain.model.VideoAspectRatioMode
@@ -111,6 +112,9 @@ fun SettingsScreen(
     isOnline: Boolean = false,
     onSaveOnlineApiKey: suspend (OnlineAudioSource, String) -> SaveApiKeyResult = { _, _ -> SaveApiKeyResult.Saved },
     onClearOnlineApiKey: suspend (OnlineAudioSource) -> Unit = {},
+    onTestOnlineProviderConnection: suspend (OnlineAudioSource, String) -> OnlineConnectionTestResult = { source, _ ->
+        OnlineConnectionTestResult.Failure("Connection test unavailable for ${source.displayName}")
+    },
     modifier: Modifier = Modifier
 ) {
     var isSearchActive by rememberSaveable { mutableStateOf(false) }
@@ -369,6 +373,7 @@ fun SettingsScreen(
                 isOnline = isOnline,
                 onSaveApiKey = onSaveOnlineApiKey,
                 onClearApiKey = onClearOnlineApiKey,
+                onTestConnection = onTestOnlineProviderConnection,
                 onBack = { showConnectApiScreen = false }
             )
         }

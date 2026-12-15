@@ -376,8 +376,14 @@ internal fun buildAllSettingsGroups(
     onlineProviderConfigs: Map<OnlineAudioSource, OnlineProviderConfigState> = defaultOnlineProviderConfigs(),
     onOpenConnectApi: () -> Unit = {}
 ): List<SettingGroupSpec> {
-    val allOnlineProvidersReady = OnlineAudioSource.entries.all { source ->
-        onlineProviderConfigs[source]?.isReadyForRequests == true
+    val jioSaavnReady = onlineProviderConfigs[OnlineAudioSource.JIOSAAVN]?.isReadyForRequests == true
+    val jamendoReady = onlineProviderConfigs[OnlineAudioSource.JAMENDO]?.isReadyForRequests == true
+    val anyOnlineProviderReady = jioSaavnReady || jamendoReady
+    val connectApiSubtitleRes = when {
+        jioSaavnReady && jamendoReady -> R.string.settings_connect_api_subtitle_all_ready
+        jioSaavnReady -> R.string.settings_connect_api_subtitle_jiosaavn_ready
+        jamendoReady -> R.string.settings_connect_api_subtitle_jamendo_ready
+        else -> R.string.settings_connect_api_subtitle_setup
     }
     return listOf(
         SettingGroupSpec(
@@ -551,15 +557,9 @@ internal fun buildAllSettingsGroups(
                 SettingRowSpec(
                     id = "connect_api",
                     title = stringResource(R.string.settings_connect_api_title),
-                    subtitle = stringResource(
-                        if (allOnlineProvidersReady) {
-                            R.string.settings_connect_api_subtitle_all_ready
-                        } else {
-                            R.string.settings_connect_api_subtitle_partial
-                        }
-                    ),
+                    subtitle = stringResource(connectApiSubtitleRes),
                     icon = Icons.Rounded.VpnKey,
-                    iconTint = if (allOnlineProvidersReady) primaryColor else neutralIconColor,
+                    iconTint = if (anyOnlineProviderReady) primaryColor else neutralIconColor,
                     onClick = onOpenConnectApi
                 )
             )

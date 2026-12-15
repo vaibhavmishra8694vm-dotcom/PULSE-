@@ -40,6 +40,8 @@ import com.pulse.player.domain.model.HiddenFolderItem
 import com.pulse.player.domain.model.MostPlayedSongStat
 import com.pulse.player.domain.model.NETWORK_STREAM_VIDEO_ID
 import com.pulse.player.domain.model.OnlineAudioSource
+import com.pulse.player.domain.model.OnlineConnectionTestResult
+import com.pulse.player.domain.model.OnlinePlaylist
 import com.pulse.player.domain.model.OnlineProviderConfigState
 import com.pulse.player.domain.model.PlayerState
 import com.pulse.player.domain.model.Playlist
@@ -218,11 +220,15 @@ fun LibraryScreen(
     isOnline: Boolean = false,
     onSaveOnlineApiKey: suspend (OnlineAudioSource, String) -> SaveApiKeyResult = { _, _ -> SaveApiKeyResult.Saved },
     onClearOnlineApiKey: suspend (OnlineAudioSource) -> Unit = {},
+    onTestOnlineProviderConnection: suspend (OnlineAudioSource, String) -> OnlineConnectionTestResult = { source, _ ->
+        OnlineConnectionTestResult.Failure("Connection test unavailable for ${source.displayName}")
+    },
     onlineCatalogState: OnlineCatalogUiState = OnlineCatalogUiState(isOnline = isOnline),
     onSelectHomePill: (LibraryFilterPill) -> LibraryFilterPill = { it },
     onRefreshOnline: () -> Unit = {},
     onRetryOnline: () -> Unit = {},
     onShuffleOnline: () -> Unit = {},
+    onPlayOnlinePlaylist: (OnlinePlaylist) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -557,7 +563,8 @@ fun LibraryScreen(
                         onShuffleOnline = onShuffleOnline,
                         recentCollectionVisits = recentCollectionVisits,
                         onRecordCollectionVisit = recordCollectionVisit,
-                        onOpenRecents = { activeOverlay = DrawerOverlayDestination.RECENTS }
+                        onOpenRecents = { activeOverlay = DrawerOverlayDestination.RECENTS },
+                        onPlayOnlinePlaylist = onPlayOnlinePlaylist
                     )
                 }
 
@@ -687,7 +694,8 @@ fun LibraryScreen(
                     onlineProviderConfigs = onlineProviderConfigs,
                     isOnline = isOnline,
                     onSaveOnlineApiKey = onSaveOnlineApiKey,
-                    onClearOnlineApiKey = onClearOnlineApiKey
+                    onClearOnlineApiKey = onClearOnlineApiKey,
+                    onTestOnlineProviderConnection = onTestOnlineProviderConnection
                 )
 
                 LibraryDialogs(

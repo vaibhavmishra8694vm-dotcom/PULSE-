@@ -35,15 +35,19 @@ import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -64,7 +68,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -79,6 +82,7 @@ import androidx.compose.ui.unit.dp
 import com.pulse.player.R
 import com.pulse.player.domain.model.ApiKeyValidationError
 import com.pulse.player.domain.model.OnlineAudioSource
+import com.pulse.player.domain.model.OnlineConnectionTestResult
 import com.pulse.player.domain.model.OnlineProviderConfigState
 import com.pulse.player.domain.repository.SaveApiKeyResult
 import com.pulse.player.ui.components.AmbientGlassBackground
@@ -97,6 +101,9 @@ fun ConnectApiScreen(
     isOnline: Boolean,
     onSaveApiKey: suspend (OnlineAudioSource, String) -> SaveApiKeyResult,
     onClearApiKey: suspend (OnlineAudioSource) -> Unit,
+    onTestConnection: suspend (OnlineAudioSource, String) -> OnlineConnectionTestResult = { source, _ ->
+        OnlineConnectionTestResult.Failure("Connection test unavailable for ${source.displayName}")
+    },
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -106,6 +113,8 @@ fun ConnectApiScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     var editingSource by rememberSaveable { mutableStateOf<OnlineAudioSource?>(null) }
+    var verifiedConnectedSources by remember { mutableStateOf<Set<OnlineAudioSource>>(emptySet()) }
+    var testingCardSource by remember { mutableStateOf<OnlineAudioSource?>(null) }
 
     BackHandler {
         if (editingSource != null) {
@@ -173,14 +182,51 @@ fun ConnectApiScreen(
                     val config = providerConfigs[source] ?: OnlineProviderConfigState(source = source)
                     OnlineProviderConfigCard(
                         config = config,
+                        isOnline = isOnline,
+                        isVerifiedConnected = source in verifiedConnectedSources && config.isReadyForRequests,
+                        isTestingConnection = testingCardSource == source,
                         onAddOrUpdateKey = { editingSource = source },
                         onGetApiKey = { openPortal(source) },
+                        onTestSavedUrl = if (source.usesBaseUrlConfig && !config.savedBaseUrl.isNullOrBlank()) {
+                            {
+                                val savedUrl = config.savedBaseUrl
+                                if (testingCardSource == null && !savedUrl.isNullOrBlank()) {
+                                    testingCardSource = source
+                                    scope.launch {
+                                        val result = onTestConnection(source, savedUrl)
+                                        testingCardSource = null
+                                        when (result) {
+                                            is OnlineConnectionTestResult.Success -> {
+                                                verifiedConnectedSources = verifiedConnectedSources + source
+                                                snackbarHostState.showSnackbar(
+                                                    context.getString(
+                                                        R.string.connect_api_test_success,
+                                                        result.normalizedBaseUrl.removePrefix("https://")
+                                                    )
+                                                )
+                                            }
+                                            is OnlineConnectionTestResult.Failure -> {
+                                                verifiedConnectedSources = verifiedConnectedSources - source
+                                                snackbarHostState.showSnackbar(result.message)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            null
+                        },
                         onClearKey = {
                             scope.launch {
                                 onClearApiKey(source)
+                                verifiedConnectedSources = verifiedConnectedSources - source
                                 snackbarHostState.showSnackbar(
                                     context.getString(
-                                        R.string.connect_api_key_cleared_snackbar,
+                                        if (source.usesBaseUrlConfig) {
+                                            R.string.connect_api_url_cleared_snackbar
+                                        } else {
+                                            R.string.connect_api_key_cleared_snackbar
+                                        },
                                         source.displayName
                                     )
                                 )
@@ -230,16 +276,28 @@ fun ConnectApiScreen(
     if (activeEditingSource != null) {
         val currentConfig = providerConfigs[activeEditingSource]
             ?: OnlineProviderConfigState(source = activeEditingSource)
-        ConnectApiKeyDialog(
+        ConnectApiCredentialDialog(
             config = currentConfig,
-            onSave = { rawKey ->
-                val result = onSaveApiKey(activeEditingSource, rawKey)
+            isOnline = isOnline,
+            onTestConnection = { rawUrl ->
+                val result = onTestConnection(activeEditingSource, rawUrl)
+                if (result is OnlineConnectionTestResult.Success) {
+                    verifiedConnectedSources = verifiedConnectedSources + activeEditingSource
+                }
+                result
+            },
+            onSave = { rawValue ->
+                val result = onSaveApiKey(activeEditingSource, rawValue)
                 if (result is SaveApiKeyResult.Saved) {
                     editingSource = null
                     scope.launch {
                         snackbarHostState.showSnackbar(
                             context.getString(
-                                R.string.connect_api_key_saved_snackbar,
+                                if (activeEditingSource.usesBaseUrlConfig) {
+                                    R.string.connect_api_url_saved_snackbar
+                                } else {
+                                    R.string.connect_api_key_saved_snackbar
+                                },
                                 activeEditingSource.displayName
                             )
                         )
@@ -250,10 +308,15 @@ fun ConnectApiScreen(
             onClear = {
                 scope.launch {
                     onClearApiKey(activeEditingSource)
+                    verifiedConnectedSources = verifiedConnectedSources - activeEditingSource
                     editingSource = null
                     snackbarHostState.showSnackbar(
                         context.getString(
-                            R.string.connect_api_key_cleared_snackbar,
+                            if (activeEditingSource.usesBaseUrlConfig) {
+                                R.string.connect_api_url_cleared_snackbar
+                            } else {
+                                R.string.connect_api_key_cleared_snackbar
+                            },
                             activeEditingSource.displayName
                         )
                     )
@@ -336,15 +399,24 @@ private fun ConnectApiTopBar(
 @Composable
 private fun OnlineProviderConfigCard(
     config: OnlineProviderConfigState,
+    isOnline: Boolean,
+    isVerifiedConnected: Boolean,
+    isTestingConnection: Boolean,
     onAddOrUpdateKey: () -> Unit,
     onGetApiKey: () -> Unit,
+    onTestSavedUrl: (() -> Unit)?,
     onClearKey: () -> Unit
 ) {
     val colors = PulseTheme.colors
     val view = LocalView.current
     val source = config.source
+    val isUrlSource = source.usesBaseUrlConfig
 
     val statusText = when {
+        isUrlSource && isVerifiedConnected -> stringResource(R.string.connect_api_status_connected)
+        isUrlSource && config.hasUserApiKey -> stringResource(R.string.connect_api_status_url_saved)
+        isUrlSource && config.hasBuildDefaultKey -> stringResource(R.string.connect_api_status_build_key)
+        isUrlSource -> stringResource(R.string.connect_api_status_setup_required)
         config.hasUserApiKey -> stringResource(R.string.connect_api_status_key_saved)
         config.hasBuildDefaultKey -> stringResource(R.string.connect_api_status_build_key)
         config.usesPublicAccessWithoutKey -> stringResource(R.string.connect_api_status_public_ready)
@@ -360,12 +432,17 @@ private fun OnlineProviderConfigCard(
     val statusFg = if (statusPositive) colors.accent else colors.textSecondary
 
     val description = when (source) {
+        OnlineAudioSource.JIOSAAVN -> stringResource(R.string.connect_api_jiosaavn_desc)
         OnlineAudioSource.JAMENDO -> stringResource(R.string.connect_api_jamendo_desc)
-        OnlineAudioSource.AUDIUS -> stringResource(R.string.connect_api_audius_desc)
     }
     val providerIcon = when (source) {
+        OnlineAudioSource.JIOSAAVN -> Icons.Rounded.MusicNote
         OnlineAudioSource.JAMENDO -> Icons.Rounded.LibraryMusic
-        OnlineAudioSource.AUDIUS -> Icons.Rounded.MusicNote
+    }
+    val hostCaption = when {
+        isUrlSource && !config.maskedKeyPreview.isNullOrBlank() -> config.maskedKeyPreview
+        isUrlSource -> stringResource(R.string.connect_api_jiosaavn_unconfigured_host)
+        else -> source.baseUrl.removePrefix("https://")
     }
 
     Column(
@@ -407,7 +484,7 @@ private fun OnlineProviderConfigCard(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = source.baseUrl.removePrefix("https://"),
+                    text = hostCaption,
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.textTertiary,
                     maxLines = 1,
@@ -425,7 +502,11 @@ private fun OnlineProviderConfigCard(
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Icon(
-                    imageVector = if (statusPositive) Icons.Rounded.CheckCircle else Icons.Rounded.VpnKey,
+                    imageVector = when {
+                        statusPositive -> Icons.Rounded.CheckCircle
+                        isUrlSource -> Icons.Rounded.Link
+                        else -> Icons.Rounded.VpnKey
+                    },
                     contentDescription = null,
                     tint = statusFg,
                     modifier = Modifier.size(14.dp)
@@ -461,14 +542,18 @@ private fun OnlineProviderConfigCard(
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Key,
+                        imageVector = if (isUrlSource) Icons.Rounded.Link else Icons.Rounded.Key,
                         contentDescription = null,
                         tint = colors.accent,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
                         text = stringResource(
-                            R.string.connect_api_saved_key_preview,
+                            if (isUrlSource) {
+                                R.string.connect_api_saved_url_preview
+                            } else {
+                                R.string.connect_api_saved_key_preview
+                            },
                             config.maskedKeyPreview
                         ),
                         style = MaterialTheme.typography.labelMedium,
@@ -476,6 +561,46 @@ private fun OnlineProviderConfigCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+
+                if (onTestSavedUrl != null) {
+                    TextButton(
+                        onClick = {
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            onTestSavedUrl()
+                        },
+                        enabled = isOnline && !isTestingConnection,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = PulseIconSize.TouchTarget)
+                            .testTag("connect_api_test_${source.id}")
+                    ) {
+                        if (isTestingConnection) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                strokeWidth = 2.dp,
+                                color = colors.accent
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.NetworkCheck,
+                                contentDescription = null,
+                                tint = if (isOnline) colors.accent else colors.textTertiary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(
+                                if (isTestingConnection) {
+                                    R.string.connect_api_testing_connection
+                                } else {
+                                    R.string.connect_api_test_connection_button
+                                }
+                            ),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (isOnline) colors.accent else colors.textTertiary
+                        )
+                    }
                 }
 
                 IconButton(
@@ -489,7 +614,14 @@ private fun OnlineProviderConfigCard(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.DeleteOutline,
-                        contentDescription = stringResource(R.string.connect_api_remove_key_desc, source.displayName),
+                        contentDescription = stringResource(
+                            if (isUrlSource) {
+                                R.string.connect_api_remove_url_desc
+                            } else {
+                                R.string.connect_api_remove_key_desc
+                            },
+                            source.displayName
+                        ),
                         tint = colors.destructive,
                         modifier = Modifier.size(20.dp)
                     )
@@ -517,17 +649,18 @@ private fun OnlineProviderConfigCard(
                     .testTag("connect_api_add_key_${source.id}")
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.VpnKey,
+                    imageVector = if (isUrlSource) Icons.Rounded.Link else Icons.Rounded.VpnKey,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = stringResource(
-                        if (config.hasUserApiKey) {
-                            R.string.connect_api_update_key_button
-                        } else {
-                            R.string.connect_api_add_key_button
+                        when {
+                            isUrlSource && config.hasUserApiKey -> R.string.connect_api_edit_url_button
+                            isUrlSource -> R.string.connect_api_add_url_button
+                            config.hasUserApiKey -> R.string.connect_api_update_key_button
+                            else -> R.string.connect_api_add_key_button
                         }
                     ),
                     maxLines = 1,
@@ -556,7 +689,13 @@ private fun OnlineProviderConfigCard(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = stringResource(R.string.connect_api_get_key_button),
+                    text = stringResource(
+                        if (isUrlSource) {
+                            R.string.connect_api_setup_guide_button
+                        } else {
+                            R.string.connect_api_get_key_button
+                        }
+                    ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -566,8 +705,10 @@ private fun OnlineProviderConfigCard(
 }
 
 @Composable
-private fun ConnectApiKeyDialog(
+private fun ConnectApiCredentialDialog(
     config: OnlineProviderConfigState,
+    isOnline: Boolean,
+    onTestConnection: suspend (String) -> OnlineConnectionTestResult,
     onSave: suspend (String) -> SaveApiKeyResult,
     onClear: () -> Unit,
     onDismiss: () -> Unit
@@ -576,31 +717,41 @@ private fun ConnectApiKeyDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val source = config.source
+    val isUrlSource = source.usesBaseUrlConfig
 
-    var keyInput by rememberSaveable(source.id) { mutableStateOf("") }
-    var isKeyVisible by rememberSaveable(source.id) { mutableStateOf(false) }
+    var inputValue by rememberSaveable(source.id) {
+        mutableStateOf(if (isUrlSource) config.savedBaseUrl.orEmpty() else "")
+    }
+    var isSecretVisible by rememberSaveable(source.id) { mutableStateOf(isUrlSource) }
     var validationError by remember(source.id) { mutableStateOf<ApiKeyValidationError?>(null) }
     var isSaving by remember(source.id) { mutableStateOf(false) }
+    var isTesting by remember(source.id) { mutableStateOf(false) }
+    var testResult by remember(source.id) { mutableStateOf<OnlineConnectionTestResult?>(null) }
 
     val errorMessage = when (validationError) {
-        ApiKeyValidationError.EMPTY -> stringResource(R.string.connect_api_error_empty)
+        ApiKeyValidationError.EMPTY -> stringResource(
+            if (isUrlSource) R.string.connect_api_error_url_empty else R.string.connect_api_error_empty
+        )
         ApiKeyValidationError.CONTAINS_WHITESPACE -> stringResource(R.string.connect_api_error_whitespace)
         ApiKeyValidationError.CONTAINS_INVALID_CHARACTERS -> stringResource(R.string.connect_api_error_invalid_chars)
         ApiKeyValidationError.TOO_LONG -> stringResource(R.string.connect_api_error_too_long)
+        ApiKeyValidationError.INVALID_BASE_URL -> stringResource(R.string.connect_api_error_invalid_url)
+        ApiKeyValidationError.UNSAFE_HOST -> stringResource(R.string.connect_api_error_unsafe_host)
         null -> null
     }
 
     AlertDialog(
-        onDismissRequest = { if (!isSaving) onDismiss() },
+        onDismissRequest = { if (!isSaving && !isTesting) onDismiss() },
         shape = PulseShapes.Dialog,
         containerColor = colors.surfaceElevated,
         title = {
             Text(
                 text = stringResource(
-                    if (config.hasUserApiKey) {
-                        R.string.connect_api_dialog_update_title
-                    } else {
-                        R.string.connect_api_dialog_add_title
+                    when {
+                        isUrlSource && config.hasUserApiKey -> R.string.connect_api_dialog_update_url_title
+                        isUrlSource -> R.string.connect_api_dialog_add_url_title
+                        config.hasUserApiKey -> R.string.connect_api_dialog_update_title
+                        else -> R.string.connect_api_dialog_add_title
                     },
                     source.displayName
                 ),
@@ -613,8 +764,8 @@ private fun ConnectApiKeyDialog(
                 Text(
                     text = stringResource(
                         when (source) {
+                            OnlineAudioSource.JIOSAAVN -> R.string.connect_api_jiosaavn_dialog_hint
                             OnlineAudioSource.JAMENDO -> R.string.connect_api_jamendo_dialog_hint
-                            OnlineAudioSource.AUDIUS -> R.string.connect_api_audius_dialog_hint
                         }
                     ),
                     style = MaterialTheme.typography.bodySmall,
@@ -622,20 +773,31 @@ private fun ConnectApiKeyDialog(
                 )
 
                 OutlinedTextField(
-                    value = keyInput,
+                    value = inputValue,
                     onValueChange = {
-                        keyInput = it
+                        inputValue = it
                         validationError = null
+                        testResult = null
                     },
                     label = {
                         Text(
                             text = stringResource(
                                 when (source) {
+                                    OnlineAudioSource.JIOSAAVN -> R.string.connect_api_jiosaavn_url_label
                                     OnlineAudioSource.JAMENDO -> R.string.connect_api_jamendo_key_label
-                                    OnlineAudioSource.AUDIUS -> R.string.connect_api_audius_key_label
                                 }
                             )
                         )
+                    },
+                    placeholder = if (isUrlSource) {
+                        {
+                            Text(
+                                text = stringResource(R.string.connect_api_jiosaavn_url_placeholder),
+                                color = colors.textTertiary
+                            )
+                        }
+                    } else {
+                        null
                     },
                     singleLine = true,
                     isError = errorMessage != null,
@@ -648,13 +810,13 @@ private fun ConnectApiKeyDialog(
                             )
                         }
                     },
-                    visualTransformation = if (isKeyVisible) {
+                    visualTransformation = if (isUrlSource || isSecretVisible) {
                         VisualTransformation.None
                     } else {
                         PasswordVisualTransformation()
                     },
                     keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Ascii,
+                        keyboardType = if (isUrlSource) KeyboardType.Uri else KeyboardType.Ascii,
                         imeAction = ImeAction.Done
                     ),
                     trailingIcon = {
@@ -670,8 +832,9 @@ private fun ConnectApiKeyDialog(
                                         ?.toString()
                                         ?.trim()
                                     if (!pasted.isNullOrEmpty()) {
-                                        keyInput = pasted
+                                        inputValue = pasted
                                         validationError = null
+                                        testResult = null
                                     }
                                 },
                                 modifier = Modifier.testTag("connect_api_paste_button")
@@ -682,25 +845,27 @@ private fun ConnectApiKeyDialog(
                                     tint = colors.textSecondary
                                 )
                             }
-                            IconButton(
-                                onClick = { isKeyVisible = !isKeyVisible },
-                                modifier = Modifier.testTag("connect_api_toggle_visibility")
-                            ) {
-                                Icon(
-                                    imageVector = if (isKeyVisible) {
-                                        Icons.Rounded.VisibilityOff
-                                    } else {
-                                        Icons.Rounded.Visibility
-                                    },
-                                    contentDescription = stringResource(
-                                        if (isKeyVisible) {
-                                            R.string.connect_api_hide_key_desc
+                            if (!isUrlSource) {
+                                IconButton(
+                                    onClick = { isSecretVisible = !isSecretVisible },
+                                    modifier = Modifier.testTag("connect_api_toggle_visibility")
+                                ) {
+                                    Icon(
+                                        imageVector = if (isSecretVisible) {
+                                            Icons.Rounded.VisibilityOff
                                         } else {
-                                            R.string.connect_api_show_key_desc
-                                        }
-                                    ),
-                                    tint = colors.textSecondary
-                                )
+                                            Icons.Rounded.Visibility
+                                        },
+                                        contentDescription = stringResource(
+                                            if (isSecretVisible) {
+                                                R.string.connect_api_hide_key_desc
+                                            } else {
+                                                R.string.connect_api_show_key_desc
+                                            }
+                                        ),
+                                        tint = colors.textSecondary
+                                    )
+                                }
                             }
                         }
                     },
@@ -721,10 +886,95 @@ private fun ConnectApiKeyDialog(
                         .testTag("connect_api_key_input")
                 )
 
+                if (isUrlSource) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(PulseSpacing.Sm)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                if (isTesting || isSaving) return@OutlinedButton
+                                isTesting = true
+                                testResult = null
+                                scope.launch {
+                                    testResult = onTestConnection(inputValue)
+                                    isTesting = false
+                                }
+                            },
+                            enabled = isOnline && inputValue.isNotBlank() && !isTesting && !isSaving,
+                            shape = PulseShapes.Pill,
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.accent),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = PulseIconSize.TouchTarget)
+                                .testTag("connect_api_dialog_test_button")
+                        ) {
+                            if (isTesting) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = colors.accent
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.NetworkCheck,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(
+                                    if (isTesting) {
+                                        R.string.connect_api_testing_connection
+                                    } else {
+                                        R.string.connect_api_test_connection_button
+                                    }
+                                )
+                            )
+                        }
+                    }
+
+                    val activeTestResult = testResult
+                    if (activeTestResult != null) {
+                        val isSuccess = activeTestResult is OnlineConnectionTestResult.Success
+                        val bannerColor = if (isSuccess) colors.accent else colors.destructive
+                        val bannerText = when (activeTestResult) {
+                            is OnlineConnectionTestResult.Success -> stringResource(
+                                R.string.connect_api_test_success,
+                                activeTestResult.normalizedBaseUrl.removePrefix("https://")
+                            )
+                            is OnlineConnectionTestResult.Failure -> activeTestResult.message
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(PulseShapes.Small)
+                                .background(bannerColor.copy(alpha = 0.14f))
+                                .padding(horizontal = PulseSpacing.Md, vertical = PulseSpacing.Sm)
+                                .testTag("connect_api_test_result"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(PulseSpacing.Sm)
+                        ) {
+                            Icon(
+                                imageVector = if (isSuccess) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
+                                contentDescription = null,
+                                tint = bannerColor,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = bannerText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = bannerColor
+                            )
+                        }
+                    }
+                }
+
                 if (config.hasUserApiKey) {
                     TextButton(
                         onClick = onClear,
-                        enabled = !isSaving,
+                        enabled = !isSaving && !isTesting,
                         modifier = Modifier.testTag("connect_api_dialog_clear_button")
                     ) {
                         Icon(
@@ -735,7 +985,13 @@ private fun ConnectApiKeyDialog(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = stringResource(R.string.connect_api_remove_saved_key_button),
+                            text = stringResource(
+                                if (isUrlSource) {
+                                    R.string.connect_api_remove_saved_url_button
+                                } else {
+                                    R.string.connect_api_remove_saved_key_button
+                                }
+                            ),
                             color = colors.destructive
                         )
                     }
@@ -745,10 +1001,10 @@ private fun ConnectApiKeyDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    if (isSaving) return@Button
+                    if (isSaving || isTesting) return@Button
                     isSaving = true
                     scope.launch {
-                        when (val result = onSave(keyInput)) {
+                        when (val result = onSave(inputValue)) {
                             SaveApiKeyResult.Saved -> {
                                 isSaving = false
                             }
@@ -759,7 +1015,7 @@ private fun ConnectApiKeyDialog(
                         }
                     }
                 },
-                enabled = !isSaving,
+                enabled = !isSaving && !isTesting,
                 shape = PulseShapes.Pill,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = colors.accent,
@@ -773,7 +1029,7 @@ private fun ConnectApiKeyDialog(
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
-                enabled = !isSaving,
+                enabled = !isSaving && !isTesting,
                 modifier = Modifier.testTag("connect_api_cancel_button")
             ) {
                 Text(

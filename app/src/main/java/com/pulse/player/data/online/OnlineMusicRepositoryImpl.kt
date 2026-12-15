@@ -3,6 +3,8 @@ package com.pulse.player.data.online
 import com.pulse.player.domain.model.OnlineAudioSource
 import com.pulse.player.domain.model.OnlineCatalogError
 import com.pulse.player.domain.model.OnlineCatalogResult
+import com.pulse.player.domain.model.OnlineConnectionTestResult
+import com.pulse.player.domain.model.OnlinePlaylist
 import com.pulse.player.domain.model.OnlineProviderConfigState
 import com.pulse.player.domain.model.OnlineTrack
 import com.pulse.player.domain.repository.NetworkConnectivityRepository
@@ -15,7 +17,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Coordinates one or more [OnlineMusicProvider] implementations (Jamendo, Audius)
+ * Coordinates one or more [OnlineMusicProvider] implementations (JioSaavn, Jamendo)
  * behind a single repository abstraction, respecting real-time network connectivity.
  */
 class OnlineMusicRepositoryImpl(
@@ -64,6 +66,77 @@ class OnlineMusicRepositoryImpl(
                 Result.failure(IllegalArgumentException("Invalid or unsafe online stream URL"))
             }
         }
+    }
+
+    override suspend fun searchPlaylists(
+        query: String,
+        source: OnlineAudioSource?,
+        limit: Int
+    ): List<OnlinePlaylist> {
+        if (!connectivityRepository.isOnline.value || query.trim().isEmpty()) return emptyList()
+        val targetProviders = if (source != null) {
+            listOfNotNull(providersBySource[source])
+        } else {
+            providers
+        }
+        if (targetProviders.isEmpty()) return emptyList()
+
+        return coroutineScope {
+            targetProviders.map { provider ->
+                async {
+                    runCatching { provider.searchPlaylists(query = query, limit = limit).getOrDefault(emptyList()) }
+                        .getOrDefault(emptyList())
+                }
+            }.awaitAll().flatten()
+        }
+    }
+
+    override suspend fun fetchPlaylistTracks(
+        source: OnlineAudioSource,
+        playlistId: String,
+        limit: Int
+    ): Result<List<OnlineTrack>> {
+        if (!connectivityRepository.isOnline.value) {
+            return Result.failure(IllegalStateException("Device is currently offline"))
+        }
+        val provider = providersBySource[source]
+            ?: return Result.failure(IllegalStateException("Provider ${source.displayName} is unavailable"))
+        return provider.fetchPlaylistTracks(playlistId = playlistId, limit = limit)
+    }
+
+    override suspend fun searchAlbums(
+        query: String,
+        source: OnlineAudioSource?,
+        limit: Int
+    ): List<OnlinePlaylist> {
+        if (!connectivityRepository.isOnline.value || query.trim().isEmpty()) return emptyList()
+        val targetProviders = if (source != null) {
+            listOfNotNull(providersBySource[source])
+        } else {
+            providers
+        }
+        if (targetProviders.isEmpty()) return emptyList()
+
+        return coroutineScope {
+            targetProviders.map { provider ->
+                async {
+                    runCatching { provider.searchAlbums(query = query, limit = limit).getOrDefault(emptyList()) }
+                        .getOrDefault(emptyList())
+                }
+            }.awaitAll().flatten()
+        }
+    }
+
+    override suspend fun testProviderConnection(
+        source: OnlineAudioSource,
+        rawBaseUrl: String
+    ): OnlineConnectionTestResult {
+        if (!connectivityRepository.isOnline.value) {
+            return OnlineConnectionTestResult.Failure("Device is offline. Connect to the internet to test.")
+        }
+        val provider = providersBySource[source]
+            ?: return OnlineConnectionTestResult.Failure("Provider ${source.displayName} is unavailable")
+        return provider.testConnection(rawBaseUrl)
     }
 
     private suspend fun queryProviders(
@@ -124,9 +197,10 @@ class OnlineMusicRepositoryImpl(
                 sourceErrors = sourceErrors
             )
         } else {
-            val primaryError = sourceErrors.values.firstOrNull()
+            val primaryError = sourceErrors.values.firstOrNull { it !is OnlineCatalogError.MissingApiKey }
+                ?: sourceErrors.values.firstOrNull()
                 ?: OnlineCatalogError.NetworkError(
-                    source = OnlineAudioSource.AUDIUS,
+                    source = providers.firstOrNull()?.source ?: OnlineAudioSource.JIOSAAVN,
                     message = "Unable to load online catalog"
                 )
             OnlineCatalogResult.Failure(

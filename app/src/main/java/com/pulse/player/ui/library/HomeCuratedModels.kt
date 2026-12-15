@@ -116,6 +116,7 @@ data class HomeCuratedFeedState(
 object HomeCuratedFeedBuilder {
 
     const val DISCOVERY_KEY_HINDI = "hindi_bollywood"
+    const val DISCOVERY_KEY_ARIJIT = "arijit_romantic"
     const val DISCOVERY_KEY_REGIONAL = "regional_desi"
     const val DISCOVERY_KEY_CHILL = "chill_lofi"
     const val DISCOVERY_KEY_ENERGY = "energy_electronic"
@@ -716,18 +717,18 @@ object HomeCuratedFeedBuilder {
         )
 
         val songsById = onlineSongs.associateBy { it.id }
-        val audiusSongs = onlineTracks
-            .filter { it.source == OnlineAudioSource.AUDIUS }
+        val jioSaavnSongs = onlineTracks
+            .filter { it.source == OnlineAudioSource.JIOSAAVN }
             .mapNotNull { songsById[OnlineTrackMapper.stableOnlineSongId(it.id)] }
             .distinctBy { it.id }
-        if (audiusSongs.size >= 3) {
+        if (jioSaavnSongs.size >= 3) {
             mixes += HomeCuratedMix(
-                id = "online_audius_hot",
-                title = "Audius Top Streams",
-                subtitle = buildArtistPreviewSubtitle(audiusSongs, fallback = "Trending on Audius"),
+                id = "online_jiosaavn_trending_hindi",
+                title = "Trending Hindi",
+                subtitle = buildArtistPreviewSubtitle(jioSaavnSongs, fallback = "Top Hindi & Bollywood picks on JioSaavn"),
                 category = HomeMixCategory.TRENDING,
-                artworkUris = collectArtworkUris(audiusSongs),
-                songs = audiusSongs,
+                artworkUris = collectArtworkUris(jioSaavnSongs),
+                songs = jioSaavnSongs,
                 isOnline = true
             )
         }
@@ -768,18 +769,32 @@ object HomeCuratedFeedBuilder {
         onlineSongs: List<Song>,
         discoveryMixTracks: Map<String, List<Song>>
     ): List<HomeCuratedMix> {
-        val mixes = ArrayList<HomeCuratedMix>(3)
+        val mixes = ArrayList<HomeCuratedMix>(4)
 
         val hindiTracks = discoveryMixTracks[DISCOVERY_KEY_HINDI].orEmpty()
             .ifEmpty { filterSongsByKeywords(onlineSongs, HINDI_KEYWORDS) }
         if (hindiTracks.isNotEmpty()) {
             mixes += HomeCuratedMix(
                 id = "online_hindi_hits",
-                title = "Hindi & Bollywood Mix",
-                subtitle = buildArtistPreviewSubtitle(hindiTracks, fallback = "Hindi melodies, indie & Bollywood vibes"),
+                title = "Bollywood Hits",
+                subtitle = buildArtistPreviewSubtitle(hindiTracks, fallback = "Trending Hindi & Bollywood chartbusters"),
                 category = HomeMixCategory.REGIONAL,
                 artworkUris = collectArtworkUris(hindiTracks),
                 songs = hindiTracks,
+                isOnline = true
+            )
+        }
+
+        val arijitRomanticTracks = discoveryMixTracks[DISCOVERY_KEY_ARIJIT].orEmpty()
+            .ifEmpty { filterSongsByKeywords(onlineSongs, ROMANTIC_HINDI_KEYWORDS) }
+        if (arijitRomanticTracks.isNotEmpty()) {
+            mixes += HomeCuratedMix(
+                id = "online_arijit_romantic",
+                title = "Arijit Singh & Romantic Mix",
+                subtitle = buildArtistPreviewSubtitle(arijitRomanticTracks, fallback = "Soulful Hindi love songs & ballads"),
+                category = HomeMixCategory.REGIONAL,
+                artworkUris = collectArtworkUris(arijitRomanticTracks),
+                songs = arijitRomanticTracks,
                 isOnline = true
             )
         }
@@ -798,11 +813,11 @@ object HomeCuratedFeedBuilder {
             )
         }
 
-        val combinedRegional = (hindiTracks + regionalTracks).distinctBy { it.id }
+        val combinedRegional = (hindiTracks + arijitRomanticTracks + regionalTracks).distinctBy { it.id }
         if (combinedRegional.size >= 4) {
             mixes += HomeCuratedMix(
                 id = "online_south_asia_radio",
-                title = "India Indie Radio",
+                title = "Hindi & Desi Radio",
                 subtitle = buildArtistPreviewSubtitle(combinedRegional, fallback = "Non-stop Hindi & regional mix"),
                 category = HomeMixCategory.REGIONAL,
                 artworkUris = collectArtworkUris(combinedRegional),
@@ -856,7 +871,7 @@ object HomeCuratedFeedBuilder {
             }
         }
 
-        // Dynamic genre mixes derived from Audius/Jamendo album/genre tags
+        // Dynamic genre mixes derived from JioSaavn/Jamendo album/genre tags
         val songsById = onlineSongs.associateBy { it.id }
         val byGenre = LinkedHashMap<String, MutableList<Song>>()
         for (track in onlineTracks) {
@@ -1058,7 +1073,8 @@ object HomeCuratedFeedBuilder {
     }
 
     private val HINDI_KEYWORDS = listOf("hindi", "bollywood", "arijit", "ishq", "dil", "pyaar", "tera", "mera", "yaad", "sufi")
+    private val ROMANTIC_HINDI_KEYWORDS = listOf("arijit", "romantic", "love", "ishq", "tum hi", "kesariya", "channa", "raabta", "shreya", "atif")
     private val REGIONAL_KEYWORDS = listOf("punjabi", "desi", "bhangra", "tamil", "telugu", "marathi", "indie india")
     private val CHILL_KEYWORDS = listOf("lofi", "lo-fi", "chill", "ambient", "acoustic", "sleep", "study", "calm", "jazz")
-    private val ENERGY_KEYWORDS = listOf("electronic", "edm", "house", "techno", "bass", "dance", "trap", "hip-hop", "workout", "remix")
+    private val ENERGY_KEYWORDS = listOf("electronic", "edm", "house", "techno", "bass", "dance", "trap", "hip-hop", "workout", "remix", "party")
 }

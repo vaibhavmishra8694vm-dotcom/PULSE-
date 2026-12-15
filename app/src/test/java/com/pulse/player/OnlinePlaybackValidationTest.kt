@@ -78,13 +78,13 @@ class OnlinePlaybackValidationTest {
     fun `validateForPlayback allows valid https online streams and normalizes surrounding spaces`() {
         val onlineSong = onlineSong(
             id = -1001L,
-            uri = "  https://api.audius.co/v1/tracks/abc/stream?app_name=Pulse  "
+            uri = "  https://aac.saavncdn.com/814/kesariya_320.mp4  "
         )
 
         val outcome = AudioPlaybackUrlGuard.validateForPlayback(onlineSong)
         assertTrue(outcome is AudioStreamValidationOutcome.Valid)
         assertEquals(
-            "https://api.audius.co/v1/tracks/abc/stream?app_name=Pulse",
+            "https://aac.saavncdn.com/814/kesariya_320.mp4",
             (outcome as AudioStreamValidationOutcome.Valid).song.contentUri
         )
     }
@@ -220,7 +220,7 @@ class OnlinePlaybackValidationTest {
     @Test
     fun `QueueRestorePlanner strips invalid saved online URLs, remaps startIndex, and keeps playWhenReady false`() {
         val badOnline = onlineSong(id = -501L, uri = "http://blocked.example.com/a.mp3")
-        val goodOnline = onlineSong(id = -502L, uri = "https://api.audius.co/v1/tracks/502/stream")
+        val goodOnline = onlineSong(id = -502L, uri = "https://aac.saavncdn.com/tracks/502_320.mp4")
         val goodLocal = localSong(id = 503L, uri = "content://media/external/audio/media/503")
 
         val savedItems = listOf(
@@ -280,7 +280,7 @@ class OnlinePlaybackValidationTest {
         val connectivity = FakeConnectivityRepo(initialOnline = true)
         val repo = FakeOnlineMusicRepo(
             featuredResult = OnlineCatalogResult.Success(
-                tracks = listOf(sampleTrack("audius:1", "Midnight Pulse", "Nova"))
+                tracks = listOf(sampleTrack("jiosaavn:1", "Kesariya", "Arijit Singh"))
             ),
             searchResult = OnlineCatalogResult.Failure(
                 error = OnlineCatalogError.NetworkError(OnlineAudioSource.JAMENDO, "Timeout")
@@ -340,7 +340,7 @@ class OnlinePlaybackValidationTest {
     @Test
     fun `resolveValidatedSongForPlayback clears isResolvingStream on success and rejects tampered URLs`() = runTest(testDispatcher) {
         val connectivity = FakeConnectivityRepo(initialOnline = true)
-        val track = sampleTrack("audius:77", "Starlight", "Echo")
+        val track = sampleTrack("jiosaavn:77", "Chaleya", "Arijit Singh")
         val repo = FakeOnlineMusicRepo(
             featuredResult = OnlineCatalogResult.Success(tracks = listOf(track))
         )
@@ -382,7 +382,7 @@ class OnlinePlaybackValidationTest {
         artist = "Stream Artist",
         album = "Stream Album",
         durationMs = 210_000L,
-        albumArtUri = "https://cdn.example.com/art/$id.jpg",
+        albumArtUri = "https://c.saavncdn.com/art/$id.jpg",
         contentUri = uri
     )
 
@@ -390,16 +390,16 @@ class OnlinePlaybackValidationTest {
         id: String,
         title: String,
         artist: String,
-        streamUrl: String = "https://api.audius.co/v1/tracks/$id/stream?app_name=Pulse"
+        streamUrl: String = "https://aac.saavncdn.com/tracks/${id.replace(':', '_')}_320.mp4"
     ): OnlineTrack = OnlineTrack(
         id = id,
         sourceTrackId = id,
-        source = if (id.startsWith("jamendo")) OnlineAudioSource.JAMENDO else OnlineAudioSource.AUDIUS,
+        source = if (id.startsWith("jamendo")) OnlineAudioSource.JAMENDO else OnlineAudioSource.JIOSAAVN,
         title = title,
         artist = artist,
         album = "Single",
         durationMs = 200_000L,
-        artworkUrl = "https://cdn.example.com/art/$id.jpg",
+        artworkUrl = "https://c.saavncdn.com/art/${id.replace(':', '_')}_500x500.jpg",
         streamUrl = streamUrl
     )
 

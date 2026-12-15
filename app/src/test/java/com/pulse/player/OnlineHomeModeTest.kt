@@ -3,14 +3,13 @@ package com.pulse.player
 import com.pulse.player.domain.model.OnlineAudioSource
 import com.pulse.player.domain.model.OnlineCatalogError
 import com.pulse.player.domain.model.OnlineCatalogResult
+import com.pulse.player.domain.model.OnlinePlaylist
 import com.pulse.player.domain.model.OnlineProviderConfigState
 import com.pulse.player.domain.model.OnlineTrack
 import com.pulse.player.domain.model.Song
 import com.pulse.player.domain.model.SortOption
 import com.pulse.player.domain.repository.NetworkConnectivityRepository
-import com.pulse.player.domain.repository.OnlineApiKeyRepository
 import com.pulse.player.domain.repository.OnlineMusicRepository
-import com.pulse.player.domain.repository.SaveApiKeyResult
 import com.pulse.player.ui.library.HomeCatalogMode
 import com.pulse.player.ui.library.HomeCatalogModeResolver
 import com.pulse.player.ui.library.LibraryFilterPill
@@ -173,7 +172,7 @@ class OnlineHomeModeTest {
             )
         )
 
-        val requestError = OnlineCatalogError.NetworkError(OnlineAudioSource.AUDIUS, "timeout")
+        val requestError = OnlineCatalogError.NetworkError(OnlineAudioSource.JIOSAAVN, "timeout")
         assertEquals(
             HomeCatalogMode.OFFLINE_DEVICE_AUTO,
             HomeCatalogModeResolver.resolveMode(
@@ -208,7 +207,7 @@ class OnlineHomeModeTest {
         val repo = FakeOnlineMusicRepo(
             featuredResult = OnlineCatalogResult.Success(
                 tracks = listOf(
-                    sampleTrack("audius:1", "Midnight Pulse", "Nova", "Night Drive", 210_000L),
+                    sampleTrack("jiosaavn:1", "Kesariya", "Arijit Singh", "Brahmastra", 210_000L),
                     sampleTrack("jamendo:2", "Ambient Glow", "Solstice", "Horizon", 185_000L)
                 )
             )
@@ -240,7 +239,7 @@ class OnlineHomeModeTest {
         val connectivity = FakeConnectivityRepo(initialOnline = false)
         val repo = FakeOnlineMusicRepo(
             featuredResult = OnlineCatalogResult.Success(
-                tracks = listOf(sampleTrack("audius:1", "Track A", "Artist A"))
+                tracks = listOf(sampleTrack("jiosaavn:1", "Track A", "Artist A"))
             )
         )
         val vm = OnlineCatalogViewModel(
@@ -275,7 +274,7 @@ class OnlineHomeModeTest {
         val connectivity = FakeConnectivityRepo(initialOnline = true)
         val repo = FakeOnlineMusicRepo(
             featuredResult = OnlineCatalogResult.Failure(
-                error = OnlineCatalogError.NetworkError(OnlineAudioSource.AUDIUS, "503 Service Unavailable")
+                error = OnlineCatalogError.NetworkError(OnlineAudioSource.JIOSAAVN, "503 Service Unavailable")
             )
         )
         val vm = OnlineCatalogViewModel(
@@ -296,7 +295,7 @@ class OnlineHomeModeTest {
 
         // Now network recovers -> user taps Retry
         repo.featuredResult = OnlineCatalogResult.Success(
-            tracks = listOf(sampleTrack("audius:99", "Recovered Track", "Wave"))
+            tracks = listOf(sampleTrack("jiosaavn:99", "Recovered Track", "Pritam"))
         )
         vm.retry()
         advanceUntilIdle()
@@ -308,11 +307,20 @@ class OnlineHomeModeTest {
     }
 
     @Test
-    fun `Device pill switches to device mode while online and All pill switches back to online catalog`() = runTest(testDispatcher) {
+    fun `Device pill switches to device mode while online, clears search playlists, and All pill switches back`() = runTest(testDispatcher) {
         val connectivity = FakeConnectivityRepo(initialOnline = true)
         val repo = FakeOnlineMusicRepo(
             featuredResult = OnlineCatalogResult.Success(
-                tracks = listOf(sampleTrack("audius:1", "Neon Drift", "Echo"))
+                tracks = listOf(sampleTrack("jiosaavn:1", "Apna Bana Le", "Arijit Singh"))
+            ),
+            searchPlaylistsResult = listOf(
+                OnlinePlaylist(
+                    id = "jiosaavn:playlist:p1",
+                    sourcePlaylistId = "p1",
+                    source = OnlineAudioSource.JIOSAAVN,
+                    title = "Arijit Essentials",
+                    subtitle = "30 songs · JioSaavn"
+                )
             )
         )
         val vm = OnlineCatalogViewModel(
@@ -324,9 +332,15 @@ class OnlineHomeModeTest {
         advanceUntilIdle()
         assertEquals(HomeCatalogMode.ONLINE_CATALOG, vm.uiState.value.resolveMode(LibraryFilterPill.ALL))
 
+        vm.onSearchQueryChange("arijit")
+        advanceTimeBy(OnlineCatalogViewModel.SEARCH_DEBOUNCE_MS + 50L)
+        advanceUntilIdle()
+        assertEquals(1, vm.uiState.value.searchPlaylists.size)
+
         val pillAfterDevice = vm.onPillSelected(LibraryFilterPill.DEVICE)
         assertEquals(LibraryFilterPill.DEVICE, pillAfterDevice)
         assertTrue(vm.uiState.value.userSelectedDeviceMode)
+        assertTrue(vm.uiState.value.searchPlaylists.isEmpty())
         assertEquals(HomeCatalogMode.DEVICE_USER_SELECTED, vm.uiState.value.resolveMode(LibraryFilterPill.DEVICE))
 
         val pillAfterAll = vm.onPillSelected(LibraryFilterPill.ALL)
@@ -341,8 +355,8 @@ class OnlineHomeModeTest {
         val repo = FakeOnlineMusicRepo(
             featuredResult = OnlineCatalogResult.Success(
                 tracks = listOf(
-                    sampleTrack("audius:1", "Zebra Song", "Beta Artist", durationMs = 120_000L),
-                    sampleTrack("audius:2", "Alpha Song", "Alpha Artist", durationMs = 300_000L)
+                    sampleTrack("jiosaavn:1", "Zebra Song", "Beta Artist", durationMs = 120_000L),
+                    sampleTrack("jiosaavn:2", "Alpha Song", "Alpha Artist", durationMs = 300_000L)
                 )
             ),
             searchResult = OnlineCatalogResult.Success(
@@ -385,21 +399,37 @@ class OnlineHomeModeTest {
         assertEquals(listOf("Synth Runner"), vm.uiState.value.displayedSongs.map { it.title })
     }
 
-    // --- 3. Strict UrlValidator Validation Before Playback ---
+    // --- 3. Strict UrlValidator Validation & MIME Inference Before Playback ---
 
     @Test
-    fun `OnlineTrackMapper rejects insecure http and malformed stream URLs and uses negative IDs`() {
-        val valid = sampleTrack("audius:valid", "Valid", "Artist", streamUrl = "https://api.audius.co/v1/tracks/1/stream")
+    fun `OnlineTrackMapper rejects insecure http and malformed stream URLs, uses negative IDs, and infers MP4 MIME`() {
+        val valid = sampleTrack(
+            "jiosaavn:valid",
+            "Kesariya",
+            "Arijit Singh",
+            streamUrl = "https://aac.saavncdn.com/814/kesariya_320.mp4"
+        )
         val validSong = OnlineTrackMapper.toValidatedSongOrNull(valid)
         assertNotNull(validSong)
         assertTrue(validSong!!.isOnlineTrack)
         assertTrue(validSong.id < 0L)
+        assertEquals("audio/mp4", validSong.mimeType)
         assertTrue(OnlineTrackMapper.isSafeForPlayback(validSong))
 
-        val insecureHttp = sampleTrack("audius:http", "Bad", "Artist", streamUrl = "http://api.audius.co/v1/tracks/1/stream")
+        val insecureHttp = sampleTrack(
+            "jiosaavn:http",
+            "Bad",
+            "Artist",
+            streamUrl = "http://aac.saavncdn.com/814/kesariya_320.mp4"
+        )
         assertNull(OnlineTrackMapper.toValidatedSongOrNull(insecureHttp))
 
-        val credsUrl = sampleTrack("audius:creds", "Bad", "Artist", streamUrl = "https://user:pass@api.audius.co/stream")
+        val credsUrl = sampleTrack(
+            "jiosaavn:creds",
+            "Bad",
+            "Artist",
+            streamUrl = "https://user:pass@aac.saavncdn.com/stream.mp4"
+        )
         assertNull(OnlineTrackMapper.toValidatedSongOrNull(credsUrl))
 
         val tamperedOnlineSong = validSong.copy(contentUri = "http://evil.example/stream.mp3")
@@ -426,16 +456,16 @@ class OnlineHomeModeTest {
         artist: String,
         album: String? = "Single",
         durationMs: Long = 200_000L,
-        streamUrl: String = "https://api.audius.co/v1/tracks/$id/stream?app_name=Pulse"
+        streamUrl: String = "https://aac.saavncdn.com/tracks/${id.replace(':', '_')}_320.mp4"
     ): OnlineTrack = OnlineTrack(
         id = id,
         sourceTrackId = id,
-        source = if (id.startsWith("jamendo")) OnlineAudioSource.JAMENDO else OnlineAudioSource.AUDIUS,
+        source = if (id.startsWith("jamendo")) OnlineAudioSource.JAMENDO else OnlineAudioSource.JIOSAAVN,
         title = title,
         artist = artist,
         album = album,
         durationMs = durationMs,
-        artworkUrl = "https://cdn.example.com/art/$id.jpg",
+        artworkUrl = "https://c.saavncdn.com/art/${id.replace(':', '_')}_500x500.jpg",
         streamUrl = streamUrl
     )
 
@@ -449,7 +479,8 @@ class OnlineHomeModeTest {
 
     private class FakeOnlineMusicRepo(
         var featuredResult: OnlineCatalogResult,
-        var searchResult: OnlineCatalogResult = OnlineCatalogResult.Success(emptyList())
+        var searchResult: OnlineCatalogResult = OnlineCatalogResult.Success(emptyList()),
+        var searchPlaylistsResult: List<OnlinePlaylist> = emptyList()
     ) : OnlineMusicRepository {
         var featuredCallCount = 0
         var searchCallCount = 0
@@ -475,6 +506,12 @@ class OnlineHomeModeTest {
             searchCallCount++
             return searchResult
         }
+
+        override suspend fun searchPlaylists(
+            query: String,
+            source: OnlineAudioSource?,
+            limit: Int
+        ): List<OnlinePlaylist> = searchPlaylistsResult
 
         override suspend fun resolveValidatedStreamUrl(track: OnlineTrack): Result<String> {
             val song = OnlineTrackMapper.toValidatedSongOrNull(track)

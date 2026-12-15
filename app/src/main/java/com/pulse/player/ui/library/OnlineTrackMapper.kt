@@ -42,6 +42,15 @@ object OnlineTrackMapper {
         val safeArtist = track.artist.trim().ifBlank { track.source.displayName }
         val safeAlbum = track.album?.trim()?.takeIf { it.isNotEmpty() } ?: track.source.displayName
 
+        val lowerUrl = validatedStreamUrl.substringBefore('?').lowercase()
+        val inferredMimeType = when {
+            lowerUrl.endsWith(".mp4") || lowerUrl.endsWith(".m4a") -> "audio/mp4"
+            lowerUrl.endsWith(".aac") -> "audio/aac"
+            lowerUrl.endsWith(".flac") -> "audio/flac"
+            lowerUrl.endsWith(".ogg") || lowerUrl.endsWith(".opus") -> "audio/ogg"
+            else -> "audio/mpeg"
+        }
+
         return Song(
             id = stableOnlineSongId(track.id),
             title = safeTitle,
@@ -52,7 +61,7 @@ object OnlineTrackMapper {
             contentUri = validatedStreamUrl,
             filePath = null,
             sizeBytes = 0L,
-            mimeType = "audio/mpeg",
+            mimeType = inferredMimeType,
             dateAddedSeconds = 0L
         )
     }

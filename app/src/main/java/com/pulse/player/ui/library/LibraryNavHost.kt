@@ -26,6 +26,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.pulse.player.R
 import com.pulse.player.domain.model.EqualizerPresetOption
+import com.pulse.player.domain.model.OnlinePlaylist
 import com.pulse.player.domain.model.PlayerState
 import com.pulse.player.domain.model.Playlist
 import com.pulse.player.domain.model.RemovedPlaylistSong
@@ -186,7 +187,8 @@ internal fun LibraryNavHost(
     onShuffleOnline: () -> Unit = {},
     recentCollectionVisits: List<RecentCollectionVisit> = emptyList(),
     onRecordCollectionVisit: (RecentCollectionVisit) -> Unit = {},
-    onOpenRecents: () -> Unit = {}
+    onOpenRecents: () -> Unit = {},
+    onPlayOnlinePlaylist: (OnlinePlaylist) -> Unit = {}
 ) {
     val likedSongsLabel = stringResource(R.string.home_liked_songs_title)
     val playlistTypeLabel = stringResource(R.string.home_type_playlist)
@@ -985,38 +987,92 @@ internal fun LibraryNavHost(
                     }
                 }
 
-                PulseBottomTab.SEARCH -> SearchScreen(
-                    searchQuery = uiState.searchQuery,
-                    debouncedQuery = uiState.debouncedQuery,
-                    recentSearches = uiState.recentSearches,
-                    songs = uiState.searchSongs,
-                    albums = uiState.albums,
-                    artists = uiState.artists,
-                    currentSongId = activeSongId,
-                    isPlaying = isCurrentlyPlaying,
-                    bottomOverlayPadding = bottomOverlayPadding,
-                    onSearchQueryChange = onSearchQueryChange,
-                    onCommitRecentSearch = onCommitRecentSearch,
-                    onRemoveRecentSearch = onRemoveRecentSearch,
-                    onClearRecentSearches = onClearRecentSearches,
-                    onSongClick = { song ->
-                        val queue = uiState.searchSongs.ifEmpty { listOf(song) }
-                        onSongClick(song, queue, "Search Results")
-                    },
-                    onAlbumClick = { album ->
-                        navController.navigate("album_detail/${encodeRouteArg(album.key)}")
-                    },
-                    onArtistClick = { artist ->
-                        navController.navigate("artist_detail/${encodeRouteArg(artist.key)}")
-                    },
-                    onPlayNext = onPlayNext,
-                    onAddToQueue = onAddToQueue,
-                    onSongInfo = onShowSongInfo,
-                    onShare = onShareSong,
-                    onOpenDrawer = onOpenDrawer,
-                    onAddToPlaylist = onOpenAddToPlaylistSheet,
-                    onDeleteSong = onRequestDeleteSong
-                )
+                PulseBottomTab.SEARCH -> {
+                    val includeOnlineSearch = onlineCatalogState.isOnline &&
+                        !onlineCatalogState.userSelectedDeviceMode
+                    val mergedSearchSongs = remember(
+                        includeOnlineSearch,
+                        uiState.searchSongs,
+                        onlineCatalogState.displayedSongs,
+                        uiState.debouncedQuery
+                    ) {
+                        if (!includeOnlineSearch || uiState.debouncedQuery.isBlank()) {
+                            uiState.searchSongs
+                        } else {
+                            val combined = LinkedHashMap<Long, Song>(
+                                uiState.searchSongs.size + onlineCatalogState.displayedSongs.size
+                            )
+                            uiState.searchSongs.forEach { combined[it.id] = it }
+                            onlineCatalogState.displayedSongs.forEach { combined.putIfAbsent(it.id, it) }
+                            combined.values.toList()
+                        }
+                    }
+                    val mergedSearchAlbums = remember(
+                        includeOnlineSearch,
+                        uiState.albums,
+                        onlineCatalogState.albums,
+                        uiState.debouncedQuery
+                    ) {
+                        if (!includeOnlineSearch || uiState.debouncedQuery.isBlank()) {
+                            uiState.albums
+                        } else {
+                            val combined = LinkedHashMap<String, com.pulse.player.domain.model.Album>()
+                            uiState.albums.forEach { combined[it.key] = it }
+                            onlineCatalogState.albums.forEach { combined.putIfAbsent(it.key, it) }
+                            combined.values.toList()
+                        }
+                    }
+                    val mergedSearchArtists = remember(
+                        includeOnlineSearch,
+                        uiState.artists,
+                        onlineCatalogState.artists,
+                        uiState.debouncedQuery
+                    ) {
+                        if (!includeOnlineSearch || uiState.debouncedQuery.isBlank()) {
+                            uiState.artists
+                        } else {
+                            val combined = LinkedHashMap<String, com.pulse.player.domain.model.Artist>()
+                            uiState.artists.forEach { combined[it.key] = it }
+                            onlineCatalogState.artists.forEach { combined.putIfAbsent(it.key, it) }
+                            combined.values.toList()
+                        }
+                    }
+                    SearchScreen(
+                        searchQuery = uiState.searchQuery,
+                        debouncedQuery = uiState.debouncedQuery,
+                        recentSearches = uiState.recentSearches,
+                        songs = mergedSearchSongs,
+                        albums = mergedSearchAlbums,
+                        artists = mergedSearchArtists,
+                        currentSongId = activeSongId,
+                        isPlaying = isCurrentlyPlaying,
+                        bottomOverlayPadding = bottomOverlayPadding,
+                        onSearchQueryChange = onSearchQueryChange,
+                        onCommitRecentSearch = onCommitRecentSearch,
+                        onRemoveRecentSearch = onRemoveRecentSearch,
+                        onClearRecentSearches = onClearRecentSearches,
+                        onSongClick = { song ->
+                            val queue = mergedSearchSongs.ifEmpty { listOf(song) }
+                            onSongClick(song, queue, "Search Results")
+                        },
+                        onAlbumClick = { album ->
+                            navController.navigate("album_detail/${encodeRouteArg(album.key)}")
+                        },
+                        onArtistClick = { artist ->
+                            navController.navigate("artist_detail/${encodeRouteArg(artist.key)}")
+                        },
+                        onPlayNext = onPlayNext,
+                        onAddToQueue = onAddToQueue,
+                        onSongInfo = onShowSongInfo,
+                        onShare = onShareSong,
+                        onOpenDrawer = onOpenDrawer,
+                        onAddToPlaylist = onOpenAddToPlaylistSheet,
+                        onDeleteSong = onRequestDeleteSong,
+                        onlinePlaylists = if (includeOnlineSearch) onlineCatalogState.searchPlaylists else emptyList(),
+                        isSearchingOnline = includeOnlineSearch && onlineCatalogState.isSearchingRemote,
+                        onOnlinePlaylistClick = onPlayOnlinePlaylist
+                    )
+                }
 
                 PulseBottomTab.LIBRARY -> YourLibraryScreen(
                     albums = uiState.allAlbums,

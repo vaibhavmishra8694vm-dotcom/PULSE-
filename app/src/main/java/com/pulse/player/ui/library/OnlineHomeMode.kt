@@ -4,6 +4,7 @@ import com.pulse.player.domain.model.Album
 import com.pulse.player.domain.model.Artist
 import com.pulse.player.domain.model.OnlineAudioSource
 import com.pulse.player.domain.model.OnlineCatalogError
+import com.pulse.player.domain.model.OnlinePlaylist
 import com.pulse.player.domain.model.OnlineTrack
 import com.pulse.player.domain.model.Song
 import com.pulse.player.domain.model.SortOption
@@ -47,7 +48,8 @@ data class OnlineCatalogUiState(
     val searchError: OnlineCatalogError? = null,
     val activeSources: Set<OnlineAudioSource> = emptySet(),
     val partialErrors: Map<OnlineAudioSource, OnlineCatalogError> = emptyMap(),
-    val discoveryMixTracks: Map<String, List<Song>> = emptyMap()
+    val discoveryMixTracks: Map<String, List<Song>> = emptyMap(),
+    val searchPlaylists: List<OnlinePlaylist> = emptyList()
 ) {
     fun findAlbumByKey(key: String): Album? = albums.firstOrNull { it.key == key }
 

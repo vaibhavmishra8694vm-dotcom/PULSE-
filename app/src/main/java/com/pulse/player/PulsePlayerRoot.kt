@@ -33,6 +33,7 @@ import com.pulse.player.data.preferences.SettingsPreferencesRepository
 import com.pulse.player.data.preferences.SortPreferencesRepository
 import com.pulse.player.data.preferences.VideoPreferencesRepository
 import com.pulse.player.data.repository.ListeningHistoryRepository
+import com.pulse.player.domain.model.OnlineConnectionTestResult
 import com.pulse.player.domain.model.Song
 import com.pulse.player.domain.repository.NetworkConnectivityRepository
 import com.pulse.player.domain.repository.OnlineApiKeyRepository
@@ -733,6 +734,10 @@ fun PulsePlayerRoot(
                         onClearOnlineApiKey = { source ->
                             onlineApiKeyRepository?.clearApiKey(source)
                         },
+                        onTestOnlineProviderConnection = { source, rawBaseUrl ->
+                            onlineMusicRepository?.testProviderConnection(source, rawBaseUrl)
+                                ?: OnlineConnectionTestResult.Failure("Online repository unavailable")
+                        },
                         onlineCatalogState = onlineCatalogState,
                         onSelectHomePill = { clickedPill ->
                             onlineCatalogViewModel?.onPillSelected(clickedPill) ?: clickedPill
@@ -769,6 +774,30 @@ fun PulsePlayerRoot(
                                         playbackSource = context.getString(R.string.playback_source_online)
                                     )
                                 }
+                            }
+                        },
+                        onPlayOnlinePlaylist = { playlist ->
+                            requestNotificationPermissionIfNeeded()
+                            activeOnlinePlaybackJob?.cancel()
+                            activeOnlinePlaybackJob = rootScope.launch {
+                                val tracks = onlineCatalogViewModel?.loadPlaylistSongs(playlist).orEmpty()
+                                val safeQueue = onlineCatalogViewModel?.filterSafePlaybackQueue(tracks)
+                                    ?: AudioPlaybackUrlGuard.filterPlayableQueue(tracks)
+                                val first = safeQueue.firstOrNull()
+                                val validatedFirst = first?.let {
+                                    onlineCatalogViewModel?.resolveValidatedSongForPlayback(it)
+                                        ?: (AudioPlaybackUrlGuard.validateForPlayback(it) as? AudioStreamValidationOutcome.Valid)?.song
+                                }
+                                if (validatedFirst == null) {
+                                    viewModel.onShowStatusMessage(
+                                        context.getString(R.string.online_fallback_empty_message)
+                                    )
+                                    return@launch
+                                }
+                                val finalQueue = safeQueue.map {
+                                    if (it.id == validatedFirst.id) validatedFirst else it
+                                }
+                                viewModel.onPlayAll(finalQueue, playlist.title)
                             }
                         },
                         modifier = modifier

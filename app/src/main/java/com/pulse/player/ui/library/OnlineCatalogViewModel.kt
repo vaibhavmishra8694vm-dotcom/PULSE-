@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.pulse.player.domain.model.OnlineAudioSource
 import com.pulse.player.domain.model.OnlineCatalogError
 import com.pulse.player.domain.model.OnlineCatalogResult
+import com.pulse.player.domain.model.OnlinePlaylist
 import com.pulse.player.domain.model.OnlineTrack
 import com.pulse.player.domain.model.Song
 import com.pulse.player.domain.model.SortOption
@@ -84,6 +85,7 @@ class OnlineCatalogViewModel(
                         featuredLoadJob?.cancel()
                         discoveryLoadJob?.cancel()
                         searchJob?.cancel()
+                        _uiState.update { it.copy(searchPlaylists = emptyList()) }
                     } else if (!current.userSelectedDeviceMode &&
                         (current.allOnlineSongs.isEmpty() || current.error != null)
                     ) {
@@ -99,7 +101,9 @@ class OnlineCatalogViewModel(
             var initialized = false
             keyRepo.providerConfigs
                 .map { configs ->
-                    configs.mapValues { (_, cfg) -> cfg.hasUserApiKey to cfg.hasBuildDefaultKey }
+                    configs.mapValues { (_, cfg) ->
+                        Triple(cfg.hasUserApiKey, cfg.hasBuildDefaultKey, cfg.savedBaseUrl)
+                    }
                 }
                 .distinctUntilChanged()
                 .collect {
@@ -134,9 +138,18 @@ class OnlineCatalogViewModel(
             isOnline = state.isOnline,
             currentUserSelectedDeviceMode = state.userSelectedDeviceMode
         )
-        _uiState.update { it.copy(userSelectedDeviceMode = outcome.userSelectedDeviceMode) }
-        if (!outcome.userSelectedDeviceMode &&
-            state.isOnline &&
+        _uiState.update {
+            it.copy(
+                userSelectedDeviceMode = outcome.userSelectedDeviceMode,
+                isSearchingRemote = if (outcome.userSelectedDeviceMode) false else it.isSearchingRemote,
+                searchPlaylists = if (outcome.userSelectedDeviceMode) emptyList() else it.searchPlaylists
+            )
+        }
+        if (outcome.userSelectedDeviceMode) {
+            featuredLoadJob?.cancel()
+            discoveryLoadJob?.cancel()
+            searchJob?.cancel()
+        } else if (state.isOnline &&
             (state.allOnlineSongs.isEmpty() || state.error != null) &&
             !state.isLoading
         ) {
@@ -267,14 +280,16 @@ class OnlineCatalogViewModel(
     }
 
     private fun loadDiscoveryShelves() {
-        if (!_uiState.value.isOnline) return
+        val currentState = _uiState.value
+        if (!currentState.isOnline || currentState.userSelectedDeviceMode) return
         discoveryLoadJob?.cancel()
         discoveryLoadJob = viewModelScope.launch {
             val queries = listOf(
-                HomeCuratedFeedBuilder.DISCOVERY_KEY_HINDI to "hindi bollywood",
-                HomeCuratedFeedBuilder.DISCOVERY_KEY_REGIONAL to "punjabi desi",
-                HomeCuratedFeedBuilder.DISCOVERY_KEY_CHILL to "lofi chill",
-                HomeCuratedFeedBuilder.DISCOVERY_KEY_ENERGY to "electronic dance"
+                HomeCuratedFeedBuilder.DISCOVERY_KEY_HINDI to "bollywood hits",
+                HomeCuratedFeedBuilder.DISCOVERY_KEY_ARIJIT to "arijit singh romantic",
+                HomeCuratedFeedBuilder.DISCOVERY_KEY_REGIONAL to "punjabi hits",
+                HomeCuratedFeedBuilder.DISCOVERY_KEY_CHILL to "hindi lofi chill",
+                HomeCuratedFeedBuilder.DISCOVERY_KEY_ENERGY to "hindi party dance"
             )
             val fetched = withContext(ioDispatcher) {
                 coroutineScope {
@@ -319,7 +334,7 @@ class OnlineCatalogViewModel(
             searchJob?.cancel()
             lastRemoteSearchQuery = ""
             cachedRemoteSearchSongs = emptyList()
-            _uiState.update { it.copy(searchError = null) }
+            _uiState.update { it.copy(searchError = null, searchPlaylists = emptyList()) }
             recomputeDisplayedCatalog(
                 baseFeaturedSongs = current.allOnlineSongs,
                 remoteSearchSongs = emptyList(),
@@ -346,6 +361,8 @@ class OnlineCatalogViewModel(
     }
 
     private fun triggerRemoteSearch(trimmedQuery: String, isRefresh: Boolean) {
+        val stateSnapshot = _uiState.value
+        if (!stateSnapshot.isOnline || stateSnapshot.userSelectedDeviceMode) return
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
             _uiState.update {
@@ -355,11 +372,24 @@ class OnlineCatalogViewModel(
                     searchError = null
                 )
             }
-            val result = withContext(ioDispatcher) {
-                onlineMusicRepository.search(
-                    query = trimmedQuery,
-                    limit = SEARCH_LIMIT_PER_SOURCE
-                )
+            val (result, matchedPlaylists) = withContext(ioDispatcher) {
+                coroutineScope {
+                    val tracksDeferred = async {
+                        onlineMusicRepository.search(
+                            query = trimmedQuery,
+                            limit = SEARCH_LIMIT_PER_SOURCE
+                        )
+                    }
+                    val playlistsDeferred = async {
+                        runCatching {
+                            onlineMusicRepository.searchPlaylists(
+                                query = trimmedQuery,
+                                limit = SEARCH_PLAYLIST_LIMIT
+                            )
+                        }.getOrDefault(emptyList())
+                    }
+                    tracksDeferred.await() to playlistsDeferred.await()
+                }
             }
             when (result) {
                 is OnlineCatalogResult.Success -> {
@@ -379,7 +409,12 @@ class OnlineCatalogViewModel(
                         isSearchingRemote = false,
                         isRefreshing = false
                     )
-                    _uiState.update { it.copy(searchError = null) }
+                    _uiState.update {
+                        it.copy(
+                            searchError = null,
+                            searchPlaylists = matchedPlaylists
+                        )
+                    }
                 }
 
                 is OnlineCatalogResult.Failure -> {
@@ -387,12 +422,36 @@ class OnlineCatalogViewModel(
                         it.copy(
                             isSearchingRemote = false,
                             isRefreshing = false,
-                            searchError = result.error
+                            searchError = result.error,
+                            searchPlaylists = matchedPlaylists
                         )
                     }
                 }
             }
         }
+    }
+
+    /**
+     * Loads and validates playable [Song] tracks for an online playlist (e.g., from JioSaavn search).
+     */
+    suspend fun loadPlaylistSongs(playlist: OnlinePlaylist): List<Song> {
+        if (!_uiState.value.isOnline || _uiState.value.userSelectedDeviceMode) return emptyList()
+        val rawTracks = withContext(ioDispatcher) {
+            if (playlist.songs.isNotEmpty()) {
+                playlist.songs
+            } else {
+                onlineMusicRepository.fetchPlaylistTracks(
+                    source = playlist.source,
+                    playlistId = playlist.sourcePlaylistId,
+                    limit = FEATURED_LIMIT_PER_SOURCE
+                ).getOrDefault(emptyList())
+            }
+        }
+        val mapped = withContext(defaultDispatcher) { mapValidatedTracks(rawTracks) }
+        synchronized(trackBySongId) {
+            mapped.forEach { (track, song) -> trackBySongId[song.id] = track }
+        }
+        return mapped.map { it.second }
     }
 
     private suspend fun recomputeDisplayedCatalog(
@@ -513,6 +572,7 @@ class OnlineCatalogViewModel(
         const val SEARCH_DEBOUNCE_MS = 200L
         private const val FEATURED_LIMIT_PER_SOURCE = 25
         private const val SEARCH_LIMIT_PER_SOURCE = 20
+        private const val SEARCH_PLAYLIST_LIMIT = 6
         private const val DISCOVERY_LIMIT_PER_SHELF = 12
         private const val QUICK_ACCESS_MAX_ITEMS = 6
 

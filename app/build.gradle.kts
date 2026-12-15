@@ -28,11 +28,11 @@ android {
     val jamendoBuildKey = ((project.findProperty("JAMENDO_CLIENT_ID") as? String)
       ?: System.getenv("JAMENDO_CLIENT_ID")
       ?: "").trim().replace("\\", "\\\\").replace("\"", "\\\"")
-    val audiusBuildKey = ((project.findProperty("AUDIUS_API_KEY") as? String)
-      ?: System.getenv("AUDIUS_API_KEY")
+    val jioSaavnBuildBaseUrl = ((project.findProperty("JIOSAAVN_BASE_URL") as? String)
+      ?: System.getenv("JIOSAAVN_BASE_URL")
       ?: "").trim().replace("\\", "\\\\").replace("\"", "\\\"")
     buildConfigField("String", "JAMENDO_CLIENT_ID", "\"$jamendoBuildKey\"")
-    buildConfigField("String", "AUDIUS_API_KEY", "\"$audiusBuildKey\"")
+    buildConfigField("String", "JIOSAAVN_BASE_URL", "\"$jioSaavnBuildBaseUrl\"")
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,

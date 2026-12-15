@@ -3,30 +3,33 @@ package com.pulse.player.domain.model
 import androidx.compose.runtime.Immutable
 
 /**
- * Supported open/free online audio catalog providers.
- * Endpoints and developer portal URLs are pre-configured as public constants;
- * personal API keys are never hardcoded in source code.
+ * Supported online audio catalog providers.
+ * Public endpoints/portal URLs are pre-configured as constants; personal API keys and
+ * self-hosted wrapper Base URLs are never hardcoded in source code.
  */
 enum class OnlineAudioSource(
     val id: String,
     val displayName: String,
     val requiresApiKey: Boolean,
+    val usesBaseUrlConfig: Boolean,
     val baseUrl: String,
     val portalUrl: String
 ) {
+    JIOSAAVN(
+        id = "jiosaavn",
+        displayName = "JioSaavn",
+        requiresApiKey = true,
+        usesBaseUrlConfig = true,
+        baseUrl = "",
+        portalUrl = "https://github.com/sumitkolhe/jiosaavn-api"
+    ),
     JAMENDO(
         id = "jamendo",
         displayName = "Jamendo",
         requiresApiKey = true,
+        usesBaseUrlConfig = false,
         baseUrl = "https://api.jamendo.com/v3.0",
         portalUrl = "https://devportal.jamendo.com/"
-    ),
-    AUDIUS(
-        id = "audius",
-        displayName = "Audius",
-        requiresApiKey = false,
-        baseUrl = "https://api.audius.co/v1",
-        portalUrl = "https://api.audius.co/"
     );
 
     companion object {
@@ -36,7 +39,7 @@ enum class OnlineAudioSource(
 }
 
 /**
- * Unified domain model for tracks fetched from free/open online audio catalogs.
+ * Unified domain model for tracks fetched from online audio catalogs.
  */
 @Immutable
 data class OnlineTrack(
@@ -57,15 +60,48 @@ data class OnlineTrack(
 )
 
 /**
+ * Domain model for online playlists or albums returned by catalog search (e.g., JioSaavn).
+ */
+@Immutable
+data class OnlinePlaylist(
+    val id: String,
+    val sourcePlaylistId: String,
+    val source: OnlineAudioSource,
+    val title: String,
+    val subtitle: String = "",
+    val artworkUrl: String? = null,
+    val songCount: Int = 0,
+    val songs: List<OnlineTrack> = emptyList(),
+    val permalinkUrl: String? = null,
+    val isAlbum: Boolean = false
+)
+
+/**
+ * Result of testing a user-configured catalog endpoint (e.g., JioSaavn API Base URL).
+ */
+sealed interface OnlineConnectionTestResult {
+    data class Success(
+        val matchedTracksCount: Int,
+        val normalizedBaseUrl: String
+    ) : OnlineConnectionTestResult
+
+    data class Failure(
+        val message: String
+    ) : OnlineConnectionTestResult
+}
+
+/**
  * Safe, UI-ready configuration state for an online catalog provider.
- * Never exposes the raw API key.
+ * Never exposes a raw API secret key; for Base URL providers, [savedBaseUrl] holds
+ * the user's configured HTTPS endpoint address for editing and status display.
  */
 @Immutable
 data class OnlineProviderConfigState(
     val source: OnlineAudioSource,
     val hasUserApiKey: Boolean = false,
     val hasBuildDefaultKey: Boolean = false,
-    val maskedKeyPreview: String? = null
+    val maskedKeyPreview: String? = null,
+    val savedBaseUrl: String? = null
 ) {
     val hasAnyApiKey: Boolean
         get() = hasUserApiKey || hasBuildDefaultKey
@@ -86,7 +122,11 @@ sealed interface OnlineCatalogError {
 
     data class MissingApiKey(
         override val source: OnlineAudioSource,
-        override val message: String = "${source.displayName} API key is not configured"
+        override val message: String = if (source.usesBaseUrlConfig) {
+            "${source.displayName} API Base URL is not configured"
+        } else {
+            "${source.displayName} API key is not configured"
+        }
     ) : OnlineCatalogError
 
     data class Offline(
@@ -138,11 +178,13 @@ sealed interface OnlineCatalogResult {
 }
 
 /**
- * Validation errors when saving a user-entered provider API key.
+ * Validation errors when saving a user-entered provider API key or Base URL.
  */
 enum class ApiKeyValidationError {
     EMPTY,
     CONTAINS_WHITESPACE,
     CONTAINS_INVALID_CHARACTERS,
-    TOO_LONG
+    TOO_LONG,
+    INVALID_BASE_URL,
+    UNSAFE_HOST
 }
