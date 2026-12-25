@@ -98,7 +98,9 @@ fun resolveVideoEngineType(
  * Resolves which engine should initially open a specific video.
  *
  * Rules:
- * - [VideoEnginePreference.EXO]: always [EngineType.EXO].
+ * - Any non-HTTPS remote stream (`http`, `rtsp`, `rtmp`, `rtmps`, `mms`, `mmsh`) MUST route to
+ *   [EngineType.VLC] when VLC is available, regardless of preference or remembered engine.
+ * - [VideoEnginePreference.EXO]: [EngineType.EXO] for local files and `https://` streams.
  * - [VideoEnginePreference.VLC]: [EngineType.VLC] if available, else [EngineType.EXO].
  * - [VideoEnginePreference.AUTO]:
  *   1. If a [rememberedEngine] previously worked for this video, reuse it (respecting availability).
@@ -111,18 +113,22 @@ fun resolveInitialEngineForVideo(
     rememberedEngine: EngineType? = null,
     isVlcAvailable: Boolean = true,
     streamUrl: String? = null
-): EngineType = when (preference) {
-    VideoEnginePreference.EXO -> EngineType.EXO
-    VideoEnginePreference.VLC -> if (isVlcAvailable) EngineType.VLC else EngineType.EXO
-    VideoEnginePreference.AUTO -> {
-        when {
-            isVlcPreferredStreamUrl(streamUrl) && isVlcAvailable -> EngineType.VLC
-            rememberedEngine == EngineType.VLC && isVlcAvailable -> EngineType.VLC
-            rememberedEngine == EngineType.EXO -> EngineType.EXO
-            fileExtension != null &&
-                fileExtension.lowercase(Locale.ROOT).removePrefix(".") in VLC_PREFERRED_EXTENSIONS &&
-                isVlcAvailable -> EngineType.VLC
-            else -> EngineType.EXO
+): EngineType {
+    if (isVlcPreferredStreamUrl(streamUrl) && isVlcAvailable) {
+        return EngineType.VLC
+    }
+    return when (preference) {
+        VideoEnginePreference.EXO -> EngineType.EXO
+        VideoEnginePreference.VLC -> if (isVlcAvailable) EngineType.VLC else EngineType.EXO
+        VideoEnginePreference.AUTO -> {
+            when {
+                rememberedEngine == EngineType.VLC && isVlcAvailable -> EngineType.VLC
+                rememberedEngine == EngineType.EXO -> EngineType.EXO
+                fileExtension != null &&
+                    fileExtension.lowercase(Locale.ROOT).removePrefix(".") in VLC_PREFERRED_EXTENSIONS &&
+                    isVlcAvailable -> EngineType.VLC
+                else -> EngineType.EXO
+            }
         }
     }
 }

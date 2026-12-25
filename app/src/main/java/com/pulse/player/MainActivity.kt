@@ -61,9 +61,6 @@ class MainActivity : ComponentActivity() {
                 playlistRepository = appContainer.playlistRepository,
                 videoRepository = appContainer.videoRepository,
                 videoPreferencesRepository = appContainer.videoPreferencesRepository,
-                networkConnectivityRepository = appContainer.networkConnectivityRepository,
-                onlineApiKeyRepository = appContainer.onlineApiKeyRepository,
-                onlineMusicRepository = appContainer.onlineMusicRepository,
                 resumeBackgroundVideoNonce = resumeBackgroundVideoNonce,
                 onInitialLoadCompleteChanged = { complete ->
                     isInitialLoadComplete = complete

@@ -31,6 +31,10 @@ import com.pulse.player.domain.model.isNetworkStream
 import com.pulse.player.security.MediaSessionTrustPolicy
 import com.pulse.player.security.UrlValidator
 import com.pulse.player.ui.videos.player.engine.EngineType
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -44,7 +48,7 @@ data class BackgroundVideoHandoff(
     val repeatMode: VideoRepeatMode,
     val playWhenReady: Boolean,
     val engineType: EngineType = EngineType.EXO,
-    val allowInsecureHttpStreams: Boolean = false
+    val allowInsecureStreams: Boolean = false
 )
 
 data class BackgroundVideoResumeSnapshot(
@@ -137,6 +141,7 @@ object VideoBackgroundSessionBridge {
  */
 class VideoBackgroundPlaybackService : MediaSessionService() {
 
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var mediaSession: MediaSession? = null
     private var exoPlayer: ExoPlayer? = null
     private var playerListener: Player.Listener? = null
@@ -167,7 +172,21 @@ class VideoBackgroundPlaybackService : MediaSessionService() {
             }
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                wakeLockHelper.setPlaying(isPlaying)
+                wakeLockHelper.setPlaying(
+                    isPlaying = isPlaying,
+                    scope = serviceScope,
+                    isStillPlaying = { exoPlayer?.isPlaying == true }
+                )
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED || playbackState == Player.STATE_IDLE) {
+                    wakeLockHelper.release()
+                }
+            }
+
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                wakeLockHelper.release()
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -257,10 +276,9 @@ class VideoBackgroundPlaybackService : MediaSessionService() {
     private fun applyHandoff(handoff: BackgroundVideoHandoff) {
         val player = exoPlayer ?: return
         val allowedQueue = handoff.queue.filter { video ->
-            UrlValidator.canEngineOpenUri(
+            UrlValidator.canExoOpenUri(
                 uriString = video.contentUri,
-                allowNetworkStream = video.isNetworkStream(),
-                allowInsecureHttp = handoff.allowInsecureHttpStreams
+                allowNetworkStream = video.isNetworkStream()
             )
         }
         if (allowedQueue.isEmpty()) {
@@ -347,6 +365,7 @@ class VideoBackgroundPlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        serviceScope.cancel()
         wakeLockHelper.release()
         VideoBackgroundSessionBridge.markRunning(false)
         if (VideoBackgroundSessionBridge.activeServiceRef === this) {

@@ -602,7 +602,7 @@
     <string name="videos_network_paste">Paste</string>
     <string name="videos_network_play">Play</string>
     <string name="videos_network_not_secure">Not secure</string>
-    <string name="videos_network_supported_hint">Supports HTTP, HTTPS, RTSP, RTMP, MMS, HLS (.m3u8), and DASH (.mpd)</string>
+    <string name="videos_network_supported_hint">Supports HTTPS, RTMPS, HLS (.m3u8), and DASH (.mpd). Unencrypted HTTP, RTSP, RTMP, and MMS require enabling Allow insecure streams (libVLC only).</string>
     <string name="videos_network_recent_header">Recent streams</string>
     <string name="videos_network_clear_all">Clear all</string>
     <string name="videos_network_clear_all_title">Clear recent streams?</string>
@@ -616,8 +616,8 @@
     <string name="videos_network_empty_body">Enter or paste a network video URL above to play it directly in Pulse.</string>
     <string name="videos_network_error_empty">Enter a stream URL first</string>
     <string name="videos_network_error_whitespace">URL cannot contain spaces</string>
-    <string name="videos_network_error_missing_scheme">Include a protocol such as https://, http://, rtsp://, rtmp://, or mms://</string>
-    <string name="videos_network_error_unsupported_scheme">Unsupported protocol. Use http, https, rtsp, rtmp, or mms</string>
+    <string name="videos_network_error_missing_scheme">Include a protocol such as https://, rtmps://, http://, rtsp://, rtmp://, or mms://</string>
+    <string name="videos_network_error_unsupported_scheme">Unsupported protocol. Use https, rtmps, http, rtsp, rtmp, or mms</string>
     <string name="videos_network_error_missing_host">Enter a valid server address after the protocol</string>
     <string name="videos_network_error_malformed">This link is not a valid stream URL</string>
     <string name="videos_network_offline_title">No internet connection</string>
@@ -651,11 +651,12 @@
     <string name="settings_video_unhide_button">Unhide</string>
     <string name="settings_video_unhidden_snackbar">Restored \"%1$s\" to Videos</string>
 
-    <!-- Step F2: Security Hardening -->
-    <string name="settings_video_allow_http_title">Allow insecure (http) streams</string>
-    <string name="settings_video_allow_http_subtitle">Allow unencrypted http:// network streams (off by default for privacy and security)</string>
+    <!-- Network Stream Security Hardening -->
+    <string name="settings_video_allow_insecure_streams_title">Allow insecure streams</string>
+    <string name="settings_video_allow_insecure_streams_subtitle">Allow unencrypted http, rtsp, rtmp, and mms streams in libVLC only (off by default)</string>
     <string name="videos_network_error_too_long">URL is too long (maximum 2,048 characters)</string>
-    <string name="videos_network_error_http_blocked">Insecure http:// streams are blocked. Enable \"Allow insecure (http) streams\" in Video Settings to play this link.</string>
+    <string name="videos_network_error_insecure_blocked">This link uses an unencrypted protocol. Use https:// instead, or enable \"Allow insecure streams\" in Video Settings (libVLC only).</string>
+    <string name="videos_network_error_vlc_required">Only https:// streams can play in ExoPlayer. Switch to libVLC to play this stream.</string>
     <string name="videos_network_error_credentials">This URL contains a username or password</string>
     <string name="videos_network_credentials_dialog_title">URL contains credentials</string>
     <string name="videos_network_credentials_dialog_body">This stream link includes an embedded username or password. Credentials in URLs may be exposed on the network. Do you want to play it anyway?</string>
@@ -900,96 +901,8 @@
         <item quantity="other">Share %1$d videos</item>
     </plurals>
 
-    <!-- Online Music / Connect API -->
-    <string name="settings_group_online_music">Online Music</string>
-    <string name="settings_connect_api_title">Connect API</string>
-    <string name="settings_connect_api_subtitle_all_ready">JioSaavn &amp; Jamendo ready • Manage endpoints &amp; keys</string>
-    <string name="settings_connect_api_subtitle_jiosaavn_ready">JioSaavn ready • Add Jamendo API key optionally</string>
-    <string name="settings_connect_api_subtitle_jamendo_ready">Jamendo ready • Add JioSaavn Base URL optionally</string>
-    <string name="settings_connect_api_subtitle_setup">Configure JioSaavn Base URL or Jamendo Client ID</string>
-    <string name="connect_api_title">Connect API</string>
-    <string name="connect_api_intro">Connect your self-hosted JioSaavn API or free Jamendo Client ID to browse online music. No background requests are sent while offline or in Device mode.</string>
-    <string name="connect_api_network_online">Online</string>
-    <string name="connect_api_network_offline">Offline</string>
-    <string name="connect_api_status_key_saved">Key saved</string>
-    <string name="connect_api_status_url_saved">URL saved</string>
-    <string name="connect_api_status_connected">Connected</string>
-    <string name="connect_api_status_build_key">Build default active</string>
-    <string name="connect_api_status_public_ready">Ready</string>
-    <string name="connect_api_status_key_required">API key required</string>
-    <string name="connect_api_status_setup_required">Setup required</string>
-    <string name="connect_api_jamendo_desc">Free Creative Commons music catalog. Paste your free Jamendo Client ID from the developer portal to enable browsing and streaming.</string>
-    <string name="connect_api_jiosaavn_desc">Hindi, Bollywood &amp; regional catalog via your self-hosted sumitkolhe/jiosaavn-api (saavn.dev compatible) HTTPS Base URL. Streams highest available bitrate up to 320kbps.</string>
-    <string name="connect_api_jiosaavn_unconfigured_host">Self-hosted HTTPS endpoint not configured</string>
-    <string name="connect_api_saved_key_preview">Saved key: %1$s</string>
-    <string name="connect_api_saved_url_preview">Saved URL: %1$s</string>
-    <string name="connect_api_add_key_button">Add API Key</string>
-    <string name="connect_api_update_key_button">Update Key</string>
-    <string name="connect_api_get_key_button">Get API Key</string>
-    <string name="connect_api_add_url_button">Add Base URL</string>
-    <string name="connect_api_edit_url_button">Edit URL</string>
-    <string name="connect_api_setup_guide_button">API Guide</string>
-    <string name="connect_api_test_connection_button">Test</string>
-    <string name="connect_api_testing_connection">Testing…</string>
-    <string name="connect_api_test_success">Connected! Verified playable tracks from %1$s</string>
-    <string name="connect_api_remove_key_desc">Remove saved %1$s API key</string>
-    <string name="connect_api_remove_url_desc">Remove saved %1$s Base URL</string>
-    <string name="connect_api_remove_saved_key_button">Remove saved key</string>
-    <string name="connect_api_remove_saved_url_button">Remove saved URL</string>
-    <string name="connect_api_dialog_add_title">Add %1$s API Key</string>
-    <string name="connect_api_dialog_update_title">Update %1$s API Key</string>
-    <string name="connect_api_dialog_add_url_title">Connect %1$s API</string>
-    <string name="connect_api_dialog_update_url_title">Edit %1$s Base URL</string>
-    <string name="connect_api_jamendo_dialog_hint">Paste your Jamendo Client ID from devportal.jamendo.com. It is encrypted locally on your device.</string>
-    <string name="connect_api_jiosaavn_dialog_hint">Enter your self-hosted jiosaavn-api HTTPS Base URL (e.g., https://your-api.vercel.app). Only HTTPS public hosts are allowed.</string>
-    <string name="connect_api_jamendo_key_label">Jamendo Client ID</string>
-    <string name="connect_api_jiosaavn_url_label">JioSaavn API Base URL</string>
-    <string name="connect_api_jiosaavn_url_placeholder">https://your-jiosaavn-api.vercel.app</string>
-    <string name="connect_api_show_key_desc">Show API key</string>
-    <string name="connect_api_hide_key_desc">Hide API key</string>
-    <string name="connect_api_error_empty">Enter an API key before saving</string>
-    <string name="connect_api_error_url_empty">Enter a JioSaavn API Base URL before saving</string>
-    <string name="connect_api_error_whitespace">Value cannot contain spaces</string>
-    <string name="connect_api_error_invalid_chars">Value contains unsupported characters</string>
-    <string name="connect_api_error_too_long">Value is too long</string>
-    <string name="connect_api_error_invalid_url">Enter a valid HTTPS Base URL (for example, https://your-api.vercel.app)</string>
-    <string name="connect_api_error_unsafe_host">Localhost and private network addresses are not allowed</string>
-    <string name="connect_api_key_saved_snackbar">%1$s API key saved</string>
-    <string name="connect_api_url_saved_snackbar">%1$s Base URL saved</string>
-    <string name="connect_api_key_cleared_snackbar">%1$s API key removed</string>
-    <string name="connect_api_url_cleared_snackbar">%1$s Base URL removed</string>
-    <string name="connect_api_browser_unavailable">No browser app found to open the developer portal</string>
-    <string name="connect_api_storage_note_title">Private on-device storage</string>
-    <string name="connect_api_storage_note_body">API keys and custom endpoint URLs are encrypted with Android Keystore on this device, never sent anywhere except the selected catalog API, and never included in crash notes.</string>
-
-    <!-- Online Home & Device Mode -->
-    <string name="filter_device">Device</string>
-    <string name="online_music_header">Online Music</string>
-    <string name="online_songs_header">Online Songs</string>
-    <string name="device_audio_header">Device Audio</string>
-    <string name="playback_source_online">Online Music</string>
-    <string name="online_fallback_offline_message">Offline · Showing device audio</string>
-    <string name="online_fallback_error_message">Couldn\'t load online music · Showing device audio</string>
-    <string name="online_fallback_empty_message">No online tracks available · Showing device audio</string>
-    <string name="online_fallback_retry_button">Retry</string>
-    <string name="online_stream_invalid_error">Track link could not be verified for playback</string>
-    <string name="online_stream_http_blocked_error">Insecure HTTP audio streams are blocked for your safety</string>
-    <string name="online_stream_unsupported_scheme_error">Unsupported audio stream link</string>
-    <string name="online_stream_malformed_error">Invalid or malformed audio stream URL</string>
-    <string name="playback_error_stream_skip">Unable to stream \"%1$s\". Skipping to next track.</string>
-    <string name="playback_error_stream_failed">Unable to stream \"%1$s\". Check your connection and try again.</string>
-    <string name="online_fallback_api_key_missing_message">Configure JioSaavn or Jamendo in Connect API · Showing device audio</string>
-    <string name="online_fallback_api_key_invalid_message">API key or server rejected request · Check Connect API in Settings</string>
-    <string name="online_search_error_message">Online search failed · Showing available results</string>
-    <string name="search_section_online_playlists">Online Playlists</string>
-    <string name="search_searching_online">Searching online catalog…</string>
-
-    <!-- Curated Spotify-style Home Feed -->
+    <!-- Curated Spotify-style Home Feed (Local-only) -->
     <string name="home_section_recents">Recents</string>
-    <string name="home_section_trending">Popular &amp; Trending</string>
-    <string name="home_section_hindi_regional">Hindi &amp; Regional</string>
-    <string name="home_section_mood_genre">Mood &amp; Genre Mixes</string>
-    <string name="home_section_popular_artists">Popular Artists</string>
     <string name="home_section_your_playlists">Your Playlists &amp; Mixes</string>
     <string name="home_section_device_albums">Jump Back Into Albums</string>
     <string name="home_section_device_artists">Your Artists</string>
@@ -1002,11 +915,32 @@
     <string name="home_type_track">Track</string>
     <string name="home_liked_songs_title">Liked Songs</string>
     <string name="home_play_collection_desc">Play %1$s</string>
-    <string name="home_collection_badge_online">ONLINE MIX</string>
-    <string name="home_collection_badge_regional">HINDI &amp; REGIONAL</string>
     <string name="home_collection_badge_device">DEVICE MIX</string>
-    <string name="home_collection_badge_trending">TRENDING</string>
     <string name="home_collection_play_button">Play</string>
     <string name="home_collection_shuffle_button">Shuffle</string>
     <string name="home_collection_empty_title">Nothing in this mix yet</string>
+
+    <!-- Playback Reliability, Error Recovery & Local Playback Log -->
+    <string name="video_player_replay_desc">Replay</string>
+    <string name="video_error_title">Could not play video</string>
+    <string name="video_error_reason_unsupported_format">This video format or codec is not supported on this device.</string>
+    <string name="video_error_reason_damaged_file">This file appears damaged or incomplete.</string>
+    <string name="video_error_reason_file_missing">This video file could not be found.</string>
+    <string name="video_error_reason_permission_lost">Permission to read this video is no longer available.</string>
+    <string name="video_error_reason_network">A network error interrupted playback.</string>
+    <string name="video_error_reason_unknown">An unexpected playback error occurred.</string>
+    <string name="video_error_try_again">Try again</string>
+    <string name="video_error_try_other_engine">Try other engine</string>
+    <string name="video_error_skip">Skip</string>
+
+    <string name="settings_about_playback_log_title">Playback log</string>
+    <string name="settings_about_playback_log_subtitle_on">Recording local events • Tap to view</string>
+    <string name="settings_about_playback_log_subtitle_off">Recording paused • Tap to view</string>
+    <string name="playback_log_dialog_title">Playback log</string>
+    <string name="playback_log_privacy_note">Stored only on this device. Records engine events, time buckets, and codec names — never file names, titles, paths, or URLs.</string>
+    <string name="playback_log_record_toggle">Record playback log</string>
+    <string name="playback_log_empty_message">No playback events recorded yet.</string>
+    <string name="playback_log_copied_message">Playback log copied to clipboard.</string>
+    <string name="playback_log_copy_button">Copy</string>
+    <string name="playback_log_clear_button">Clear</string>
 </resources>

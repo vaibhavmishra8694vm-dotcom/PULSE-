@@ -306,8 +306,8 @@ fun SongsTab(
                             onAddToQueue = { onAddToQueue(song) },
                             onSongInfo = { onSongInfo(song) },
                             onShare = { onShare(song) },
-                            onAddToPlaylist = if (song.isOnlineTrack) null else ({ onAddToPlaylist(song) }),
-                            onDelete = if (song.isOnlineTrack) null else ({ onDeleteSong(song) }),
+                            onAddToPlaylist = { onAddToPlaylist(song) },
+                            onDelete = { onDeleteSong(song) },
                             modifier = Modifier.padding(
                                 end = if (showAlphabetIndex) 24.dp else 0.dp
                             )

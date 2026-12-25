@@ -39,10 +39,6 @@ import com.pulse.player.domain.model.EqualizerPresetOption
 import com.pulse.player.domain.model.HiddenFolderItem
 import com.pulse.player.domain.model.MostPlayedSongStat
 import com.pulse.player.domain.model.NETWORK_STREAM_VIDEO_ID
-import com.pulse.player.domain.model.OnlineAudioSource
-import com.pulse.player.domain.model.OnlineConnectionTestResult
-import com.pulse.player.domain.model.OnlinePlaylist
-import com.pulse.player.domain.model.OnlineProviderConfigState
 import com.pulse.player.domain.model.PlayerState
 import com.pulse.player.domain.model.Playlist
 import com.pulse.player.domain.model.RecentPlayRecord
@@ -61,9 +57,7 @@ import com.pulse.player.domain.model.VideoRepeatMode
 import com.pulse.player.domain.model.VideoSortPreference
 import com.pulse.player.domain.model.VideoTrackPrefs
 import com.pulse.player.domain.model.createNetworkStreamVideo
-import com.pulse.player.domain.repository.SaveApiKeyResult
 import com.pulse.player.ui.components.AmbientGlassBackground
-import com.pulse.player.ui.settings.defaultOnlineProviderConfigs
 import java.util.Locale
 import com.pulse.player.ui.components.LocalGlassBlurIntensity
 import com.pulse.player.ui.components.PulseBottomTab
@@ -210,25 +204,13 @@ fun LibraryScreen(
     onSetVideoSubtitleStyle: (SubtitleStyleSettings) -> Unit = {},
     onSetVideoDeleteDirectlySkipTrash: (Boolean) -> Unit = {},
     onSetVideoShowNewBadgeOnFolders: (Boolean) -> Unit = {},
-    onSetVideoAllowInsecureHttpStreams: (Boolean) -> Unit = {},
+    onSetVideoAllowInsecureStreams: (Boolean) -> Unit = {},
+    onSetVideoRecordPlaybackLog: (Boolean) -> Unit = {},
     onToggleFavoriteVideo: (Long) -> Unit = {},
     onLoadVideoTrackPrefs: suspend (Long) -> VideoTrackPrefs? = { null },
     onSaveVideoTrackPrefs: suspend (VideoTrackPrefs) -> Unit = {},
     resumeBackgroundVideoNonce: Int = 0,
     playbackPositionMsFlow: StateFlow<Long>? = null,
-    onlineProviderConfigs: Map<OnlineAudioSource, OnlineProviderConfigState> = defaultOnlineProviderConfigs(),
-    isOnline: Boolean = false,
-    onSaveOnlineApiKey: suspend (OnlineAudioSource, String) -> SaveApiKeyResult = { _, _ -> SaveApiKeyResult.Saved },
-    onClearOnlineApiKey: suspend (OnlineAudioSource) -> Unit = {},
-    onTestOnlineProviderConnection: suspend (OnlineAudioSource, String) -> OnlineConnectionTestResult = { source, _ ->
-        OnlineConnectionTestResult.Failure("Connection test unavailable for ${source.displayName}")
-    },
-    onlineCatalogState: OnlineCatalogUiState = OnlineCatalogUiState(isOnline = isOnline),
-    onSelectHomePill: (LibraryFilterPill) -> LibraryFilterPill = { it },
-    onRefreshOnline: () -> Unit = {},
-    onRetryOnline: () -> Unit = {},
-    onShuffleOnline: () -> Unit = {},
-    onPlayOnlinePlaylist: (OnlinePlaylist) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -257,15 +239,11 @@ fun LibraryScreen(
     }
 
     val openAddToPlaylistSheet: (Song) -> Unit = { song ->
-        if (!song.isOnlineTrack) {
-            showNewPlaylistDialogForSheet = false
-            songForPlaylistSheet = song
-        }
+        showNewPlaylistDialogForSheet = false
+        songForPlaylistSheet = song
     }
     val requestDeleteConfirmation: (Song) -> Unit = { song ->
-        if (!song.isOnlineTrack) {
-            songPendingDelete = song
-        }
+        songPendingDelete = song
     }
     val useTrashDelete = isVideoTrashSupported && !videosUiState.videoPreferences.deleteDirectlySkipTrash
     val handleRequestDeleteVideos: (List<Video>) -> Unit = { targets ->
@@ -313,16 +291,9 @@ fun LibraryScreen(
     val albumsGridState = rememberLazyGridState()
     val artistsListState = rememberLazyListState()
     val favoritesListState = rememberLazyListState()
-    val onlineListState = rememberLazyListState()
-    val onlineSongsListState = rememberLazyListState()
-    val onlineAlbumsGridState = rememberLazyGridState()
-    val onlineArtistsListState = rememberLazyListState()
-    val deviceListState = rememberLazyListState()
     val handleSelectPill: (LibraryFilterPill) -> Unit = { clicked ->
-        selectedPill = onSelectHomePill(clicked)
+        selectedPill = clicked
     }
-    val isOnlineModeActive = selectedBottomTab == PulseBottomTab.HOME &&
-        onlineCatalogState.resolveMode(selectedPill) == HomeCatalogMode.ONLINE_CATALOG
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
@@ -438,9 +409,7 @@ fun LibraryScreen(
                                 searchQuery = uiState.searchQuery,
                                 isSearchExpanded = uiState.isSearchExpanded,
                                 sortOption = uiState.sortOption,
-                                isRefreshing = uiState.isRefreshing ||
-                                    onlineCatalogState.isResolvingStream ||
-                                    (isOnlineModeActive && (onlineCatalogState.isRefreshing || onlineCatalogState.isSearchingRemote)),
+                                isRefreshing = uiState.isRefreshing,
                                 onOpenSearch = onOpenSearch,
                                 onCloseSearch = onCloseSearch,
                                 onSearchQueryChange = onSearchQueryChange,
@@ -552,19 +521,9 @@ fun LibraryScreen(
                         onSelectEqualizerPreset = onSelectEqualizerPreset,
                         onSetEqualizerBandLevel = onSetEqualizerBandLevel,
                         onSetBassBoostStrength = onSetBassBoostStrength,
-                        onlineCatalogState = onlineCatalogState,
-                        onlineListState = onlineListState,
-                        onlineSongsListState = onlineSongsListState,
-                        onlineAlbumsGridState = onlineAlbumsGridState,
-                        onlineArtistsListState = onlineArtistsListState,
-                        deviceListState = deviceListState,
-                        onRefreshOnline = onRefreshOnline,
-                        onRetryOnline = onRetryOnline,
-                        onShuffleOnline = onShuffleOnline,
                         recentCollectionVisits = recentCollectionVisits,
                         onRecordCollectionVisit = recordCollectionVisit,
-                        onOpenRecents = { activeOverlay = DrawerOverlayDestination.RECENTS },
-                        onPlayOnlinePlaylist = onPlayOnlinePlaylist
+                        onOpenRecents = { activeOverlay = DrawerOverlayDestination.RECENTS }
                     )
                 }
 
@@ -689,13 +648,9 @@ fun LibraryScreen(
                     onSetVideoEnginePreference = onSetVideoEnginePreference,
                     onSetVideoDeleteDirectlySkipTrash = onSetVideoDeleteDirectlySkipTrash,
                     onSetVideoShowNewBadgeOnFolders = onSetVideoShowNewBadgeOnFolders,
-                    onSetVideoAllowInsecureHttpStreams = onSetVideoAllowInsecureHttpStreams,
-                    onUnhideVideoFolder = onUnhideVideoFolder,
-                    onlineProviderConfigs = onlineProviderConfigs,
-                    isOnline = isOnline,
-                    onSaveOnlineApiKey = onSaveOnlineApiKey,
-                    onClearOnlineApiKey = onClearOnlineApiKey,
-                    onTestOnlineProviderConnection = onTestOnlineProviderConnection
+                    onSetVideoAllowInsecureStreams = onSetVideoAllowInsecureStreams,
+                    onSetVideoRecordPlaybackLog = onSetVideoRecordPlaybackLog,
+                    onUnhideVideoFolder = onUnhideVideoFolder
                 )
 
                 LibraryDialogs(

@@ -14,6 +14,7 @@ import com.pulse.player.domain.model.VideoRepeatMode
 import com.pulse.player.domain.model.VideoSortPreference
 import com.pulse.player.domain.model.VideoTrackPrefs
 import com.pulse.player.domain.repository.VideoRepository
+import com.pulse.player.security.runCatchingCancellable
 import com.pulse.player.ui.videos.player.engine.VideoEnginePreference
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -179,7 +180,7 @@ class VideosViewModel(
         hasStartedInitialScan = true
         viewModelScope.launch {
             _uiState.update { it.copy(isRefreshing = true) }
-            runCatching { videoRepository.rescanDeviceVideos() }
+            runCatchingCancellable { videoRepository.rescanDeviceVideos() }
             hasCompletedInitialScan = true
             _uiState.update { current ->
                 current.copy(
@@ -202,7 +203,7 @@ class VideosViewModel(
         viewModelScope.launch {
             try {
                 _uiState.update { it.copy(isRefreshing = true) }
-                val scannedCount = runCatching {
+                val scannedCount = runCatchingCancellable {
                     videoRepository.rescanDeviceVideos(forceRescan = shouldForceRescan)
                 }.getOrNull()
                 if (_uiState.value.selectedPill == VideoFilterPill.TRASH) {
@@ -249,7 +250,7 @@ class VideosViewModel(
 
     private suspend fun refreshTrashedVideosInternal() {
         _uiState.update { it.copy(isLoadingTrash = true) }
-        val items = runCatching { videoRepository.loadTrashedVideos() }.getOrDefault(emptyList())
+        val items = runCatchingCancellable { videoRepository.loadTrashedVideos() }.getOrDefault(emptyList())
         val validIds = items.map { it.id }.toSet()
         _uiState.update { current ->
             val pruned = current.selectedTrashedVideoIds.intersect(validIds)
@@ -314,7 +315,11 @@ class VideosViewModel(
     fun onSetRememberPlaybackPosition(enabled: Boolean) = launchPref { setRememberPlaybackPosition(enabled) }
     fun onSetDeleteDirectlySkipTrash(enabled: Boolean) = launchPref { setDeleteDirectlySkipTrash(enabled) }
     fun onSetShowNewBadgeOnFolders(enabled: Boolean) = launchPref { setShowNewBadgeOnFolders(enabled) }
-    fun onSetAllowInsecureHttpStreams(enabled: Boolean) = launchPref { setAllowInsecureHttpStreams(enabled) }
+    fun onSetAllowInsecureStreams(enabled: Boolean) = launchPref { setAllowInsecureStreams(enabled) }
+    fun onSetRecordPlaybackLog(enabled: Boolean) {
+        com.pulse.player.security.LocalPlaybackLog.setEnabled(enabled)
+        launchPref { setRecordPlaybackLog(enabled) }
+    }
 
     fun onClearAllResumePositions(successMessage: String) {
         viewModelScope.launch {
@@ -486,7 +491,7 @@ class VideosViewModel(
     fun onTrashedVideosRestored(restoredIds: List<Long>, successMessage: String) {
         if (restoredIds.isEmpty()) return
         viewModelScope.launch {
-            runCatching { videoRepository.rescanDeviceVideos(forceRescan = true) }
+            runCatchingCancellable { videoRepository.rescanDeviceVideos(forceRescan = true) }
             refreshTrashedVideosInternal()
             _uiState.update {
                 it.copy(

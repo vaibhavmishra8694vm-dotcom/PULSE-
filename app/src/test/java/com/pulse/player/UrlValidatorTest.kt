@@ -13,34 +13,50 @@ import org.junit.Test
 class UrlValidatorTest {
 
     @Test
-    fun `validate blocks insecure http by default and allows it when explicitly enabled`() {
-        val blocked = UrlValidator.validate(
-            rawInput = "http://streams.example.com/live/channel.m3u8",
-            allowInsecureHttp = false
-        )
-        assertEquals(
-            StreamUrlValidationResult.Invalid(StreamUrlValidationError.INSECURE_HTTP_BLOCKED),
-            blocked
+    fun `validate blocks all five insecure schemes by default and allows them when explicitly enabled`() {
+        val insecureUrls = listOf(
+            "http://streams.example.com/live/channel.m3u8" to StreamScheme.HTTP,
+            "rtsp://cam.example.com:554/stream1" to StreamScheme.RTSP,
+            "rtmp://live.example.com/app/key" to StreamScheme.RTMP,
+            "mms://radio.example.com/video" to StreamScheme.MMS,
+            "mmsh://radio.example.com/video" to StreamScheme.MMSH
         )
 
-        val allowed = UrlValidator.validate(
-            rawInput = "http://streams.example.com/live/channel.m3u8",
-            allowInsecureHttp = true
+        for ((url, expectedScheme) in insecureUrls) {
+            val blocked = UrlValidator.validate(rawInput = url, allowInsecureStreams = false)
+            assertEquals(
+                "Expected INSECURE_STREAM_BLOCKED for $url",
+                StreamUrlValidationResult.Invalid(StreamUrlValidationError.INSECURE_STREAM_BLOCKED),
+                blocked
+            )
+
+            val allowed = UrlValidator.validate(rawInput = url, allowInsecureStreams = true)
+            assertTrue("Expected Valid for $url when enabled", allowed is StreamUrlValidationResult.Valid)
+            allowed as StreamUrlValidationResult.Valid
+            assertEquals(expectedScheme, allowed.scheme)
+            assertTrue(allowed.isInsecure)
+            assertTrue(allowed.scheme.prefersVlc)
+        }
+    }
+
+    @Test
+    fun `validate allows rtmps by default as encrypted and VLC-preferred`() {
+        val result = UrlValidator.validate(
+            rawInput = "rtmps://live.example.com/app/stream",
+            allowInsecureStreams = false
         )
-        assertTrue(allowed is StreamUrlValidationResult.Valid)
-        allowed as StreamUrlValidationResult.Valid
-        assertEquals(StreamScheme.HTTP, allowed.scheme)
-        assertEquals(StreamFormatHint.HLS, allowed.formatHint)
-        assertTrue(allowed.isInsecureHttp)
-        assertFalse(allowed.hasEmbeddedCredentials)
-        assertEquals("channel", allowed.suggestedTitle)
+        assertTrue(result is StreamUrlValidationResult.Valid)
+        result as StreamUrlValidationResult.Valid
+        assertEquals(StreamScheme.RTMPS, result.scheme)
+        assertFalse(result.isInsecure)
+        assertTrue(result.scheme.prefersVlc)
     }
 
     @Test
     fun `validate blocks embedded credentials by default and respects opt-in flag`() {
         val blocked = UrlValidator.validate(
             rawInput = "https://alice:secret@cdn.example.com/live/feed.m3u8",
-            allowInsecureHttp = false,
+            allowInsecureStreams = false,
             allowEmbeddedCredentials = false
         )
         assertEquals(
@@ -50,7 +66,7 @@ class UrlValidatorTest {
 
         val allowed = UrlValidator.validate(
             rawInput = "HTTPS://alice:secret@CDN.EXAMPLE.COM/live/feed.m3u8",
-            allowInsecureHttp = false,
+            allowInsecureStreams = false,
             allowEmbeddedCredentials = true
         )
         assertTrue(allowed is StreamUrlValidationResult.Valid)
@@ -58,14 +74,14 @@ class UrlValidatorTest {
         assertTrue(allowed.hasEmbeddedCredentials)
         assertEquals("https://alice:secret@cdn.example.com/live/feed.m3u8", allowed.normalizedUrl)
 
-        // Even with embedded credentials allowed, cleartext HTTP still requires allowInsecureHttp = true
+        // Even with embedded credentials allowed, insecure schemes still require allowInsecureStreams = true
         val httpCredsBlocked = UrlValidator.validate(
             rawInput = "http://alice:secret@cdn.example.com/live/feed.m3u8",
-            allowInsecureHttp = false,
+            allowInsecureStreams = false,
             allowEmbeddedCredentials = true
         )
         assertEquals(
-            StreamUrlValidationResult.Invalid(StreamUrlValidationError.INSECURE_HTTP_BLOCKED),
+            StreamUrlValidationResult.Invalid(StreamUrlValidationError.INSECURE_STREAM_BLOCKED),
             httpCredsBlocked
         )
     }
@@ -78,7 +94,7 @@ class UrlValidatorTest {
         assertEquals("https://media.example.org:8443/Live/Master.MPD?Token=AbC", result.normalizedUrl)
         assertEquals(StreamScheme.HTTPS, result.scheme)
         assertEquals(StreamFormatHint.DASH, result.formatHint)
-        // Generic names like master/index/playlist fall back to host
+        assertFalse(result.isInsecure)
         assertEquals("media.example.org", result.suggestedTitle)
 
         val indexResult = UrlValidator.validate("https://radio.example.net/stream/index.m3u8")
@@ -149,13 +165,34 @@ class UrlValidatorTest {
             assertEquals(
                 "Expected UNSUPPORTED_SCHEME for $url",
                 StreamUrlValidationResult.Invalid(StreamUrlValidationError.UNSUPPORTED_SCHEME),
-                UrlValidator.validate(url, allowInsecureHttp = true, allowEmbeddedCredentials = true)
+                UrlValidator.validate(url, allowInsecureStreams = true, allowEmbeddedCredentials = true)
             )
         }
     }
 
     @Test
-    fun `uri helpers classify local vs remote URIs and gate engine opening accurately`() {
+    fun `canExoOpenUri allows only local media and remote https URLs`() {
+        assertTrue(UrlValidator.canExoOpenUri("content://media/external/video/media/1", allowNetworkStream = false))
+        assertTrue(UrlValidator.canExoOpenUri("file:///storage/emulated/0/Movies/a.mp4", allowNetworkStream = false))
+        assertTrue(UrlValidator.canExoOpenUri("https://cdn.example.com/live.m3u8", allowNetworkStream = true))
+        assertFalse(UrlValidator.canExoOpenUri("https://cdn.example.com/live.m3u8", allowNetworkStream = false))
+
+        val rejectedInExo = listOf(
+            "http://cdn.example.com/live.m3u8",
+            "rtsp://cam.example.com:554/stream",
+            "rtmp://live.example.com/app/key",
+            "rtmps://live.example.com/app/key",
+            "mms://radio.example.com/video",
+            "mmsh://radio.example.com/video",
+            "javascript:alert(1)"
+        )
+        for (url in rejectedInExo) {
+            assertFalse("Expected ExoPlayer gate to reject $url", UrlValidator.canExoOpenUri(url, allowNetworkStream = true))
+        }
+    }
+
+    @Test
+    fun `uri helpers classify local vs remote URIs and gate VLC engine opening accurately`() {
         assertTrue(UrlValidator.isRemoteScheme("https://example.com/a.m3u8"))
         assertTrue(UrlValidator.isRemoteScheme("RTSP://10.0.0.5:554/stream"))
         assertTrue(UrlValidator.isRemoteScheme("rtmp://live.example.com/app"))
@@ -169,51 +206,15 @@ class UrlValidatorTest {
         assertFalse(UrlValidator.isLocalMediaUri("https://example.com/a.mp4"))
         assertFalse(UrlValidator.isLocalMediaUri("   "))
 
-        // Local URIs are always allowed even when network streams are disabled
-        assertTrue(
-            UrlValidator.canEngineOpenUri(
-                uriString = "content://media/external/video/media/1",
-                allowNetworkStream = false,
-                allowInsecureHttp = false
-            )
-        )
-        // Remote HTTPS requires allowNetworkStream = true
-        assertFalse(
-            UrlValidator.canEngineOpenUri(
-                uriString = "https://cdn.example.com/live.m3u8",
-                allowNetworkStream = false,
-                allowInsecureHttp = false
-            )
-        )
-        assertTrue(
-            UrlValidator.canEngineOpenUri(
-                uriString = "https://cdn.example.com/live.m3u8",
-                allowNetworkStream = true,
-                allowInsecureHttp = false
-            )
-        )
-        // Remote HTTP requires both allowNetworkStream = true and allowInsecureHttp = true
-        assertFalse(
-            UrlValidator.canEngineOpenUri(
-                uriString = "http://cdn.example.com/live.m3u8",
-                allowNetworkStream = true,
-                allowInsecureHttp = false
-            )
-        )
-        assertTrue(
-            UrlValidator.canEngineOpenUri(
-                uriString = "http://cdn.example.com/live.m3u8",
-                allowNetworkStream = true,
-                allowInsecureHttp = true
-            )
-        )
-        // Unsafe non-media schemes are always blocked
-        assertFalse(
-            UrlValidator.canEngineOpenUri(
-                uriString = "javascript:alert(1)",
-                allowNetworkStream = true,
-                allowInsecureHttp = true
-            )
-        )
+        assertTrue(UrlValidator.canEngineOpenUri("content://media/external/video/media/1", allowNetworkStream = false, allowInsecureStreams = false))
+        assertFalse(UrlValidator.canEngineOpenUri("https://cdn.example.com/live.m3u8", allowNetworkStream = false, allowInsecureStreams = false))
+        assertTrue(UrlValidator.canEngineOpenUri("https://cdn.example.com/live.m3u8", allowNetworkStream = true, allowInsecureStreams = false))
+        assertTrue(UrlValidator.canEngineOpenUri("rtmps://cdn.example.com/app/live", allowNetworkStream = true, allowInsecureStreams = false))
+
+        assertFalse(UrlValidator.canEngineOpenUri("http://cdn.example.com/live.m3u8", allowNetworkStream = true, allowInsecureStreams = false))
+        assertTrue(UrlValidator.canEngineOpenUri("http://cdn.example.com/live.m3u8", allowNetworkStream = true, allowInsecureStreams = true))
+        assertFalse(UrlValidator.canEngineOpenUri("rtsp://cdn.example.com:554/live", allowNetworkStream = true, allowInsecureStreams = false))
+        assertTrue(UrlValidator.canEngineOpenUri("rtsp://cdn.example.com:554/live", allowNetworkStream = true, allowInsecureStreams = true))
+        assertFalse(UrlValidator.canEngineOpenUri("javascript:alert(1)", allowNetworkStream = true, allowInsecureStreams = true))
     }
 }

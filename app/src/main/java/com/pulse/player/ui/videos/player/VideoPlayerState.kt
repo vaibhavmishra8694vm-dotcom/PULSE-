@@ -184,9 +184,11 @@ internal class VideoPlayerState(
     var preLongPressWasPlaying by mutableStateOf(false)
     var lastLongPressRewindPosMs: Long? = null
     var isPlaying by mutableStateOf(false)
+    var isEnded by mutableStateOf(false)
     var isBuffering by mutableStateOf(true)
     var isSeekable by mutableStateOf(true)
     var positionMs by mutableLongStateOf(0L)
+    var lastKnownGoodPositionMs by mutableLongStateOf(0L)
     var pendingSeekTargetMs: Long? = null
         private set
     var pendingSeekSetAtMs: Long = 0L
@@ -197,6 +199,10 @@ internal class VideoPlayerState(
     var videoAudioSessionId by mutableStateOf<Int?>(initialEngine.audioSessionId)
     var streamErrorMessage by mutableStateOf<String?>(null)
     var isStreamOfflineError by mutableStateOf(false)
+    val errorRecoveryPolicy: VideoErrorRecoveryPolicy = VideoErrorRecoveryPolicy()
+    var terminalErrorReason by mutableStateOf<PlaybackErrorReason?>(null)
+    var terminalErrorVideoTitle by mutableStateOf<String?>(null)
+    var retryJob: kotlinx.coroutines.Job? = null
 
     val isLiveOrUnseekable: Boolean
         get() = isNetworkStream && (!isSeekable || durationMs <= 0L)
@@ -268,6 +274,12 @@ internal class VideoPlayerState(
     }
 
     fun releaseNonEngineResources() {
+        retryJob?.cancel()
+        retryJob = null
+        failedVideoIds = emptySet()
+        terminalErrorReason = null
+        terminalErrorVideoTitle = null
+        isEnded = false
         if (isScrubPreviewLoaderInitialized) {
             runCatching { scrubPreviewLoader.release(cleanupScope = persistScope) }
         }
@@ -335,6 +347,13 @@ internal class VideoPlayerState(
         if (targetIndex in queue.indices && targetIndex != currentIndex) {
             saveCurrentProgressNow()
             clearPendingSeek()
+            retryJob?.cancel()
+            retryJob = null
+            errorRecoveryPolicy.reset()
+            terminalErrorReason = null
+            terminalErrorVideoTitle = null
+            isEnded = false
+            lastKnownGoodPositionMs = 0L
             abRepeatState = AbRepeatState()
             currentIndex = targetIndex
         }
@@ -345,11 +364,14 @@ internal class VideoPlayerState(
             engine.pause()
         } else {
             onPauseMusicPlayer()
-            if (engine.playbackState == VideoPlaybackState.ENDED) {
-                engine.seekTo(0L)
+            if (isEnded || engine.playbackState == VideoPlaybackState.ENDED) {
+                isEnded = false
                 recordSeekTarget(0L)
+                lastKnownGoodPositionMs = 0L
+                engine.restartFromStart()
+            } else {
+                engine.play()
             }
-            engine.play()
         }
     }
 
@@ -430,11 +452,14 @@ internal class VideoPlayerState(
             showTransientFeedback(VideoGestureFeedback.PlayPauseToggle(isPlaying = false))
         } else {
             onPauseMusicPlayer()
-            if (engine.playbackState == VideoPlaybackState.ENDED) {
-                engine.seekTo(0L)
+            if (isEnded || engine.playbackState == VideoPlaybackState.ENDED) {
+                isEnded = false
                 recordSeekTarget(0L)
+                lastKnownGoodPositionMs = 0L
+                engine.restartFromStart()
+            } else {
+                engine.play()
             }
-            engine.play()
             showTransientFeedback(VideoGestureFeedback.PlayPauseToggle(isPlaying = true))
         }
     }

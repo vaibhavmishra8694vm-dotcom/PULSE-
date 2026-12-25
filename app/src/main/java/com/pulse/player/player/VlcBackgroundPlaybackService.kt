@@ -26,6 +26,7 @@ import com.pulse.player.domain.model.isNetworkStream
 import com.pulse.player.domain.model.selectNextVideoIndex
 import com.pulse.player.domain.model.selectPreviousVideoIndex
 import com.pulse.player.security.UrlValidator
+import com.pulse.player.security.runCatchingCancellable
 import com.pulse.player.ui.videos.player.engine.EngineType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -56,7 +57,7 @@ class VlcBackgroundPlaybackService : Service() {
     private var repeatMode: VideoRepeatMode = VideoRepeatMode.ORDER
     private var desiredPlaying: Boolean = false
     private var lastKnownPosMs: Long = 0L
-    private var allowInsecureHttpStreams: Boolean = false
+    private var allowInsecureStreams: Boolean = false
 
     private lateinit var audioManager: AudioManager
     private lateinit var notificationManager: NotificationManager
@@ -92,8 +93,12 @@ class VlcBackgroundPlaybackService : Service() {
             when (event.type) {
                 MediaPlayer.Event.Playing -> {
                     desiredPlaying = true
-                    wakeLockHelper.setPlaying(true)
-                    runCatching {
+                    wakeLockHelper.setPlaying(
+                        isPlaying = true,
+                        scope = serviceScope,
+                        isStillPlaying = { desiredPlaying && runCatching { mediaPlayer?.isPlaying == true }.getOrDefault(false) }
+                    )
+                    runCatchingCancellable {
                         mediaPlayer?.rate = playbackSpeed.coerceIn(0.25f, 8.0f)
                         mediaPlayer?.volume = if (isMuted) 0 else 100
                     }
@@ -117,6 +122,7 @@ class VlcBackgroundPlaybackService : Service() {
                 }
 
                 MediaPlayer.Event.EncounteredError -> {
+                    wakeLockHelper.release()
                     val nextIdx = selectNextVideoIndex(
                         currentIndex = currentIndex,
                         queueSize = queue.size,
@@ -170,7 +176,7 @@ class VlcBackgroundPlaybackService : Service() {
                     repeatMode = handoff.repeatMode
                     desiredPlaying = handoff.playWhenReady
                     lastKnownPosMs = handoff.positionMs.coerceAtLeast(0L)
-                    allowInsecureHttpStreams = handoff.allowInsecureHttpStreams
+                    allowInsecureStreams = handoff.allowInsecureStreams
 
                     if (!startForegroundCompat(buildNotification())) {
                         stopBackgroundPlayback()
@@ -238,7 +244,7 @@ class VlcBackgroundPlaybackService : Service() {
         if (!UrlValidator.canEngineOpenUri(
                 uriString = video.contentUri,
                 allowNetworkStream = isStream,
-                allowInsecureHttp = allowInsecureHttpStreams
+                allowInsecureStreams = allowInsecureStreams
             )
         ) {
             closeActivePfd()

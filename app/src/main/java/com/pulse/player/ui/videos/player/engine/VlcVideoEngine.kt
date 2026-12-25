@@ -11,19 +11,22 @@ import com.pulse.player.domain.model.VideoAudioTrackOption
 import com.pulse.player.domain.model.VideoDecoderMode
 import com.pulse.player.domain.model.VideoSubtitleTrackOption
 import com.pulse.player.domain.model.isNetworkStreamUri
+import com.pulse.player.security.LocalPlaybackLog
 import com.pulse.player.security.UrlValidator
+import com.pulse.player.security.runCatchingCancellable
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -65,7 +68,7 @@ class VlcVideoEngine(
     private var currentMediaUri: Uri? = null
     private var currentMediaId: String? = null
     private var currentAllowNetworkStream: Boolean = false
-    private var currentAllowInsecureHttp: Boolean = false
+    private var currentAllowInsecureStreams: Boolean = false
     private var externalSubtitleUri: Uri? = null
     private var externalSubtitleVideoId: Long = 0L
     private var subtitleDelayMsValue: Long = 0L
@@ -88,10 +91,12 @@ class VlcVideoEngine(
     private var eqBassBoostStrength: Int = 0
 
     @Volatile private var desiredPlayWhenReady: Boolean = false
+    @Volatile private var isPreparing: Boolean = false
     @Volatile private var pendingStartSeekMs: Long = 0L
     @Volatile private var pauseAfterInitialStart: Boolean = false
     @Volatile private var lastKnownPositionMs: Long = 0L
     @Volatile private var lastKnownDurationMs: Long = 0L
+    @Volatile private var lastCodecName: String? = null
     private var fastSeekModeEnabled: Boolean = false
     private var pendingSeekCompletion: CompletableDeferred<Boolean>? = null
     private var pendingSeekStartPosMs: Long = 0L
@@ -115,8 +120,8 @@ class VlcVideoEngine(
     )
     override val state: StateFlow<VideoEngineState> = _state.asStateFlow()
 
-    private val _events = MutableSharedFlow<VideoEngineEvent>(extraBufferCapacity = 32)
-    override val events: SharedFlow<VideoEngineEvent> = _events.asSharedFlow()
+    private val _events = Channel<VideoEngineEvent>(Channel.UNLIMITED)
+    override val events: Flow<VideoEngineEvent> = _events.receiveAsFlow()
 
     override val engineType: EngineType = EngineType.VLC
     override val supportsEqualizer: Boolean = true
@@ -167,13 +172,13 @@ class VlcVideoEngine(
         playWhenReady: Boolean,
         mediaId: String?,
         allowNetworkStream: Boolean,
-        allowInsecureHttp: Boolean
+        allowInsecureStreams: Boolean
     ) {
         if (released) return
         if (!UrlValidator.canEngineOpenUri(
                 uriString = uri.toString(),
                 allowNetworkStream = allowNetworkStream,
-                allowInsecureHttp = allowInsecureHttp
+                allowInsecureStreams = allowInsecureStreams
             )
         ) {
             emitError(
@@ -187,13 +192,21 @@ class VlcVideoEngine(
         currentMediaUri = uri
         currentMediaId = mediaId ?: uri.toString()
         currentAllowNetworkStream = allowNetworkStream
-        currentAllowInsecureHttp = allowInsecureHttp
+        currentAllowInsecureStreams = allowInsecureStreams
+        lastCodecName = null
         prepareInternal(uri, startPositionMs.coerceAtLeast(0L), playWhenReady)
     }
 
-    private fun prepareInternal(uri: Uri, startPositionMs: Long, playWhenReady: Boolean) {
+    private fun prepareInternal(
+        uri: Uri,
+        startPositionMs: Long,
+        playWhenReady: Boolean,
+        isReplay: Boolean = false
+    ) {
+        if (released) return
         prepareJob?.cancel()
         subtitleSlaveJob?.cancel()
+        isPreparing = true
         desiredPlayWhenReady = playWhenReady
         pendingStartSeekMs = startPositionMs
         pauseAfterInitialStart = !playWhenReady
@@ -205,18 +218,19 @@ class VlcVideoEngine(
         val decMode = activeDecoderMode
 
         prepareJob = engineScope.launch {
-            if (released) return@launch
-            _state.update {
-                it.copy(
-                    playbackState = VideoPlaybackState.BUFFERING,
-                    currentPositionMs = startPositionMs,
-                    lastError = null
-                )
-            }
+            try {
+                if (released) return@launch
+                _state.update {
+                    it.copy(
+                        playbackState = VideoPlaybackState.BUFFERING,
+                        currentPositionMs = startPositionMs,
+                        lastError = null
+                    )
+                }
 
             val isNetworkStream = isNetworkStreamUri(uri.toString())
             val openResult = withContext(Dispatchers.IO) {
-                runCatching {
+                runCatchingCancellable {
                     val pfd = when {
                         isNetworkStream || "file".equals(uri.scheme, ignoreCase = true) -> null
                         else -> appContext.contentResolver.openFileDescriptor(uri, "r")
@@ -230,7 +244,7 @@ class VlcVideoEngine(
             }
 
             if (released) {
-                openResult.getOrNull()?.first?.let { runCatching { it.close() } }
+                openResult.getOrNull()?.first?.let { runCatchingCancellable { it.close() } }
                 return@launch
             }
 
@@ -250,8 +264,8 @@ class VlcVideoEngine(
                 return@launch
             }
 
-            runCatching { mediaPlayer.stop() }
-            runCatching { mediaPlayer.media = null }
+            runCatchingCancellable { mediaPlayer.stop() }
+            runCatchingCancellable { mediaPlayer.media = null }
             closeActivePfd()
             activePfd = newPfd
 
@@ -261,6 +275,9 @@ class VlcVideoEngine(
                     isNetworkStream -> Media(libVLC, uri)
                     else -> Media(libVLC, uri.path ?: uri.toString())
                 }
+            } catch (e: CancellationException) {
+                closeActivePfd()
+                throw e
             } catch (t: Throwable) {
                 closeActivePfd()
                 emitError(VideoEngineError(t.localizedMessage ?: "Failed to create VLC media", cause = t))
@@ -281,7 +298,7 @@ class VlcVideoEngine(
 
             applyPlaybackParameters()
             if (cachedSubUri != null) {
-                runCatching {
+                runCatchingCancellable {
                     mediaPlayer.addSlave(IMedia.Slave.Type.Subtitle, cachedSubUri, !subtitleDisabledValue)
                 }
             }
@@ -289,6 +306,14 @@ class VlcVideoEngine(
                 audioFocusHelper.requestAudioFocusAndRegisterNoisy()
             }
             mediaPlayer.play()
+            recordPlaybackLog(
+                event = if (isReplay) "replay" else "prepared",
+                positionMs = startPositionMs,
+                durationMs = durationMs
+            )
+            } finally {
+                isPreparing = false
+            }
         }
     }
 
@@ -298,9 +323,22 @@ class VlcVideoEngine(
         pauseAfterInitialStart = false
         audioFocusHelper.requestAudioFocusAndRegisterNoisy()
         if (playbackState == VideoPlaybackState.ENDED) {
-            currentMediaUri?.let { prepareInternal(it, 0L, true); return }
+            if (!isPreparing) {
+                restartFromStart()
+            }
+            return
         }
         runCatching { mediaPlayer.play() }
+    }
+
+    override fun restartFromStart() {
+        if (released || isPreparing) return
+        val uri = currentMediaUri ?: return
+        cancelPendingSeek()
+        runCatching { mediaPlayer.stop() }
+        runCatching { mediaPlayer.media = null }
+        closeActivePfd()
+        prepareInternal(uri, startPositionMs = 0L, playWhenReady = true, isReplay = true)
     }
 
     override fun pause() {
@@ -318,6 +356,7 @@ class VlcVideoEngine(
         if (released) return
         prepareJob?.cancel()
         subtitleSlaveJob?.cancel()
+        isPreparing = false
         cancelPendingSeek()
         desiredPlayWhenReady = false
         audioFocusHelper.abandonAudioFocusAndUnregisterNoisy()
@@ -333,10 +372,14 @@ class VlcVideoEngine(
         cancelPendingSeek()
         lastKnownPositionMs = clamped
         if (durationMs > 0L && playbackState == VideoPlaybackState.ENDED) {
-            currentMediaUri?.let { prepareInternal(it, clamped, desiredPlayWhenReady); return }
+            if (!isPreparing) {
+                currentMediaUri?.let { prepareInternal(it, clamped, desiredPlayWhenReady) }
+            }
+            return
         }
         runCatching { mediaPlayer.setTime(clamped, /* fast = */ true) }
             .onFailure { runCatching { mediaPlayer.time = clamped } }
+        recordPlaybackLog("seek", positionMs = clamped, durationMs = durationMs)
         _state.update { it.copy(currentPositionMs = clamped) }
     }
 
@@ -539,11 +582,16 @@ class VlcVideoEngine(
 
     override fun release() {
         if (released) return
+        val pos = currentPositionMs
+        val dur = durationMs
         released = true
+        isPreparing = false
+        recordPlaybackLog("release", positionMs = pos, durationMs = dur)
         prepareJob?.cancel()
         subtitleSlaveJob?.cancel()
         cancelPendingSeek()
         engineScope.cancel()
+        _events.close()
         audioFocusHelper.abandonAudioFocusAndUnregisterNoisy()
         releaseVlcInstances()
         attachedLayoutRef = null
@@ -600,13 +648,13 @@ class VlcVideoEngine(
         when (event.type) {
             MediaPlayer.Event.Opening -> {
                 _state.update { it.copy(playbackState = VideoPlaybackState.BUFFERING, lastError = null) }
-                _events.tryEmit(VideoEngineEvent.StateChanged(VideoPlaybackState.BUFFERING, false))
+                emitEvent(VideoEngineEvent.StateChanged(VideoPlaybackState.BUFFERING, false))
             }
 
             MediaPlayer.Event.Buffering -> {
                 val mapped = if (event.buffering < 100f) VideoPlaybackState.BUFFERING else VideoPlaybackState.READY
                 _state.update { it.copy(playbackState = mapped) }
-                _events.tryEmit(VideoEngineEvent.StateChanged(mapped, isPlaying))
+                emitEvent(VideoEngineEvent.StateChanged(mapped, isPlaying))
             }
 
             MediaPlayer.Event.Playing -> handlePlayingEvent()
@@ -615,22 +663,23 @@ class VlcVideoEngine(
                 _state.update {
                     it.copy(playbackState = VideoPlaybackState.READY, isPlaying = false, currentPositionMs = currentPositionMs)
                 }
-                _events.tryEmit(VideoEngineEvent.StateChanged(VideoPlaybackState.READY, false))
+                emitEvent(VideoEngineEvent.StateChanged(VideoPlaybackState.READY, false))
             }
 
             MediaPlayer.Event.Stopped -> {
                 cancelPendingSeek()
                 _state.update { it.copy(playbackState = VideoPlaybackState.IDLE, isPlaying = false) }
-                _events.tryEmit(VideoEngineEvent.StateChanged(VideoPlaybackState.IDLE, false))
+                emitEvent(VideoEngineEvent.StateChanged(VideoPlaybackState.IDLE, false))
             }
 
             MediaPlayer.Event.EndReached -> {
                 cancelPendingSeek()
                 desiredPlayWhenReady = false
                 audioFocusHelper.abandonAudioFocusAndUnregisterNoisy()
+                recordPlaybackLog("ended", positionMs = currentPositionMs, durationMs = durationMs)
                 _state.update { it.copy(playbackState = VideoPlaybackState.ENDED, isPlaying = false) }
-                _events.tryEmit(VideoEngineEvent.StateChanged(VideoPlaybackState.ENDED, false))
-                _events.tryEmit(VideoEngineEvent.Ended)
+                emitEvent(VideoEngineEvent.StateChanged(VideoPlaybackState.ENDED, false))
+                emitEvent(VideoEngineEvent.Ended)
             }
 
             MediaPlayer.Event.EncounteredError -> {
@@ -703,7 +752,7 @@ class VlcVideoEngine(
                     isSeekable = isSeekable
                 )
             }
-            _events.tryEmit(VideoEngineEvent.StateChanged(VideoPlaybackState.READY, false))
+            emitEvent(VideoEngineEvent.StateChanged(VideoPlaybackState.READY, false))
             return
         }
 
@@ -721,16 +770,19 @@ class VlcVideoEngine(
                 lastError = null
             )
         }
-        _events.tryEmit(VideoEngineEvent.StateChanged(VideoPlaybackState.READY, true))
+        emitEvent(VideoEngineEvent.StateChanged(VideoPlaybackState.READY, true))
     }
 
     private fun refreshVideoSizeAndEmit() {
         val track = runCatching { mediaPlayer.currentVideoTrack }.getOrNull() ?: return
+        if (lastCodecName == null && !track.codec.isNullOrBlank()) {
+            lastCodecName = track.codec
+        }
         if (track.width > 0 && track.height > 0) {
             val info = VideoSizeInfo(track.width, track.height)
             if (_state.value.videoSize != info) {
                 _state.update { it.copy(videoSize = info) }
-                _events.tryEmit(VideoEngineEvent.VideoSizeChanged(info))
+                emitEvent(VideoEngineEvent.VideoSizeChanged(info))
             }
         }
     }
@@ -748,7 +800,7 @@ class VlcVideoEngine(
         val prev = _state.value
         if (prev.audioTracks != audioList || prev.subtitleTracks != subList) {
             _state.update { it.copy(audioTracks = audioList, subtitleTracks = subList) }
-            _events.tryEmit(VideoEngineEvent.TracksChanged(audioList, subList))
+            emitEvent(VideoEngineEvent.TracksChanged(audioList, subList))
         }
     }
 
@@ -772,11 +824,41 @@ class VlcVideoEngine(
     }
 
     private fun emitError(err: VideoEngineError) {
+        val errorLabel = err.cause?.javaClass?.simpleName ?: err.fallbackReason.name
+        recordPlaybackLog(
+            event = "error",
+            errorName = errorLabel,
+            positionMs = currentPositionMs,
+            durationMs = durationMs
+        )
         _state.update {
             it.copy(playbackState = VideoPlaybackState.ERROR, isPlaying = false, lastError = err)
         }
-        _events.tryEmit(VideoEngineEvent.StateChanged(VideoPlaybackState.ERROR, false))
-        _events.tryEmit(VideoEngineEvent.Error(err))
+        emitEvent(VideoEngineEvent.StateChanged(VideoPlaybackState.ERROR, false))
+        emitEvent(VideoEngineEvent.Error(err))
+    }
+
+    private fun emitEvent(event: VideoEngineEvent) {
+        if (released) return
+        _events.trySend(event)
+    }
+
+    private fun recordPlaybackLog(
+        event: String,
+        errorName: String? = null,
+        positionMs: Long = -1L,
+        durationMs: Long = -1L
+    ) {
+        LocalPlaybackLog.record(
+            context = appContext,
+            engine = "VLC",
+            event = event,
+            errorName = errorName,
+            positionMs = positionMs,
+            durationMs = durationMs,
+            extension = LocalPlaybackLog.extractSafeExtension(currentMediaUri),
+            codec = lastCodecName
+        )
     }
 
     private fun closeActivePfd() {

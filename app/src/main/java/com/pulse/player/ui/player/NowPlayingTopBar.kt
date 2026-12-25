@@ -58,8 +58,7 @@ internal fun NowPlayingTopBar(
     onGoToAlbum: () -> Unit,
     onGoToArtist: () -> Unit,
     onAddToPlaylist: () -> Unit = {},
-    onDelete: () -> Unit = {},
-    isOnlineTrack: Boolean = false
+    onDelete: () -> Unit = {}
 ) {
     val colors = PulseTheme.colors
     val view = LocalView.current
@@ -177,24 +176,22 @@ internal fun NowPlayingTopBar(
                     modifier = Modifier.testTag("now_playing_menu_song_info")
                 )
 
-                if (!isOnlineTrack) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.menu_add_to_playlist), color = colors.textPrimary) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
-                                contentDescription = null,
-                                tint = colors.textSecondary,
-                                modifier = Modifier.size(PulseIconSize.Small)
-                            )
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onAddToPlaylist()
-                        },
-                        modifier = Modifier.testTag("now_playing_menu_add_to_playlist")
-                    )
-                }
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.menu_add_to_playlist), color = colors.textPrimary) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                            contentDescription = null,
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(PulseIconSize.Small)
+                        )
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        onAddToPlaylist()
+                    },
+                    modifier = Modifier.testTag("now_playing_menu_add_to_playlist")
+                )
 
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.menu_go_to_album), color = colors.textPrimary) },
@@ -230,29 +227,27 @@ internal fun NowPlayingTopBar(
                     modifier = Modifier.testTag("now_playing_menu_go_to_artist")
                 )
 
-                if (!isOnlineTrack) {
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = stringResource(R.string.menu_delete),
-                                color = colors.destructive
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Rounded.DeleteOutline,
-                                contentDescription = null,
-                                tint = colors.destructive,
-                                modifier = Modifier.size(PulseIconSize.Small)
-                            )
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onDelete()
-                        },
-                        modifier = Modifier.testTag("now_playing_menu_delete")
-                    )
-                }
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(R.string.menu_delete),
+                            color = colors.destructive
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = null,
+                            tint = colors.destructive,
+                            modifier = Modifier.size(PulseIconSize.Small)
+                        )
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        onDelete()
+                    },
+                    modifier = Modifier.testTag("now_playing_menu_delete")
+                )
             }
         }
     }

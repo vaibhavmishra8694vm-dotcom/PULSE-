@@ -24,15 +24,6 @@ android {
     androidResources {
       localeFilters += listOf("en")
     }
-
-    val jamendoBuildKey = ((project.findProperty("JAMENDO_CLIENT_ID") as? String)
-      ?: System.getenv("JAMENDO_CLIENT_ID")
-      ?: "").trim().replace("\\", "\\\\").replace("\"", "\\\"")
-    val jioSaavnBuildBaseUrl = ((project.findProperty("JIOSAAVN_BASE_URL") as? String)
-      ?: System.getenv("JIOSAAVN_BASE_URL")
-      ?: "").trim().replace("\\", "\\\\").replace("\"", "\\\"")
-    buildConfigField("String", "JAMENDO_CLIENT_ID", "\"$jamendoBuildKey\"")
-    buildConfigField("String", "JIOSAAVN_BASE_URL", "\"$jioSaavnBuildBaseUrl\"")
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,

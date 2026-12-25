@@ -22,6 +22,7 @@ import com.pulse.player.domain.model.VideoTrackPrefs
 import com.pulse.player.domain.model.findOrphanVideoMetadataIds
 import com.pulse.player.domain.repository.VideoRepository
 import com.pulse.player.security.FilenameSanitizer
+import com.pulse.player.security.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -95,7 +96,7 @@ class VideoRepositoryImpl(
         if (!hasCleanedOrphansOnce || diff.toDeleteIds.isNotEmpty()) {
             hasCleanedOrphansOnce = true
             val visibleIds = scanned.map { it.id }.toSet()
-            val trashedIds = runCatching {
+            val trashedIds = runCatchingCancellable {
                 mediaStoreVideoScanner.scanTrashedVideos().map { it.id }.toSet()
             }.getOrDefault(emptySet())
 

@@ -64,10 +64,9 @@ import com.pulse.player.ui.theme.PulseSpacing
 import com.pulse.player.ui.theme.PulseTheme
 
 /**
- * Spotify-style curated Home feed:
+ * Spotify-style curated local Home feed:
  * - Top 2-column compact Recent Music quick-access grid (playlists, albums, mixes, recent tracks)
- * - Horizontal curated shelves (Recents + Show all, Popular & Trending, Hindi & Regional,
- *   Mood & Genre Mixes, Popular Artists, Your Playlists & Mixes, Device Albums & Artists)
+ * - Horizontal curated shelves (Recents + Show all, Your Playlists & Mixes, Device Albums, Artists)
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

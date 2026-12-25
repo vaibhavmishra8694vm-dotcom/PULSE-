@@ -66,8 +66,7 @@ enum class LibraryFilterPill(val routeTag: String) {
     SONGS("songs"),
     ALBUMS("albums"),
     ARTISTS("artists"),
-    FAVORITES("favorites"),
-    DEVICE("device")
+    FAVORITES("favorites")
 }
 
 @Composable
@@ -259,7 +258,6 @@ fun LibraryTopBar(
                                     LibraryFilterPill.ALBUMS -> stringResource(R.string.tab_albums)
                                     LibraryFilterPill.ARTISTS -> stringResource(R.string.tab_artists)
                                     LibraryFilterPill.FAVORITES -> stringResource(R.string.filter_favorites_label)
-                                    LibraryFilterPill.DEVICE -> stringResource(R.string.filter_device)
                                 }
                                 PulseFilterPill(
                                     label = label,

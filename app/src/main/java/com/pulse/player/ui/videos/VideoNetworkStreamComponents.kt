@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import com.pulse.player.R
 import com.pulse.player.domain.model.NetworkStreamItem
 import com.pulse.player.domain.model.StreamUrlValidationError
+import com.pulse.player.domain.model.isInsecureStreamUrl
 import com.pulse.player.security.FilenameSanitizer
 
 @Composable
@@ -58,7 +59,7 @@ internal fun RecentNetworkStreamRow(
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val isInsecure = remember(stream.url) {
-        stream.url.trim().startsWith("http://", ignoreCase = true)
+        isInsecureStreamUrl(stream.url)
     }
 
     Row(
@@ -108,7 +109,7 @@ internal fun RecentNetworkStreamRow(
                 )
                 if (isInsecure) {
                     Text(
-                        text = "HTTP",
+                        text = stringResource(R.string.videos_network_not_secure),
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold
@@ -337,6 +338,6 @@ internal fun streamValidationErrorMessage(error: StreamUrlValidationError): Stri
     StreamUrlValidationError.UNSUPPORTED_SCHEME -> stringResource(R.string.videos_network_error_unsupported_scheme)
     StreamUrlValidationError.MISSING_HOST -> stringResource(R.string.videos_network_error_missing_host)
     StreamUrlValidationError.EMBEDDED_CREDENTIALS -> stringResource(R.string.videos_network_error_credentials)
-    StreamUrlValidationError.INSECURE_HTTP_BLOCKED -> stringResource(R.string.videos_network_error_http_blocked)
+    StreamUrlValidationError.INSECURE_STREAM_BLOCKED -> stringResource(R.string.videos_network_error_insecure_blocked)
     StreamUrlValidationError.MALFORMED_URL -> stringResource(R.string.videos_network_error_malformed)
 }

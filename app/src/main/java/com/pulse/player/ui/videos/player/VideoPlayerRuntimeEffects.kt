@@ -25,6 +25,7 @@ import com.pulse.player.domain.model.selectNextVideoIndex
 import com.pulse.player.domain.model.selectPreviousVideoIndex
 import com.pulse.player.domain.model.shouldMuteLongPressFastForward
 import com.pulse.player.player.VideoBackgroundSessionBridge
+import com.pulse.player.security.LocalPlaybackLog
 import com.pulse.player.ui.videos.player.engine.EngineType
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -57,6 +58,9 @@ internal fun VideoPlayerRuntimeEffects(
             delay(250L)
         }
         engine.setSubtitleStyle(state.videoPreferences.subtitleStyle)
+    }
+    LaunchedEffect(state.videoPreferences.recordPlaybackLog) {
+        LocalPlaybackLog.setEnabled(state.videoPreferences.recordPlaybackLog)
     }
 
     // Lifecycle-aware position polling + AB Repeat loop enforcement:
@@ -93,6 +97,20 @@ internal fun VideoPlayerRuntimeEffects(
                 }
                 if (!shouldContinuouslyPoll) break
                 delay(if (state.abRepeatState.isLooping) 120L else 250L)
+            }
+        }
+    }
+
+    // Track last known good position every ~500 ms while playing (even when controls are hidden)
+    LaunchedEffect(lifecycleOwner, engine, state.isPlaying, state.currentVideo?.id) {
+        if (!state.isPlaying) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                val pos = engine.currentPositionMs
+                if (pos > 0L) {
+                    state.lastKnownGoodPositionMs = pos
+                }
+                delay(500L)
             }
         }
     }

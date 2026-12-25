@@ -20,8 +20,14 @@ import com.pulse.player.MainActivity
 import com.pulse.player.security.MediaSessionTrustPolicy
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 
 class PlaybackService : MediaSessionService() {
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private var mediaSession: MediaSession? = null
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -115,7 +121,11 @@ class PlaybackService : MediaSessionService() {
                 if (isPlaying) {
                     VideoBackgroundSessionBridge.stopIfRunning()
                 }
-                wakeLockHelper.setPlaying(isPlaying)
+                wakeLockHelper.setPlaying(
+                    isPlaying = isPlaying,
+                    scope = serviceScope,
+                    isStillPlaying = { mediaSession?.player?.isPlaying == true }
+                )
                 val needsTicker = isPlaying && (crossfadeSeconds > 0 || (!gaplessPlayback && fadeInUntilPositionMs > 0L))
                 if (needsTicker) {
                     mainHandler.removeCallbacks(crossfadeTicker)
@@ -163,10 +173,13 @@ class PlaybackService : MediaSessionService() {
                 if (playbackState == Player.STATE_READY) {
                     consecutiveErrorCount = 0
                     failedErrorIndices.clear()
+                } else if (playbackState == Player.STATE_ENDED || playbackState == Player.STATE_IDLE) {
+                    wakeLockHelper.release()
                 }
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                wakeLockHelper.release()
                 consecutiveErrorCount++
                 val currentIdx = player.currentMediaItemIndex
                 val shouldSkip = PlaybackErrorRecoveryPolicy.shouldAutoSkipAfterError(
@@ -207,7 +220,7 @@ class PlaybackService : MediaSessionService() {
             this,
             0,
             Intent(this, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             },
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
@@ -341,6 +354,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         mainHandler.removeCallbacksAndMessages(null)
+        serviceScope.cancel()
         wakeLockHelper.release()
         dspController?.release()
         dspController = null

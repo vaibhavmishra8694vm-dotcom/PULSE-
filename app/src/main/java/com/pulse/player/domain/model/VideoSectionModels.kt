@@ -51,14 +51,14 @@ data class HiddenFolderItem(
     val videoCount: Int
 )
 
-enum class StreamScheme(val scheme: String, val isInsecureHttp: Boolean, val prefersVlc: Boolean) {
-    HTTP("http", isInsecureHttp = true, prefersVlc = false),
-    HTTPS("https", isInsecureHttp = false, prefersVlc = false),
-    RTSP("rtsp", isInsecureHttp = false, prefersVlc = false),
-    RTMP("rtmp", isInsecureHttp = false, prefersVlc = true),
-    RTMPS("rtmps", isInsecureHttp = false, prefersVlc = true),
-    MMS("mms", isInsecureHttp = false, prefersVlc = true),
-    MMSH("mmsh", isInsecureHttp = false, prefersVlc = true);
+enum class StreamScheme(val scheme: String, val isInsecure: Boolean, val prefersVlc: Boolean) {
+    HTTP("http", isInsecure = true, prefersVlc = true),
+    HTTPS("https", isInsecure = false, prefersVlc = false),
+    RTSP("rtsp", isInsecure = true, prefersVlc = true),
+    RTMP("rtmp", isInsecure = true, prefersVlc = true),
+    RTMPS("rtmps", isInsecure = false, prefersVlc = true),
+    MMS("mms", isInsecure = true, prefersVlc = true),
+    MMSH("mmsh", isInsecure = true, prefersVlc = true);
 
     companion object {
         fun fromScheme(raw: String?): StreamScheme? =
@@ -81,7 +81,7 @@ enum class StreamUrlValidationError {
     MISSING_HOST,
     MALFORMED_URL,
     EMBEDDED_CREDENTIALS,
-    INSECURE_HTTP_BLOCKED
+    INSECURE_STREAM_BLOCKED
 }
 
 sealed interface StreamUrlValidationResult {
@@ -89,7 +89,7 @@ sealed interface StreamUrlValidationResult {
         val normalizedUrl: String,
         val scheme: StreamScheme,
         val formatHint: StreamFormatHint,
-        val isInsecureHttp: Boolean,
+        val isInsecure: Boolean,
         val suggestedTitle: String,
         val hasEmbeddedCredentials: Boolean = false
     ) : StreamUrlValidationResult
@@ -106,11 +106,11 @@ sealed interface StreamUrlValidationResult {
  */
 fun validateAndParseStreamUrl(
     rawInput: String,
-    allowInsecureHttp: Boolean = true,
+    allowInsecureStreams: Boolean = false,
     allowEmbeddedCredentials: Boolean = false
 ): StreamUrlValidationResult = UrlValidator.validate(
     rawInput = rawInput,
-    allowInsecureHttp = allowInsecureHttp,
+    allowInsecureStreams = allowInsecureStreams,
     allowEmbeddedCredentials = allowEmbeddedCredentials
 )
 
@@ -126,14 +126,38 @@ fun isNetworkStreamUri(uri: String?): Boolean {
 }
 
 /**
- * Returns true when a network stream URL should be routed directly to VLC in AUTO engine mode
- * (RTMP/RTMPS and MMS/MMSH protocols).
+ * Returns true if the given URI string uses the encrypted `https://` scheme.
+ */
+fun isHttpsStreamUrl(url: String?): Boolean {
+    if (url.isNullOrBlank()) return false
+    val trimmed = url.trim()
+    val schemeSep = trimmed.indexOf("://")
+    if (schemeSep <= 0) return false
+    return StreamScheme.fromScheme(trimmed.substring(0, schemeSep)) == StreamScheme.HTTPS
+}
+
+/**
+ * Returns true if the given URI string uses an unencrypted/insecure streaming protocol
+ * (`http`, `rtsp`, `rtmp`, `mms`, or `mmsh`).
+ */
+fun isInsecureStreamUrl(url: String?): Boolean {
+    if (url.isNullOrBlank()) return false
+    val trimmed = url.trim()
+    val schemeSep = trimmed.indexOf("://")
+    if (schemeSep <= 0) return false
+    return StreamScheme.fromScheme(trimmed.substring(0, schemeSep))?.isInsecure == true
+}
+
+/**
+ * Returns true when a network stream URL must be routed to VLC (all non-HTTPS remote schemes:
+ * `http`, `rtsp`, `rtmp`, `rtmps`, `mms`, and `mmsh`).
  */
 fun isVlcPreferredStreamUrl(url: String?): Boolean {
     if (url.isNullOrBlank()) return false
-    val schemeSep = url.indexOf("://")
+    val trimmed = url.trim()
+    val schemeSep = trimmed.indexOf("://")
     if (schemeSep <= 0) return false
-    val scheme = StreamScheme.fromScheme(url.substring(0, schemeSep)) ?: return false
+    val scheme = StreamScheme.fromScheme(trimmed.substring(0, schemeSep)) ?: return false
     return scheme.prefersVlc
 }
 
@@ -141,7 +165,7 @@ fun Video.isNetworkStream(): Boolean = id < 0L || isNetworkStreamUri(contentUri)
 
 fun createNetworkStreamVideo(url: String, title: String): Video {
     val cleanTitle = FilenameSanitizer.sanitize(title) ?: when (
-        val result = UrlValidator.validate(url, allowInsecureHttp = true, allowEmbeddedCredentials = true)
+        val result = UrlValidator.validate(url, allowInsecureStreams = true, allowEmbeddedCredentials = true)
     ) {
         is StreamUrlValidationResult.Valid -> result.suggestedTitle
         is StreamUrlValidationResult.Invalid -> FilenameSanitizer.sanitizeOrFallback(url, "Network Stream")

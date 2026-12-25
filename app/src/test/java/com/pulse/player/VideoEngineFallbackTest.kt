@@ -24,7 +24,40 @@ class VideoEngineFallbackTest {
         assertEquals(EngineType.VLC, resolveVideoEngineType(VideoEnginePreference.VLC, isVlcAvailable = true))
         assertEquals(EngineType.EXO, resolveVideoEngineType(VideoEnginePreference.VLC, isVlcAvailable = false))
 
-        // EXO preference ignores legacy extension, RTMP stream, and remembered VLC engine
+        // All non-HTTPS remote streams MUST route to VLC when VLC is available, even under EXO preference
+        listOf(
+            "http://live.example.com/stream.m3u8",
+            "rtsp://cam.example.com:554/feed",
+            "rtmp://live.example.com/stream",
+            "rtmps://live.example.com/stream",
+            "mms://radio.example.com/feed",
+            "mmsh://radio.example.com/feed"
+        ).forEach { nonHttpsUrl ->
+            assertEquals(
+                "Expected VLC for non-HTTPS stream $nonHttpsUrl even with EXO preference",
+                EngineType.VLC,
+                resolveInitialEngineForVideo(
+                    preference = VideoEnginePreference.EXO,
+                    fileExtension = "mp4",
+                    rememberedEngine = EngineType.EXO,
+                    isVlcAvailable = true,
+                    streamUrl = nonHttpsUrl
+                )
+            )
+            assertEquals(
+                "Expected VLC for non-HTTPS stream $nonHttpsUrl under AUTO preference",
+                EngineType.VLC,
+                resolveInitialEngineForVideo(
+                    preference = VideoEnginePreference.AUTO,
+                    fileExtension = "mp4",
+                    rememberedEngine = EngineType.EXO,
+                    isVlcAvailable = true,
+                    streamUrl = nonHttpsUrl
+                )
+            )
+        }
+
+        // EXO preference still honors local files and https:// streams
         assertEquals(
             EngineType.EXO,
             resolveInitialEngineForVideo(
@@ -32,7 +65,7 @@ class VideoEngineFallbackTest {
                 fileExtension = "avi",
                 rememberedEngine = EngineType.VLC,
                 isVlcAvailable = true,
-                streamUrl = "rtmp://live.example.com/stream"
+                streamUrl = "https://cdn.example.com/live.m3u8"
             )
         )
 

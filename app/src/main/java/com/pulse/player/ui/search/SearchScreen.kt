@@ -25,7 +25,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -55,7 +54,6 @@ import coil.request.ImageRequest
 import com.pulse.player.R
 import com.pulse.player.domain.model.Album
 import com.pulse.player.domain.model.Artist
-import com.pulse.player.domain.model.OnlinePlaylist
 import com.pulse.player.domain.model.Song
 import com.pulse.player.ui.components.SongListItemCard
 import com.pulse.player.ui.components.PulseQuietEmptyState
@@ -93,9 +91,6 @@ fun SearchScreen(
     onOpenDrawer: () -> Unit,
     onAddToPlaylist: (Song) -> Unit = {},
     onDeleteSong: (Song) -> Unit = {},
-    onlinePlaylists: List<OnlinePlaylist> = emptyList(),
-    isSearchingOnline: Boolean = false,
-    onOnlinePlaylistClick: (OnlinePlaylist) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = PulseTheme.colors
@@ -298,11 +293,9 @@ fun SearchScreen(
                     }
                 }
             } else if (effectiveQuery &&
-                !isSearchingOnline &&
                 songs.isEmpty() &&
                 albums.isEmpty() &&
-                artists.isEmpty() &&
-                onlinePlaylists.isEmpty()
+                artists.isEmpty()
             ) {
                 Box(
                     modifier = Modifier
@@ -326,33 +319,6 @@ fun SearchScreen(
                         bottom = bottomOverlayPadding + PulseSpacing.Lg
                     )
                 ) {
-                    if (isSearchingOnline) {
-                        item(key = "search_online_loading", contentType = "loading") {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(
-                                        horizontal = PulseSpacing.ScreenHorizontal,
-                                        vertical = PulseSpacing.Sm
-                                    )
-                                    .testTag("search_online_loading_row"),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(PulseSpacing.Sm)
-                            ) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp,
-                                    color = colors.accent
-                                )
-                                Text(
-                                    text = stringResource(R.string.search_searching_online),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.textSecondary
-                                )
-                            }
-                        }
-                    }
-
                     if (songs.isNotEmpty()) {
                         item(key = "search_header_songs", contentType = "section_header") {
                             PulseSectionHeader(
@@ -380,28 +346,6 @@ fun SearchScreen(
                                 onShare = { onShare(song) },
                                 onAddToPlaylist = { onAddToPlaylist(song) },
                                 onDelete = { onDeleteSong(song) }
-                            )
-                        }
-                    }
-
-                    if (onlinePlaylists.isNotEmpty()) {
-                        item(key = "search_header_online_playlists", contentType = "section_header") {
-                            PulseSectionHeader(
-                                title = stringResource(R.string.search_section_online_playlists),
-                                modifier = Modifier.padding(top = PulseSpacing.Lg)
-                            )
-                        }
-                        items(
-                            items = onlinePlaylists,
-                            key = { pl -> "search_online_playlist_${pl.id}" },
-                            contentType = { "search_online_playlist" }
-                        ) { playlist ->
-                            SearchOnlinePlaylistRow(
-                                playlist = playlist,
-                                onClick = {
-                                    onCommitRecentSearch(searchQuery)
-                                    onOnlinePlaylistClick(playlist)
-                                }
                             )
                         }
                     }
@@ -584,77 +528,6 @@ private fun SearchArtistRow(
             Spacer(modifier = Modifier.height(3.dp))
             Text(
                 text = stringResource(R.string.artist_meta_format, songsPart, albumsPart),
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-
-        Icon(
-            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-            contentDescription = null,
-            tint = colors.textTertiary,
-            modifier = Modifier.size(PulseIconSize.Small)
-        )
-    }
-}
-
-@Composable
-private fun SearchOnlinePlaylistRow(
-    playlist: OnlinePlaylist,
-    onClick: () -> Unit
-) {
-    val context = LocalContext.current
-    val colors = PulseTheme.colors
-    val placeholderPainter = painterResource(id = R.drawable.ic_music_note_placeholder)
-    val imageRequest = remember(playlist.artworkUrl) {
-        ImageRequest.Builder(context)
-            .data(playlist.artworkUrl)
-            .bitmapConfig(Bitmap.Config.RGB_565)
-            .crossfade(false)
-            .size(168)
-            .build()
-    }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .pulseQuietRowClickable(onClick = onClick)
-            .padding(horizontal = PulseSpacing.ScreenHorizontal, vertical = PulseSpacing.Sm)
-            .testTag("search_online_playlist_row_${playlist.sourcePlaylistId}"),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(56.dp)
-                .clip(PulseShapes.Small)
-                .background(colors.surfaceElevated)
-        ) {
-            AsyncImage(
-                model = imageRequest,
-                contentDescription = stringResource(R.string.album_art_desc, playlist.title),
-                placeholder = placeholderPainter,
-                error = placeholderPainter,
-                fallback = placeholderPainter,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
-
-        Spacer(modifier = Modifier.width(PulseSpacing.Md))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = playlist.title,
-                style = PulseTextStyles.SongTitle,
-                color = colors.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.height(3.dp))
-            Text(
-                text = playlist.subtitle.ifBlank { playlist.source.displayName },
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.textSecondary,
                 maxLines = 1,

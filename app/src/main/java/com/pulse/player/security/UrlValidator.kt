@@ -11,13 +11,16 @@ import java.util.Locale
  * Centralized, strict URL validator and normalizer for user-entered network streams.
  *
  * Security invariants:
- * - Only allows explicit streaming schemes: http, https, rtsp, rtmp, rtmps, mms, mmsh.
+ * - Only allows explicit streaming schemes: https, rtmps (encrypted) and http, rtsp, rtmp,
+ *   mms, mmsh (insecure).
  * - Rejects file://, content://, intent://, javascript:, data:, and any other scheme.
  * - Enforces a maximum URL length of [MAX_URL_LENGTH] characters.
  * - Rejects empty hosts, invalid ports, whitespace, and control characters.
  * - Detects embedded credentials (user:pass@host) and blocks them unless explicitly confirmed.
- * - Enforces the user's "Allow insecure (http) streams" preference (default off) before any
- *   cleartext HTTP URL can reach a playback engine.
+ * - Blocks all insecure protocols (`http`, `rtsp`, `rtmp`, `mms`, `mmsh`) unless the user
+ *   explicitly enables "Allow insecure streams" (default: OFF).
+ * - Restricts ExoPlayer strictly to local media URIs and remote `https://` URLs via
+ *   [canExoOpenUri].
  */
 object UrlValidator {
 
@@ -38,7 +41,7 @@ object UrlValidator {
 
     fun validate(
         rawInput: String,
-        allowInsecureHttp: Boolean = false,
+        allowInsecureStreams: Boolean = false,
         allowEmbeddedCredentials: Boolean = false
     ): StreamUrlValidationResult {
         val trimmed = rawInput.trim()
@@ -95,8 +98,8 @@ object UrlValidator {
             return StreamUrlValidationResult.Invalid(StreamUrlValidationError.EMBEDDED_CREDENTIALS)
         }
 
-        if (streamScheme.isInsecureHttp && !allowInsecureHttp) {
-            return StreamUrlValidationResult.Invalid(StreamUrlValidationError.INSECURE_HTTP_BLOCKED)
+        if (streamScheme.isInsecure && !allowInsecureStreams) {
+            return StreamUrlValidationResult.Invalid(StreamUrlValidationError.INSECURE_STREAM_BLOCKED)
         }
 
         val normalizedUrl = normalizeSchemeAndHost(trimmed, rawScheme, host)
@@ -113,7 +116,7 @@ object UrlValidator {
             normalizedUrl = normalizedUrl,
             scheme = streamScheme,
             formatHint = formatHint,
-            isInsecureHttp = streamScheme.isInsecureHttp,
+            isInsecure = streamScheme.isInsecure,
             suggestedTitle = suggestedTitle,
             hasEmbeddedCredentials = hasCredentials
         )
@@ -147,20 +150,41 @@ object UrlValidator {
     }
 
     /**
-     * Returns true when a URL is valid for playback by an engine given whether remote streams
-     * and insecure HTTP are allowed for this playback request.
+     * Strict gate for ExoPlayer: allows local media URIs, or remote `https://` URLs ONLY.
+     * Insecure schemes (`http`, `rtsp`, `rtmp`, `mms`, `mmsh`) and `rtmps` are never permitted
+     * in ExoPlayer.
      */
-    fun canEngineOpenUri(
+    fun canExoOpenUri(
         uriString: String?,
-        allowNetworkStream: Boolean,
-        allowInsecureHttp: Boolean
+        allowNetworkStream: Boolean
     ): Boolean {
         if (uriString.isNullOrBlank()) return false
         if (isLocalMediaUri(uriString)) return true
         if (!allowNetworkStream) return false
         val result = validate(
             rawInput = uriString,
-            allowInsecureHttp = allowInsecureHttp,
+            allowInsecureStreams = false,
+            allowEmbeddedCredentials = true
+        )
+        return result is StreamUrlValidationResult.Valid && result.scheme == StreamScheme.HTTPS
+    }
+
+    /**
+     * Gate for libVLC: allows local media URIs, encrypted remote URLs (`https`, `rtmps`), and
+     * insecure remote streams (`http`, `rtsp`, `rtmp`, `mms`, `mmsh`) only when
+     * [allowInsecureStreams] is explicitly enabled.
+     */
+    fun canEngineOpenUri(
+        uriString: String?,
+        allowNetworkStream: Boolean,
+        allowInsecureStreams: Boolean
+    ): Boolean {
+        if (uriString.isNullOrBlank()) return false
+        if (isLocalMediaUri(uriString)) return true
+        if (!allowNetworkStream) return false
+        val result = validate(
+            rawInput = uriString,
+            allowInsecureStreams = allowInsecureStreams,
             allowEmbeddedCredentials = true
         )
         return result is StreamUrlValidationResult.Valid

@@ -171,7 +171,7 @@ fun VideosTabScreen(
         if (uiState.selectedPill == VideoFilterPill.NETWORK) {
             VideoNetworkTabContent(
                 recentStreams = uiState.networkStreams,
-                allowInsecureHttpStreams = uiState.videoPreferences.allowInsecureHttpStreams,
+                allowInsecureStreams = uiState.videoPreferences.allowInsecureStreams,
                 listState = networkListState,
                 bottomOverlayPadding = bottomOverlayPadding,
                 onPlayStream = onPlayNetworkStream,

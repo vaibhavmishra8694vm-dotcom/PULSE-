@@ -73,7 +73,7 @@ import com.pulse.player.security.UrlValidator
 @Composable
 fun VideoNetworkTabContent(
     recentStreams: List<NetworkStreamItem>,
-    allowInsecureHttpStreams: Boolean = false,
+    allowInsecureStreams: Boolean = false,
     listState: LazyListState,
     bottomOverlayPadding: Dp,
     onPlayStream: (url: String, title: String) -> Unit,
@@ -90,20 +90,20 @@ fun VideoNetworkTabContent(
     var renamingStream by remember { mutableStateOf<NetworkStreamItem?>(null) }
     var pendingCredentialsPlay by remember { mutableStateOf<Pair<String, String?>?>(null) }
 
-    val liveValidation = remember(urlInput, allowInsecureHttpStreams) {
+    val liveValidation = remember(urlInput, allowInsecureStreams) {
         if (urlInput.isBlank()) {
             null
         } else {
             UrlValidator.validate(
                 rawInput = urlInput,
-                allowInsecureHttp = allowInsecureHttpStreams,
+                allowInsecureStreams = allowInsecureStreams,
                 allowEmbeddedCredentials = false
             )
         }
     }
     val showNotSecureChip =
-        (liveValidation as? StreamUrlValidationResult.Valid)?.isInsecureHttp == true ||
-            (liveValidation as? StreamUrlValidationResult.Invalid)?.error == StreamUrlValidationError.INSECURE_HTTP_BLOCKED
+        (liveValidation as? StreamUrlValidationResult.Valid)?.isInsecure == true ||
+            (liveValidation as? StreamUrlValidationResult.Invalid)?.error == StreamUrlValidationError.INSECURE_STREAM_BLOCKED
 
     fun attemptPlayUrl(
         rawUrl: String,
@@ -114,7 +114,7 @@ fun VideoNetworkTabContent(
         when (
             val result = UrlValidator.validate(
                 rawInput = rawUrl,
-                allowInsecureHttp = allowInsecureHttpStreams,
+                allowInsecureStreams = allowInsecureStreams,
                 allowEmbeddedCredentials = allowEmbeddedCredentials
             )
         ) {
@@ -132,7 +132,7 @@ fun VideoNetworkTabContent(
                     validationError = result.error
                 } else {
                     val messageRes = when (result.error) {
-                        StreamUrlValidationError.INSECURE_HTTP_BLOCKED -> R.string.videos_network_error_http_blocked
+                        StreamUrlValidationError.INSECURE_STREAM_BLOCKED -> R.string.videos_network_error_insecure_blocked
                         StreamUrlValidationError.TOO_LONG -> R.string.videos_network_error_too_long
                         else -> R.string.videos_network_error_malformed
                     }

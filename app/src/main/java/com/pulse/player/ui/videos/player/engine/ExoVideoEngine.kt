@@ -33,6 +33,7 @@ import com.pulse.player.domain.model.VideoAudioTrackOption
 import com.pulse.player.domain.model.VideoDecoderMode
 import com.pulse.player.domain.model.VideoSubtitleTrackOption
 import com.pulse.player.domain.model.isNetworkStreamUri
+import com.pulse.player.security.LocalPlaybackLog
 import com.pulse.player.security.UrlValidator
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -40,12 +41,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -87,7 +88,7 @@ class ExoVideoEngine(
     private var currentMediaUri: Uri? = null
     private var currentMediaId: String? = null
     private var currentAllowNetworkStream: Boolean = false
-    private var currentAllowInsecureHttp: Boolean = false
+    private var currentAllowInsecureStreams: Boolean = false
     private var externalSubtitleUri: Uri? = null
     private var externalSubtitleVideoId: Long = 0L
     private var subtitleDelayMsValue: Long = 0L
@@ -120,8 +121,11 @@ class ExoVideoEngine(
     )
     override val state: StateFlow<VideoEngineState> = _state.asStateFlow()
 
-    private val _events = MutableSharedFlow<VideoEngineEvent>(extraBufferCapacity = 32)
-    override val events: SharedFlow<VideoEngineEvent> = _events.asSharedFlow()
+    private var lastContainerName: String? = null
+    private var lastCodecName: String? = null
+
+    private val _events = Channel<VideoEngineEvent>(Channel.UNLIMITED)
+    override val events: Flow<VideoEngineEvent> = _events.receiveAsFlow()
 
     override val engineType: EngineType = EngineType.EXO
 
@@ -166,7 +170,7 @@ class ExoVideoEngine(
                     isSeekable = isSeekable
                 )
             }
-            _events.tryEmit(VideoEngineEvent.StateChanged(mappedState, playing))
+            emitEvent(VideoEngineEvent.StateChanged(mappedState, playing))
         }
 
         override fun onAudioSessionIdChanged(audioSessionId: Int) {
@@ -178,13 +182,14 @@ class ExoVideoEngine(
             val extractedSubs = ExoTrackHelper.extractSubtitleTracks(tracks)
             ExoTrackHelper.applyAudioTrackSelection(exoPlayer, selectedAudioKeyValue)
             ExoTrackHelper.applySubtitleTrackSelection(exoPlayer, subtitleDisabledValue, selectedSubtitleKeyValue)
+            extractMediaMetaFromTracks(tracks)
             _state.update {
                 it.copy(
                     audioTracks = extractedAudio,
                     subtitleTracks = extractedSubs
                 )
             }
-            _events.tryEmit(VideoEngineEvent.TracksChanged(extractedAudio, extractedSubs))
+            emitEvent(VideoEngineEvent.TracksChanged(extractedAudio, extractedSubs))
 
             // Detect unsupported video or audio tracks (e.g. DTS, AC3, E-AC3, TrueHD, WMA, DivX/XviD)
             if (!hasEmittedFallbackForCurrentMedia && tracks.groups.isNotEmpty()) {
@@ -195,13 +200,13 @@ class ExoVideoEngine(
                 when {
                     hasUnsupportedVideo -> {
                         hasEmittedFallbackForCurrentMedia = true
-                        _events.tryEmit(
+                        emitEvent(
                             VideoEngineEvent.FallbackRecommended(EngineFallbackReason.UNSUPPORTED_VIDEO_TRACK)
                         )
                     }
                     hasUnsupportedAudio -> {
                         hasEmittedFallbackForCurrentMedia = true
-                        _events.tryEmit(
+                        emitEvent(
                             VideoEngineEvent.FallbackRecommended(EngineFallbackReason.UNSUPPORTED_AUDIO_TRACK)
                         )
                     }
@@ -226,16 +231,18 @@ class ExoVideoEngine(
                     lastError = if (mapped != VideoPlaybackState.ERROR) null else it.lastError
                 )
             }
-            _events.tryEmit(VideoEngineEvent.StateChanged(mapped, exoPlayer.isPlaying))
+            emitEvent(VideoEngineEvent.StateChanged(mapped, exoPlayer.isPlaying))
 
-            if (playbackState == Player.STATE_READY && !hasEmittedFallbackForCurrentMedia) {
-                val isStream = isNetworkStreamUri(currentMediaUri?.toString())
-                val unknownDuration = rawDur == C.TIME_UNSET || rawDur <= 0L
-                if (!isStream && (!seekable || unknownDuration)) {
-                    hasEmittedFallbackForCurrentMedia = true
-                    _events.tryEmit(
-                        VideoEngineEvent.FallbackRecommended(EngineFallbackReason.UNSEEKABLE_OR_UNKNOWN_DURATION)
-                    )
+            if (playbackState == Player.STATE_READY) {
+                if (!hasEmittedFallbackForCurrentMedia) {
+                    val isStream = isNetworkStreamUri(currentMediaUri?.toString())
+                    val unknownDuration = rawDur == C.TIME_UNSET || rawDur <= 0L
+                    if (!isStream && (!seekable || unknownDuration)) {
+                        hasEmittedFallbackForCurrentMedia = true
+                        emitEvent(
+                            VideoEngineEvent.FallbackRecommended(EngineFallbackReason.UNSEEKABLE_OR_UNKNOWN_DURATION)
+                        )
+                    }
                 }
             }
 
@@ -251,7 +258,8 @@ class ExoVideoEngine(
             }
 
             if (playbackState == Player.STATE_ENDED) {
-                _events.tryEmit(VideoEngineEvent.Ended)
+                recordPlaybackLog("ended", positionMs = currentPositionMs, durationMs = dur)
+                emitEvent(VideoEngineEvent.Ended)
             }
         }
 
@@ -281,7 +289,7 @@ class ExoVideoEngine(
             if (videoSize.width > 0 && videoSize.height > 0) {
                 val info = VideoSizeInfo(videoSize.width, videoSize.height)
                 _state.update { it.copy(videoSize = info) }
-                _events.tryEmit(VideoEngineEvent.VideoSizeChanged(info))
+                emitEvent(VideoEngineEvent.VideoSizeChanged(info))
             }
         }
 
@@ -301,6 +309,12 @@ class ExoVideoEngine(
                 cause = error,
                 fallbackReason = fallbackReason
             )
+            recordPlaybackLog(
+                event = "error",
+                errorName = error.errorCodeName,
+                positionMs = currentPositionMs,
+                durationMs = durationMs
+            )
             _state.update {
                 it.copy(
                     playbackState = VideoPlaybackState.ERROR,
@@ -308,8 +322,8 @@ class ExoVideoEngine(
                     lastError = engineError
                 )
             }
-            _events.tryEmit(VideoEngineEvent.StateChanged(VideoPlaybackState.ERROR, false))
-            _events.tryEmit(VideoEngineEvent.Error(engineError))
+            emitEvent(VideoEngineEvent.StateChanged(VideoPlaybackState.ERROR, false))
+            emitEvent(VideoEngineEvent.Error(engineError))
         }
     }
 
@@ -323,13 +337,12 @@ class ExoVideoEngine(
         playWhenReady: Boolean,
         mediaId: String?,
         allowNetworkStream: Boolean,
-        allowInsecureHttp: Boolean
+        allowInsecureStreams: Boolean
     ) {
         if (released) return
-        if (!UrlValidator.canEngineOpenUri(
+        if (!UrlValidator.canExoOpenUri(
                 uriString = uri.toString(),
-                allowNetworkStream = allowNetworkStream,
-                allowInsecureHttp = allowInsecureHttp
+                allowNetworkStream = allowNetworkStream
             )
         ) {
             val blockedError = VideoEngineError(
@@ -343,15 +356,18 @@ class ExoVideoEngine(
                     lastError = blockedError
                 )
             }
-            _events.tryEmit(VideoEngineEvent.StateChanged(VideoPlaybackState.ERROR, false))
-            _events.tryEmit(VideoEngineEvent.Error(blockedError))
+            emitEvent(VideoEngineEvent.StateChanged(VideoPlaybackState.ERROR, false))
+            emitEvent(VideoEngineEvent.Error(blockedError))
+            recordPlaybackLog(event = "error", errorName = "URL_BLOCKED", positionMs = 0L)
             return
         }
         currentMediaUri = uri
         currentMediaId = mediaId ?: uri.toString()
         currentAllowNetworkStream = allowNetworkStream
-        currentAllowInsecureHttp = allowInsecureHttp
+        currentAllowInsecureStreams = allowInsecureStreams
         hasEmittedFallbackForCurrentMedia = false
+        lastContainerName = null
+        lastCodecName = null
         val safeStart = startPositionMs.coerceAtLeast(0L)
         prepareInternal(uri, currentMediaId!!, safeStart, playWhenReady)
     }
@@ -392,6 +408,7 @@ class ExoVideoEngine(
             applyRuntimeParametersToPlayer(exoPlayer)
             exoPlayer.playWhenReady = playWhenReady
             exoPlayer.prepare()
+            recordPlaybackLog("prepared", positionMs = startPositionMs, durationMs = durationMs)
             _state.update {
                 it.copy(
                     currentPositionMs = startPositionMs,
@@ -404,10 +421,21 @@ class ExoVideoEngine(
     override fun play() {
         if (released) return
         if (exoPlayer.playbackState == Player.STATE_ENDED) {
-            exoPlayer.seekTo(0L)
+            restartFromStart()
+            return
         }
         exoPlayer.playWhenReady = true
         exoPlayer.play()
+    }
+
+    override fun restartFromStart() {
+        if (released) return
+        cancelPendingSeek()
+        exoPlayer.seekToDefaultPosition()
+        exoPlayer.playWhenReady = true
+        exoPlayer.play()
+        recordPlaybackLog("replay", positionMs = 0L, durationMs = durationMs)
+        _state.update { it.copy(currentPositionMs = 0L, lastError = null) }
     }
 
     override fun pause() {
@@ -428,6 +456,7 @@ class ExoVideoEngine(
         val clamped = positionMs.coerceAtLeast(0L)
         cancelPendingSeek()
         exoPlayer.seekTo(clamped)
+        recordPlaybackLog("seek", positionMs = clamped, durationMs = durationMs)
         _state.update { it.copy(currentPositionMs = clamped) }
     }
 
@@ -655,14 +684,60 @@ class ExoVideoEngine(
 
     override fun release() {
         if (released) return
+        val pos = currentPositionMs
+        val dur = durationMs
         released = true
+        recordPlaybackLog("release", positionMs = pos, durationMs = dur)
         prepareJob?.cancel()
         cancelPendingSeek()
         engineScope.cancel()
+        _events.close()
         attachedViewRef?.get()?.player = null
         attachedViewRef = null
         exoPlayer.removeListener(playerListener)
         exoPlayer.release()
+    }
+
+    private fun emitEvent(event: VideoEngineEvent) {
+        if (released) return
+        _events.trySend(event)
+    }
+
+    private fun extractMediaMetaFromTracks(tracks: Tracks) {
+        for (group in tracks.groups) {
+            if (!group.isSelected && lastContainerName != null && lastCodecName != null) continue
+            for (i in 0 until group.length) {
+                if (!group.isTrackSelected(i) && lastCodecName != null) continue
+                val format = group.getTrackFormat(i)
+                if (lastContainerName == null && !format.containerMimeType.isNullOrBlank()) {
+                    lastContainerName = format.containerMimeType
+                }
+                if (group.type == C.TRACK_TYPE_VIDEO) {
+                    lastCodecName = format.codecs ?: format.sampleMimeType ?: lastCodecName
+                } else if (lastCodecName == null && group.type == C.TRACK_TYPE_AUDIO) {
+                    lastCodecName = format.codecs ?: format.sampleMimeType
+                }
+            }
+        }
+    }
+
+    private fun recordPlaybackLog(
+        event: String,
+        errorName: String? = null,
+        positionMs: Long = -1L,
+        durationMs: Long = -1L
+    ) {
+        LocalPlaybackLog.record(
+            context = appContext,
+            engine = "EXO",
+            event = event,
+            errorName = errorName,
+            positionMs = positionMs,
+            durationMs = durationMs,
+            extension = LocalPlaybackLog.extractSafeExtension(currentMediaUri),
+            container = lastContainerName,
+            codec = lastCodecName
+        )
     }
 
     private fun cancelPendingSeek() {

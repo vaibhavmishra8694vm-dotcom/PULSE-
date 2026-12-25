@@ -147,9 +147,6 @@ internal fun CuratedCollectionDetailScreen(
             Song.formatDuration(collection.songs.sumOf { it.durationMs })
         }
         val badgeText = when (collection.category) {
-            HomeMixCategory.TRENDING -> stringResource(R.string.home_collection_badge_trending)
-            HomeMixCategory.REGIONAL -> stringResource(R.string.home_collection_badge_regional)
-            HomeMixCategory.MOOD_GENRE -> stringResource(R.string.home_collection_badge_online)
             HomeMixCategory.LOCAL_MIX -> stringResource(R.string.home_collection_badge_device)
         }
 
@@ -312,8 +309,8 @@ internal fun CuratedCollectionDetailScreen(
                         onAddToQueue = { onAddToQueue(song) },
                         onSongInfo = { onSongInfo(song) },
                         onShare = { onShare(song) },
-                        onAddToPlaylist = if (song.isOnlineTrack) null else ({ onAddToPlaylist(song) }),
-                        onDelete = if (song.isOnlineTrack) null else ({ onDeleteSong(song) })
+                        onAddToPlaylist = { onAddToPlaylist(song) },
+                        onDelete = { onDeleteSong(song) }
                     )
                 }
             }

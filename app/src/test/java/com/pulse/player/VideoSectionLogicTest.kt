@@ -45,38 +45,53 @@ class VideoSectionLogicTest {
         hls as StreamUrlValidationResult.Valid
         assertEquals(StreamScheme.HTTPS, hls.scheme)
         assertEquals(StreamFormatHint.HLS, hls.formatHint)
-        assertFalse(hls.isInsecureHttp)
+        assertFalse(hls.isInsecure)
+        assertFalse(hls.scheme.prefersVlc)
         assertEquals("channel1", hls.suggestedTitle)
 
-        val dash = validateAndParseStreamUrl("http://media.example.org:8080/vod/manifest.mpd")
+        val dash = validateAndParseStreamUrl("http://media.example.org:8080/vod/manifest.mpd", allowInsecureStreams = true)
         assertTrue(dash is StreamUrlValidationResult.Valid)
         dash as StreamUrlValidationResult.Valid
         assertEquals(StreamScheme.HTTP, dash.scheme)
         assertEquals(StreamFormatHint.DASH, dash.formatHint)
-        assertTrue(dash.isInsecureHttp)
+        assertTrue(dash.isInsecure)
+        assertTrue(dash.scheme.prefersVlc)
 
-        val rtsp = validateAndParseStreamUrl("rtsp://192.168.1.50:554/stream1")
+        val rtsp = validateAndParseStreamUrl("rtsp://192.168.1.50:554/stream1", allowInsecureStreams = true)
         assertTrue(rtsp is StreamUrlValidationResult.Valid)
         rtsp as StreamUrlValidationResult.Valid
         assertEquals(StreamScheme.RTSP, rtsp.scheme)
         assertEquals(StreamFormatHint.DIRECT, rtsp.formatHint)
-        assertFalse(rtsp.isInsecureHttp)
+        assertTrue(rtsp.isInsecure)
+        assertTrue(rtsp.scheme.prefersVlc)
 
-        val rtmp = validateAndParseStreamUrl("rtmp://live.example.net/app/key")
+        val rtmp = validateAndParseStreamUrl("rtmp://live.example.net/app/key", allowInsecureStreams = true)
         assertTrue(rtmp is StreamUrlValidationResult.Valid)
-        assertEquals(StreamScheme.RTMP, (rtmp as StreamUrlValidationResult.Valid).scheme)
+        rtmp as StreamUrlValidationResult.Valid
+        assertEquals(StreamScheme.RTMP, rtmp.scheme)
+        assertTrue(rtmp.isInsecure)
+        assertTrue(rtmp.scheme.prefersVlc)
 
-        val rtmps = validateAndParseStreamUrl("rtmps://live.example.net/app/key")
+        val rtmps = validateAndParseStreamUrl("rtmps://live.example.net/app/key", allowInsecureStreams = false)
         assertTrue(rtmps is StreamUrlValidationResult.Valid)
-        assertEquals(StreamScheme.RTMPS, (rtmps as StreamUrlValidationResult.Valid).scheme)
+        rtmps as StreamUrlValidationResult.Valid
+        assertEquals(StreamScheme.RTMPS, rtmps.scheme)
+        assertFalse(rtmps.isInsecure)
+        assertTrue(rtmps.scheme.prefersVlc)
 
-        val mms = validateAndParseStreamUrl("mms://radio.example.net/video")
+        val mms = validateAndParseStreamUrl("mms://radio.example.net/video", allowInsecureStreams = true)
         assertTrue(mms is StreamUrlValidationResult.Valid)
-        assertEquals(StreamScheme.MMS, (mms as StreamUrlValidationResult.Valid).scheme)
+        mms as StreamUrlValidationResult.Valid
+        assertEquals(StreamScheme.MMS, mms.scheme)
+        assertTrue(mms.isInsecure)
+        assertTrue(mms.scheme.prefersVlc)
 
-        val mmsh = validateAndParseStreamUrl("mmsh://radio.example.net/video")
+        val mmsh = validateAndParseStreamUrl("mmsh://radio.example.net/video", allowInsecureStreams = true)
         assertTrue(mmsh is StreamUrlValidationResult.Valid)
-        assertEquals(StreamScheme.MMSH, (mmsh as StreamUrlValidationResult.Valid).scheme)
+        mmsh as StreamUrlValidationResult.Valid
+        assertEquals(StreamScheme.MMSH, mmsh.scheme)
+        assertTrue(mmsh.isInsecure)
+        assertTrue(mmsh.scheme.prefersVlc)
     }
 
     @Test
@@ -130,12 +145,13 @@ class VideoSectionLogicTest {
         assertFalse(isNetworkStreamUri("content://media/external/video/media/10"))
         assertFalse(isNetworkStreamUri(null))
 
+        assertTrue(isVlcPreferredStreamUrl("http://live.example.com/app.m3u8"))
+        assertTrue(isVlcPreferredStreamUrl("rtsp://example.com/cam"))
         assertTrue(isVlcPreferredStreamUrl("rtmp://live.example.com/app"))
         assertTrue(isVlcPreferredStreamUrl("rtmps://live.example.com/app"))
         assertTrue(isVlcPreferredStreamUrl("mms://media.example.com/channel"))
         assertTrue(isVlcPreferredStreamUrl("mmsh://media.example.com/channel"))
         assertFalse(isVlcPreferredStreamUrl("https://example.com/live.m3u8"))
-        assertFalse(isVlcPreferredStreamUrl("rtsp://example.com/cam"))
 
         val streamVideo = createNetworkStreamVideo("https://cdn.example.com/live/news.m3u8", "")
         assertEquals(NETWORK_STREAM_VIDEO_ID, streamVideo.id)
@@ -148,7 +164,7 @@ class VideoSectionLogicTest {
     // -------------------------------------------------------------------------
 
     @Test
-    fun engineRouting_routesRtmpAndMmsToVlcAndHttpHlsDashRtspToExoInAutoMode() {
+    fun engineRouting_routesAllNonHttpsToVlcAndHttpsToExoInAutoMode() {
         assertEquals(
             EngineType.VLC,
             VideoEngineFactory.resolveForVideo(
@@ -166,6 +182,26 @@ class VideoSectionLogicTest {
                 fileExtension = null,
                 isVlcAvailable = true,
                 streamUrl = "mms://stream.example.com/feed"
+            )
+        )
+        assertEquals(
+            EngineType.VLC,
+            VideoEngineFactory.resolveForVideo(
+                preference = VideoEnginePreference.AUTO,
+                displayName = "RTSP",
+                filePath = null,
+                contentUri = "rtsp://camera.local:554/h264",
+                isVlcAvailable = true
+            )
+        )
+        assertEquals(
+            EngineType.VLC,
+            VideoEngineFactory.resolveForVideo(
+                preference = VideoEnginePreference.AUTO,
+                displayName = "HTTP",
+                filePath = null,
+                contentUri = "http://cdn.example.com/playlist.m3u8",
+                isVlcAvailable = true
             )
         )
         assertEquals(
@@ -194,16 +230,6 @@ class VideoSectionLogicTest {
                 displayName = "DASH",
                 filePath = null,
                 contentUri = "https://cdn.example.com/manifest.mpd",
-                isVlcAvailable = true
-            )
-        )
-        assertEquals(
-            EngineType.EXO,
-            VideoEngineFactory.resolveForVideo(
-                preference = VideoEnginePreference.AUTO,
-                displayName = "RTSP",
-                filePath = null,
-                contentUri = "rtsp://camera.local:554/h264",
                 isVlcAvailable = true
             )
         )

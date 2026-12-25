@@ -129,7 +129,7 @@ class SettingsResetTest {
         videoPrefsRepo.setRememberPlaybackPosition(false)
         videoPrefsRepo.setDeleteDirectlySkipTrash(true)
         videoPrefsRepo.setShowNewBadgeOnFolders(false)
-        videoPrefsRepo.setAllowInsecureHttpStreams(true)
+        videoPrefsRepo.setAllowInsecureStreams(true)
 
         // Active playback shuffle/repeat (separate from settings reset)
         playbackPrefsRepo.setShuffleEnabled(true)

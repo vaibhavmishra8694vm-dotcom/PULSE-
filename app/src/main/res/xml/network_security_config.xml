@@ -2,20 +2,16 @@
 <!--
     Network security configuration for Pulse.
 
-    Cleartext HTTP is BLOCKED BY DEFAULT in application code via UrlValidator and the
-    "Allow insecure (http) streams" Video Setting (default: OFF). No http:// URL can reach
-    ExoPlayer or libVLC unless the user explicitly opts in via Settings.
+    Cleartext traffic is disabled across the base configuration with no domain exceptions.
+    Only system certificate authorities are trusted (never user-installed CAs).
 
-    Because Android's NetworkSecurityConfig cannot be toggled dynamically at runtime for
-    arbitrary user-entered stream hosts, base-config permits cleartext at the OS transport
-    layer so the user's explicit opt-in toggle can work on Android 9+, while keeping system
-    trust anchors only (never trusting user-installed CAs) and enforcing the real block
-    inside UrlValidator and both playback engines before any socket is opened.
+    Remote playback in ExoPlayer is restricted strictly to HTTPS URLs in UrlValidator and
+    engine routing. Insecure protocols (http, rtsp, rtmp, mms, mmsh) are blocked by default
+    and may only be opened by libVLC when the user explicitly enables "Allow insecure streams"
+    in Settings.
 -->
-<network-security-config xmlns:tools="http://schemas.android.com/tools">
-    <base-config
-        cleartextTrafficPermitted="true"
-        tools:ignore="InsecureBaseConfiguration">
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>

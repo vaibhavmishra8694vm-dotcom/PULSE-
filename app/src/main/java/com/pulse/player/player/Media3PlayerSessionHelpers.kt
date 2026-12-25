@@ -7,6 +7,7 @@ import androidx.media3.session.SessionCommand
 import com.pulse.player.R
 import com.pulse.player.domain.model.AppSettings
 import com.pulse.player.domain.model.PlayerState
+import com.pulse.player.security.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -20,14 +21,14 @@ internal fun Media3PlayerController.restoreSessionOnConnectInternal(
     controllerScope.launch {
         if (!hasInitializedSession || controller.mediaItemCount == 0) {
             hasInitializedSession = true
-            runCatching { playbackPreferencesRepository.getPlaybackPreferences() }.getOrNull()?.let { prefs ->
+            runCatchingCancellable { playbackPreferencesRepository.getPlaybackPreferences() }.getOrNull()?.let { prefs ->
                 controller.shuffleModeEnabled = prefs.shuffleEnabled
                 controller.repeatMode = prefs.repeatMode.toMedia3RepeatMode()
             }
         }
 
         settingsPreferencesRepository?.let { repo ->
-            runCatching { repo.getSettings() }.getOrNull()?.let { loaded ->
+            runCatchingCancellable { repo.getSettings() }.getOrNull()?.let { loaded ->
                 latestSettings = loaded
             }
         }
@@ -274,7 +275,7 @@ internal fun Media3PlayerController.triggerAutoplaySimilarTracksIfNeededInternal
     val queuedIds = queueManager.entries.map { it.song.id }.toSet()
 
     controllerScope.launch {
-        val allLibrarySongs = runCatching { repo.observeSongs().first() }.getOrNull().orEmpty()
+        val allLibrarySongs = runCatchingCancellable { repo.observeSongs().first() }.getOrNull().orEmpty()
         if (allLibrarySongs.isEmpty()) return@launch
         val sameArtist = allLibrarySongs.filter {
             it.id !in queuedIds && it.artist.equals(currentSong.artist, ignoreCase = true)

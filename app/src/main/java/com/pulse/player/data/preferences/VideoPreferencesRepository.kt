@@ -60,7 +60,8 @@ data class VideoPreferences(
     val rememberPlaybackPosition: Boolean = true,
     val deleteDirectlySkipTrash: Boolean = false,
     val showNewBadgeOnFolders: Boolean = true,
-    val allowInsecureHttpStreams: Boolean = false
+    val allowInsecureStreams: Boolean = false,
+    val recordPlaybackLog: Boolean = true
 )
 
 interface VideoPreferencesRepository {
@@ -87,7 +88,8 @@ interface VideoPreferencesRepository {
     suspend fun setRememberPlaybackPosition(enabled: Boolean) = Unit
     suspend fun setDeleteDirectlySkipTrash(enabled: Boolean) = Unit
     suspend fun setShowNewBadgeOnFolders(enabled: Boolean) = Unit
-    suspend fun setAllowInsecureHttpStreams(enabled: Boolean) = Unit
+    suspend fun setAllowInsecureStreams(enabled: Boolean) = Unit
+    suspend fun setRecordPlaybackLog(enabled: Boolean) = Unit
     suspend fun resetAllToDefaults() = Unit
 }
 
@@ -121,7 +123,8 @@ class DataStoreVideoPreferencesRepository(
         val REMEMBER_PLAYBACK_POSITION = booleanPreferencesKey("video_remember_playback_position")
         val DELETE_DIRECTLY_SKIP_TRASH = booleanPreferencesKey("video_delete_directly_skip_trash")
         val SHOW_NEW_BADGE_ON_FOLDERS = booleanPreferencesKey("video_show_new_badge_on_folders")
-        val ALLOW_INSECURE_HTTP_STREAMS = booleanPreferencesKey("video_allow_insecure_http_streams")
+        val ALLOW_INSECURE_STREAMS = booleanPreferencesKey("video_allow_insecure_streams")
+        val RECORD_PLAYBACK_LOG = booleanPreferencesKey("video_record_playback_log")
     }
 
     override val videoPreferences: Flow<VideoPreferences> = context.videoPreferencesDataStore.data
@@ -166,7 +169,8 @@ class DataStoreVideoPreferencesRepository(
                 rememberPlaybackPosition = prefs[Keys.REMEMBER_PLAYBACK_POSITION] ?: true,
                 deleteDirectlySkipTrash = prefs[Keys.DELETE_DIRECTLY_SKIP_TRASH] ?: false,
                 showNewBadgeOnFolders = prefs[Keys.SHOW_NEW_BADGE_ON_FOLDERS] ?: true,
-                allowInsecureHttpStreams = prefs[Keys.ALLOW_INSECURE_HTTP_STREAMS] ?: false
+                allowInsecureStreams = prefs[Keys.ALLOW_INSECURE_STREAMS] ?: false,
+                recordPlaybackLog = prefs[Keys.RECORD_PLAYBACK_LOG] ?: true
             )
         }
 
@@ -316,9 +320,15 @@ class DataStoreVideoPreferencesRepository(
         }
     }
 
-    override suspend fun setAllowInsecureHttpStreams(enabled: Boolean) {
+    override suspend fun setAllowInsecureStreams(enabled: Boolean) {
         context.videoPreferencesDataStore.edit { prefs ->
-            prefs[Keys.ALLOW_INSECURE_HTTP_STREAMS] = enabled
+            prefs[Keys.ALLOW_INSECURE_STREAMS] = enabled
+        }
+    }
+
+    override suspend fun setRecordPlaybackLog(enabled: Boolean) {
+        context.videoPreferencesDataStore.edit { prefs ->
+            prefs[Keys.RECORD_PLAYBACK_LOG] = enabled
         }
     }
 
@@ -348,7 +358,8 @@ class DataStoreVideoPreferencesRepository(
             prefs.remove(Keys.REMEMBER_PLAYBACK_POSITION)
             prefs.remove(Keys.DELETE_DIRECTLY_SKIP_TRASH)
             prefs.remove(Keys.SHOW_NEW_BADGE_ON_FOLDERS)
-            prefs.remove(Keys.ALLOW_INSECURE_HTTP_STREAMS)
+            prefs.remove(Keys.ALLOW_INSECURE_STREAMS)
+            prefs.remove(Keys.RECORD_PLAYBACK_LOG)
         }
     }
 }

@@ -16,19 +16,14 @@ sealed interface AudioStreamValidationOutcome {
 
 /**
  * Defense-in-depth URL validation guard enforced before any audio track enters
- * Media3 playback, queue insertion, or queue restoration.
+ * Media3/ExoPlayer playback, queue insertion, or queue restoration.
  *
  * - Local device audio (`song.id >= 0` with `content://` or `file://` URI) passes unchanged.
- * - Online/remote tracks are validated strictly through [UrlValidator] so unsupported schemes,
- *   malformed URLs, missing hosts, embedded credentials, and blocked cleartext HTTP URLs
- *   (when insecure HTTP is disabled) are rejected cleanly before reaching ExoPlayer.
+ * - Any remote URL entering ExoPlayer audio playback is restricted strictly to `https://`.
  */
 object AudioPlaybackUrlGuard {
 
-    fun validateForPlayback(
-        song: Song,
-        allowInsecureHttp: Boolean = false
-    ): AudioStreamValidationOutcome {
+    fun validateForPlayback(song: Song): AudioStreamValidationOutcome {
         val uri = song.contentUri.trim()
         if (uri.isEmpty()) {
             return AudioStreamValidationOutcome.Rejected(StreamUrlValidationError.EMPTY)
@@ -40,7 +35,7 @@ object AudioPlaybackUrlGuard {
 
         val validation = UrlValidator.validate(
             rawInput = uri,
-            allowInsecureHttp = allowInsecureHttp,
+            allowInsecureStreams = false,
             allowEmbeddedCredentials = false
         )
         return when (validation) {
@@ -49,9 +44,7 @@ object AudioPlaybackUrlGuard {
             }
 
             is StreamUrlValidationResult.Valid -> {
-                val allowedScheme = validation.scheme == StreamScheme.HTTPS ||
-                    (allowInsecureHttp && validation.scheme == StreamScheme.HTTP)
-                if (!allowedScheme) {
+                if (validation.scheme != StreamScheme.HTTPS) {
                     AudioStreamValidationOutcome.Rejected(StreamUrlValidationError.UNSUPPORTED_SCHEME)
                 } else {
                     val normalizedSong = if (validation.normalizedUrl == song.contentUri) {
@@ -65,14 +58,11 @@ object AudioPlaybackUrlGuard {
         }
     }
 
-    fun filterPlayableQueue(
-        songs: List<Song>,
-        allowInsecureHttp: Boolean = false
-    ): List<Song> {
+    fun filterPlayableQueue(songs: List<Song>): List<Song> {
         if (songs.isEmpty()) return emptyList()
         val result = ArrayList<Song>(songs.size)
         for (song in songs) {
-            val outcome = validateForPlayback(song, allowInsecureHttp = allowInsecureHttp)
+            val outcome = validateForPlayback(song)
             if (outcome is AudioStreamValidationOutcome.Valid) {
                 result.add(outcome.song)
             }
@@ -82,15 +72,15 @@ object AudioPlaybackUrlGuard {
 
     @StringRes
     fun validationErrorMessageRes(reason: StreamUrlValidationError): Int = when (reason) {
-        StreamUrlValidationError.INSECURE_HTTP_BLOCKED -> R.string.online_stream_http_blocked_error
-        StreamUrlValidationError.UNSUPPORTED_SCHEME -> R.string.online_stream_unsupported_scheme_error
+        StreamUrlValidationError.INSECURE_STREAM_BLOCKED -> R.string.videos_network_error_insecure_blocked
+        StreamUrlValidationError.UNSUPPORTED_SCHEME -> R.string.videos_network_error_unsupported_scheme
         StreamUrlValidationError.MISSING_SCHEME,
         StreamUrlValidationError.MISSING_HOST,
         StreamUrlValidationError.MALFORMED_URL,
         StreamUrlValidationError.CONTAINS_WHITESPACE,
         StreamUrlValidationError.TOO_LONG,
-        StreamUrlValidationError.EMPTY -> R.string.online_stream_malformed_error
-        StreamUrlValidationError.EMBEDDED_CREDENTIALS -> R.string.online_stream_invalid_error
+        StreamUrlValidationError.EMPTY -> R.string.videos_network_error_malformed
+        StreamUrlValidationError.EMBEDDED_CREDENTIALS -> R.string.videos_network_error_credentials
     }
 }
 

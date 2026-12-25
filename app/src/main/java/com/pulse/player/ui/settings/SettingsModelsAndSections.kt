@@ -31,7 +31,6 @@ import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -45,8 +44,6 @@ import com.pulse.player.data.preferences.VideoPreferences
 import com.pulse.player.domain.model.AppSettings
 import com.pulse.player.domain.model.AppThemeMode
 import com.pulse.player.domain.model.HiddenFolderItem
-import com.pulse.player.domain.model.OnlineAudioSource
-import com.pulse.player.domain.model.OnlineProviderConfigState
 import com.pulse.player.domain.model.SubtitleBackgroundOption
 import com.pulse.player.domain.model.SubtitleColorOption
 import com.pulse.player.domain.model.VideoDecoderMode
@@ -96,7 +93,7 @@ internal fun buildVideoSettingsGroup(
     onToggleVideoDecoderMode: () -> Unit,
     onSetVideoAutoPlayNext: (Boolean) -> Unit,
     onSetVideoRememberPlaybackPosition: (Boolean) -> Unit,
-    onSetVideoAllowInsecureHttpStreams: (Boolean) -> Unit,
+    onSetVideoAllowInsecureStreams: (Boolean) -> Unit,
     onShowClearVideoResumeDialog: () -> Unit,
     onShowVideoAspectDialog: () -> Unit,
     onShowVideoOrientationDialog: () -> Unit,
@@ -169,13 +166,13 @@ internal fun buildVideoSettingsGroup(
                         onCheckedChange = onSetVideoRememberPlaybackPosition
                     ),
                     SettingRowSpec(
-                        id = "video_allow_insecure_http",
-                        title = stringResource(R.string.settings_video_allow_http_title),
-                        subtitle = stringResource(R.string.settings_video_allow_http_subtitle),
+                        id = "video_allow_insecure_streams",
+                        title = stringResource(R.string.settings_video_allow_insecure_streams_title),
+                        subtitle = stringResource(R.string.settings_video_allow_insecure_streams_subtitle),
                         icon = Icons.Rounded.LockOpen,
-                        iconTint = if (videoPreferences.allowInsecureHttpStreams) errorColor else neutralIconColor,
-                        checked = videoPreferences.allowInsecureHttpStreams,
-                        onCheckedChange = onSetVideoAllowInsecureHttpStreams
+                        iconTint = if (videoPreferences.allowInsecureStreams) errorColor else neutralIconColor,
+                        checked = videoPreferences.allowInsecureStreams,
+                        onCheckedChange = onSetVideoAllowInsecureStreams
                     ),
                     SettingRowSpec(
                         id = "video_clear_resume",
@@ -373,18 +370,9 @@ internal fun buildAllSettingsGroups(
     onShowLicensesDialog: () -> Unit,
     hasCrashNote: Boolean = false,
     onShowCrashDetailsDialog: () -> Unit = {},
-    onlineProviderConfigs: Map<OnlineAudioSource, OnlineProviderConfigState> = defaultOnlineProviderConfigs(),
-    onOpenConnectApi: () -> Unit = {}
+    recordPlaybackLog: Boolean = true,
+    onShowPlaybackLogDialog: () -> Unit = {}
 ): List<SettingGroupSpec> {
-    val jioSaavnReady = onlineProviderConfigs[OnlineAudioSource.JIOSAAVN]?.isReadyForRequests == true
-    val jamendoReady = onlineProviderConfigs[OnlineAudioSource.JAMENDO]?.isReadyForRequests == true
-    val anyOnlineProviderReady = jioSaavnReady || jamendoReady
-    val connectApiSubtitleRes = when {
-        jioSaavnReady && jamendoReady -> R.string.settings_connect_api_subtitle_all_ready
-        jioSaavnReady -> R.string.settings_connect_api_subtitle_jiosaavn_ready
-        jamendoReady -> R.string.settings_connect_api_subtitle_jamendo_ready
-        else -> R.string.settings_connect_api_subtitle_setup
-    }
     return listOf(
         SettingGroupSpec(
             title = stringResource(R.string.settings_group_appearance),
@@ -552,19 +540,6 @@ internal fun buildAllSettingsGroups(
             )
         ),
         SettingGroupSpec(
-            title = stringResource(R.string.settings_group_online_music),
-            rows = listOf(
-                SettingRowSpec(
-                    id = "connect_api",
-                    title = stringResource(R.string.settings_connect_api_title),
-                    subtitle = stringResource(connectApiSubtitleRes),
-                    icon = Icons.Rounded.VpnKey,
-                    iconTint = if (anyOnlineProviderReady) primaryColor else neutralIconColor,
-                    onClick = onOpenConnectApi
-                )
-            )
-        ),
-        SettingGroupSpec(
             title = stringResource(R.string.settings_group_privacy),
             rows = listOf(
                 SettingRowSpec(
@@ -644,6 +619,20 @@ internal fun buildAllSettingsGroups(
                     icon = Icons.Rounded.BugReport,
                     iconTint = if (hasCrashNote) primaryColor else neutralIconColor,
                     onClick = onShowCrashDetailsDialog
+                ),
+                SettingRowSpec(
+                    id = "playback_log",
+                    title = stringResource(R.string.settings_about_playback_log_title),
+                    subtitle = stringResource(
+                        if (recordPlaybackLog) {
+                            R.string.settings_about_playback_log_subtitle_on
+                        } else {
+                            R.string.settings_about_playback_log_subtitle_off
+                        }
+                    ),
+                    icon = Icons.Rounded.History,
+                    iconTint = if (recordPlaybackLog) primaryColor else neutralIconColor,
+                    onClick = onShowPlaybackLogDialog
                 )
             )
         )

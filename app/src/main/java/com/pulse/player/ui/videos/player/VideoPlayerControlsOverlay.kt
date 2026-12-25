@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.SkipNext
@@ -79,6 +80,7 @@ import com.pulse.player.ui.theme.PulseTheme
 fun VideoPlayerControlsOverlay(
     fileName: String,
     isPlaying: Boolean,
+    isEnded: Boolean = false,
     isBuffering: Boolean,
     positionMsProvider: () -> Long,
     durationMsProvider: () -> Long,
@@ -423,14 +425,17 @@ fun VideoPlayerControlsOverlay(
                             contentAlignment = Alignment.Center
                         ) {
                             ShadowedVideoIcon(
-                                imageVector = if (isPlaying) {
-                                    Icons.Rounded.Pause
-                                } else {
-                                    Icons.Rounded.PlayArrow
+                                imageVector = when {
+                                    isPlaying -> Icons.Rounded.Pause
+                                    isEnded -> Icons.Rounded.Replay
+                                    else -> Icons.Rounded.PlayArrow
                                 },
                                 contentDescription = stringResource(
-                                    if (isPlaying) R.string.video_player_pause_desc
-                                    else R.string.video_player_play_desc
+                                    when {
+                                        isPlaying -> R.string.video_player_pause_desc
+                                        isEnded -> R.string.video_player_replay_desc
+                                        else -> R.string.video_player_play_desc
+                                    }
                                 ),
                                 tint = Color.White,
                                 modifier = Modifier.size(38.dp)

@@ -26,11 +26,14 @@ import com.pulse.player.domain.model.VideoSubtitleTrackOption
 import com.pulse.player.domain.model.VideoTrackPrefs
 import com.pulse.player.domain.model.computePositionToPersistMs
 import com.pulse.player.domain.model.formatVideoTimestamp
+import com.pulse.player.domain.model.isHttpsStreamUrl
 import com.pulse.player.domain.model.isNetworkStream
 import com.pulse.player.domain.model.nextAbRepeatState
 import com.pulse.player.domain.model.selectNextVideoIndex
 import com.pulse.player.player.BackgroundVideoHandoff
 import com.pulse.player.player.VideoBackgroundSessionBridge
+import com.pulse.player.security.LocalPlaybackLog
+import com.pulse.player.security.runCatchingCancellable
 import com.pulse.player.ui.videos.player.engine.EngineType
 import com.pulse.player.ui.videos.player.engine.VideoEngineFactory
 import kotlinx.coroutines.CoroutineScope
@@ -58,7 +61,7 @@ internal fun VideoPlayerState.persistTrackPrefsNow() {
     val saveCallback = onSaveTrackPrefs
     persistScope.launch {
         withContext(NonCancellable) {
-            runCatching { saveCallback(prefs) }
+            runCatchingCancellable { saveCallback(prefs) }
         }
     }
 }
@@ -84,9 +87,22 @@ internal fun VideoPlayerState.switchEngine(
     targetType: EngineType,
     preservePosition: Boolean = true,
     showSwitchedToast: Boolean = false,
-    isManualSwitch: Boolean = false
+    isManualSwitch: Boolean = false,
+    explicitPositionMs: Long? = null
 ) {
     if (targetType == activeEngineType) return
+    if (targetType == EngineType.EXO &&
+        currentVideo?.isNetworkStream() == true &&
+        !isHttpsStreamUrl(currentVideo?.contentUri)
+    ) {
+        if (isManualSwitch) {
+            coroutineScope.launch {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                snackbarHostState.showSnackbar(context.getString(R.string.videos_network_error_vlc_required))
+            }
+        }
+        return
+    }
     if (targetType == EngineType.VLC && !VideoEngineFactory.isEngineAvailable(EngineType.VLC)) {
         if (isManualSwitch) {
             coroutineScope.launch {
@@ -98,11 +114,27 @@ internal fun VideoPlayerState.switchEngine(
     }
     val enginePos = engine.currentPositionMs
     val preservedPos = if (preservePosition) {
-        (if (enginePos > 0L) enginePos else positionMs).coerceAtLeast(0L)
+        (explicitPositionMs
+            ?: if (lastKnownGoodPositionMs > 0L && enginePos <= 0L) lastKnownGoodPositionMs
+            else if (enginePos > 0L) enginePos else positionMs).coerceAtLeast(0L)
     } else {
         0L
     }
-    val shouldPlay = engine.isPlaying || engine.playWhenReady
+    val shouldPlay = explicitPositionMs != null || engine.isPlaying || engine.playWhenReady
+
+    val prevType = activeEngineType
+    LocalPlaybackLog.record(
+        context = context,
+        engine = targetType.name,
+        event = "engine-switch",
+        positionMs = preservedPos,
+        durationMs = durationMs,
+        extension = LocalPlaybackLog.extractSafeExtension(currentVideo?.contentUri?.let(Uri::parse))
+    )
+    errorRecoveryPolicy.recordEngineSwitch(prevType)
+    terminalErrorReason = null
+    terminalErrorVideoTitle = null
+    isEnded = false
 
     replaceEngineInstance(targetType)
     pendingReloadPosMs = preservedPos
@@ -155,7 +187,7 @@ internal fun VideoPlayerState.saveCurrentProgressNow(explicitVideoId: Long? = nu
     val saveCallback = onSaveWatchProgress
     persistScope.launch {
         withContext(NonCancellable) {
-            runCatching { saveCallback(vid, toPersist) }
+            runCatchingCancellable { saveCallback(vid, toPersist) }
         }
     }
 }
@@ -163,6 +195,9 @@ internal fun VideoPlayerState.saveCurrentProgressNow(explicitVideoId: Long? = nu
 internal fun VideoPlayerState.retryCurrentStream() {
     streamErrorMessage = null
     isStreamOfflineError = false
+    terminalErrorReason = null
+    terminalErrorVideoTitle = null
+    errorRecoveryPolicy.reset()
     if (!isDeviceOnline(context)) {
         isStreamOfflineError = true
         isBuffering = false
@@ -174,6 +209,78 @@ internal fun VideoPlayerState.retryCurrentStream() {
     pendingReloadPosMs = 0L
     pendingReloadPlayWhenReady = true
     mediaReloadNonce++
+}
+
+internal fun VideoPlayerState.canTryOtherEngineAfterError(): Boolean {
+    val target = activeEngineType.other()
+    if (target == EngineType.VLC && !VideoEngineFactory.isEngineAvailable(EngineType.VLC)) {
+        return false
+    }
+    if (target == EngineType.EXO &&
+        currentVideo?.isNetworkStream() == true &&
+        !isHttpsStreamUrl(currentVideo?.contentUri)
+    ) {
+        return false
+    }
+    return true
+}
+
+internal fun VideoPlayerState.retryAfterTerminalError() {
+    retryJob?.cancel()
+    retryJob = null
+    val video = currentVideo ?: return
+    val resumePos = lastKnownGoodPositionMs.coerceAtLeast(0L)
+    failedVideoIds = failedVideoIds - video.id
+    errorRecoveryPolicy.reset()
+    attemptedEnginesForCurrentVideo = setOf(activeEngineType)
+    terminalErrorReason = null
+    terminalErrorVideoTitle = null
+    isEnded = false
+    isBuffering = true
+    LocalPlaybackLog.record(
+        context = context,
+        engine = activeEngineType.name,
+        event = "retry",
+        positionMs = resumePos,
+        durationMs = durationMs,
+        extension = LocalPlaybackLog.extractSafeExtension(video.contentUri.let(Uri::parse))
+    )
+    pendingReloadPosMs = resumePos
+    pendingReloadPlayWhenReady = true
+    mediaReloadNonce++
+}
+
+internal fun VideoPlayerState.tryOtherEngineAfterTerminalError() {
+    retryJob?.cancel()
+    retryJob = null
+    if (!canTryOtherEngineAfterError()) return
+    val video = currentVideo
+    if (video != null) {
+        failedVideoIds = failedVideoIds - video.id
+    }
+    val target = activeEngineType.other()
+    val resumePos = lastKnownGoodPositionMs.coerceAtLeast(0L)
+    terminalErrorReason = null
+    terminalErrorVideoTitle = null
+    isEnded = false
+    isBuffering = true
+    switchEngine(
+        targetType = target,
+        preservePosition = true,
+        showSwitchedToast = true,
+        isManualSwitch = true,
+        explicitPositionMs = resumePos
+    )
+}
+
+internal fun VideoPlayerState.skipAfterTerminalError() {
+    val nextIdx = findNextNonFailedIndex(
+        currentIndex = currentIndex,
+        queue = queue,
+        failedIds = failedVideoIds,
+        repeatMode = repeatMode
+    ) ?: return
+    navigateToIndex(nextIdx)
 }
 
 internal fun VideoPlayerState.handleAbRepeatClick() {
@@ -300,7 +407,7 @@ internal fun VideoPlayerState.handleBackgroundPlay() {
                 repeatMode = repeatMode,
                 playWhenReady = wasPlaying,
                 engineType = activeEngineType,
-                allowInsecureHttpStreams = videoPreferences.allowInsecureHttpStreams
+                allowInsecureStreams = videoPreferences.allowInsecureStreams
             )
         )
         if (started) {

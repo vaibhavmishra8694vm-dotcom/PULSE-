@@ -8,7 +8,7 @@ import com.pulse.player.domain.model.VideoAspectRatioMode
 import com.pulse.player.domain.model.VideoAudioTrackOption
 import com.pulse.player.domain.model.VideoDecoderMode
 import com.pulse.player.domain.model.VideoSubtitleTrackOption
-import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
 enum class VideoPlaybackState {
@@ -79,7 +79,7 @@ sealed interface VideoEngineEvent {
 interface VideoEngine {
     val engineType: EngineType
     val state: StateFlow<VideoEngineState>
-    val events: SharedFlow<VideoEngineEvent>
+    val events: Flow<VideoEngineEvent>
 
     val currentPositionMs: Long
     val durationMs: Long
@@ -99,7 +99,7 @@ interface VideoEngine {
         playWhenReady: Boolean = true,
         mediaId: String? = null,
         allowNetworkStream: Boolean = false,
-        allowInsecureHttp: Boolean = false
+        allowInsecureStreams: Boolean = false
     )
 
     fun play()
@@ -107,6 +107,15 @@ interface VideoEngine {
     fun stop()
     fun release()
     fun seekTo(positionMs: Long)
+
+    /**
+     * Restarts the current media cleanly from position 0.
+     * Engines override this to guarantee no duplicate prepares (VLC) or timeline reset issues (Exo).
+     */
+    fun restartFromStart() {
+        seekTo(0L)
+        play()
+    }
 
     /**
      * Enables or disables fastest keyframe/position seeking mode for smooth scrubbing/rewind,

@@ -176,10 +176,7 @@ class Media3PlayerController(
             val hasNext = (controller?.hasNextMediaItem() == true) &&
                 (controller.mediaItemCount > 1) &&
                 !isRepeatOne
-            val isStreamFailure = (currentSong?.id ?: 0L) < 0L || isNetworkStreamError(error)
             val message = when {
-                isStreamFailure && hasNext -> appContext.getString(R.string.playback_error_stream_skip, failedTitle)
-                isStreamFailure -> appContext.getString(R.string.playback_error_stream_failed, failedTitle)
                 hasNext -> appContext.getString(R.string.playback_error_skip, failedTitle)
                 else -> appContext.getString(R.string.playback_error_generic, failedTitle)
             }
@@ -692,16 +689,5 @@ class Media3PlayerController(
     private fun reportValidationError(reason: com.pulse.player.domain.model.StreamUrlValidationError) {
         val message = appContext.getString(AudioPlaybackUrlGuard.validationErrorMessageRes(reason))
         playerStateFlow.update { it.copy(errorMessage = message, isBuffering = false) }
-    }
-
-    private fun isNetworkStreamError(error: PlaybackException): Boolean {
-        return when (error.errorCode) {
-            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
-            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
-            PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
-            PlaybackException.ERROR_CODE_IO_CLEARTEXT_NOT_PERMITTED,
-            PlaybackException.ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE -> true
-            else -> false
-        }
     }
 }

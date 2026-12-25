@@ -16,10 +16,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.Collections
 
 internal const val SCRUB_PREVIEW_DEBOUNCE_MS = 80L
 internal const val SCRUB_PREVIEW_MIN_DECODE_INTERVAL_MS = 55L
+internal const val SCRUB_UNSUPPORTED_TTL_MS = 5L * 60L * 1000L
+internal const val SCRUB_UNSUPPORTED_MAX_KEYS = 200
 private const val SCRUB_PREVIEW_CACHE_MAX_KB = 6 * 1024 // 6 MB bounded bitmap cache
 private const val SCRUB_PREVIEW_MAX_DECODE_WIDTH_PX = 320
 private const val SCRUB_PREVIEW_MAX_DECODE_HEIGHT_PX = 220
@@ -109,6 +110,64 @@ internal fun isLocalScrubPreviewSupported(
  * because MediaMetadataRetriever is not thread-safe. Cached frames can be read synchronously via
  * [getCachedFrame] for zero-latency re-scrubbing.
  */
+/**
+ * Bounded, expiring set of source keys that previously failed [MediaMetadataRetriever] open.
+ * Automatically expires entries after [ttlMs] (default 5 minutes) and evicts the oldest
+ * entries once [maxEntries] (default 200) is exceeded.
+ */
+internal class ExpiringKeyCache(
+    private val ttlMs: Long = SCRUB_UNSUPPORTED_TTL_MS,
+    private val maxEntries: Int = SCRUB_UNSUPPORTED_MAX_KEYS,
+    private val clockMs: () -> Long = { System.currentTimeMillis() }
+) {
+    private val entries = LinkedHashMap<String, Long>()
+
+    @Synchronized
+    fun add(key: String) {
+        val now = clockMs()
+        pruneExpiredLocked(now)
+        entries.remove(key)
+        entries[key] = now
+        while (entries.size > maxEntries) {
+            val eldest = entries.entries.iterator()
+            if (eldest.hasNext()) {
+                eldest.next()
+                eldest.remove()
+            } else {
+                break
+            }
+        }
+    }
+
+    @Synchronized
+    operator fun contains(key: String): Boolean {
+        val now = clockMs()
+        pruneExpiredLocked(now)
+        return entries.containsKey(key)
+    }
+
+    @Synchronized
+    fun size(): Int {
+        pruneExpiredLocked(clockMs())
+        return entries.size
+    }
+
+    @Synchronized
+    fun clear() {
+        entries.clear()
+    }
+
+    private fun pruneExpiredLocked(nowMs: Long) {
+        val iter = entries.entries.iterator()
+        while (iter.hasNext()) {
+            val entry = iter.next()
+            if (nowMs - entry.value >= ttlMs) {
+                iter.remove()
+            }
+        }
+    }
+}
+
 class VideoScrubPreviewLoader(context: Context) {
 
     private val appContext: Context = context.applicationContext
@@ -120,8 +179,7 @@ class VideoScrubPreviewLoader(context: Context) {
     private var activeSourceKey: String? = null
     private var retriever: MediaMetadataRetriever? = null
 
-    private val unsupportedSourceKeys: MutableSet<String> =
-        Collections.synchronizedSet(mutableSetOf())
+    private val unsupportedSourceKeys = ExpiringKeyCache()
 
     private val bitmapCache = object : LruCache<String, Bitmap>(SCRUB_PREVIEW_CACHE_MAX_KB) {
         override fun sizeOf(key: String, value: Bitmap): Int {

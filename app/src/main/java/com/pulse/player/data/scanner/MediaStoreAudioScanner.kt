@@ -7,6 +7,8 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import com.pulse.player.domain.model.Song
+import com.pulse.player.security.runCatchingCancellable
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -119,7 +121,7 @@ class MediaStoreAudioScanner(
 
         var scannedSongs: MutableList<Song> = mutableListOf()
 
-        runCatching {
+        runCatchingCancellable {
             contentResolver.query(
                 collectionUri,
                 projectionList.toTypedArray(),
@@ -276,7 +278,7 @@ class MediaStoreAudioScanner(
         }
 
         val folderCounts = LinkedHashMap<String, Int>()
-        runCatching {
+        runCatchingCancellable {
             contentResolver.query(
                 collectionUri,
                 projectionList.toTypedArray(),
@@ -343,6 +345,8 @@ class MediaStoreAudioScanner(
                     bitrateBps = song.bitrateBps ?: retrievedBitrate,
                     mimeType = song.mimeType ?: retrievedMime
                 )
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
                 song
             } finally {

@@ -8,6 +8,7 @@ import android.provider.MediaStore
 import com.pulse.player.domain.model.TrashedVideoItem
 import com.pulse.player.domain.model.Video
 import com.pulse.player.domain.model.calculateTrashDaysLeft
+import com.pulse.player.security.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -120,7 +121,7 @@ class MediaStoreVideoScanner(
             )
         }
 
-        runCatching {
+        runCatchingCancellable {
             contentResolver.query(
                 collectionUri,
                 projection,

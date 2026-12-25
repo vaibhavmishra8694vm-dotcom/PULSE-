@@ -7,12 +7,12 @@ An offline-first local music and video player for Android built with Kotlin, Jet
 - **Offline Music & Video Library**: Scans local audio and video files via `MediaStore` with debounced `ContentObserver` sync, pull-to-refresh, folder browsing, search, and partial media permission support on Android 14+.
 - **Hybrid Video Engine (ExoPlayer + libVLC)**: Uses Media3 ExoPlayer by default for hardware-accelerated playback and automatically falls back to `libVLC` for containers, codecs, or streams ExoPlayer cannot decode (with manual engine override in Settings and the player). Includes PiP, background audio mode, gesture controls, subtitle/audio tracks, speed & A-B repeat, and video trash/recycle bin.
 - **Music Playback & Audio Tools**: Foreground `MediaSessionService` with notification/lock-screen controls, headset/Bluetooth media keys, audio focus ducking, pause on unplug, queue/position restoration without auto-play, 5-band Equalizer + Bass Boost, crossfade/gapless playback, playlists, favorites, and sleep timer.
-- **Network Streams (User-Entered URLs Only)**: The app stays offline by default and only opens network connections for stream URLs explicitly entered by the user (HTTPS, RTSP, RTMP, MMS; optional cleartext HTTP opt-in in Settings).
+- **Network Streams (User-Entered URLs Only)**: Pulse is completely offline by default with no online music catalog, background network calls, or API keys. It only opens network connections for stream URLs explicitly entered by the user in the **Videos** tab (`https://` and `rtmps://` by default; unencrypted `http`, `rtsp`, `rtmp`, `mms`, and `mmsh` require explicitly enabling **Allow insecure streams** in Settings and always play through `libVLC`).
 
 ## Tech Stack
 
 - **Language & UI**: Kotlin, Jetpack Compose, Material Design 3, Edge-to-Edge, `core-splashscreen`
-- **Playback**: AndroidX Media3 (`ExoPlayer`, HLS/DASH/RTSP, `MediaSessionService`), `libvlc-all`, Android `Equalizer` & `BassBoost`
+- **Playback**: AndroidX Media3 (`ExoPlayer`, HLS/DASH, `MediaSessionService`), `libvlc-all`, Android `Equalizer` & `BassBoost`
 - **Persistence**: Room (versioned migrations) & Jetpack DataStore Preferences
 - **Imaging & Color**: Coil (`coil-compose`, `coil-video`) & AndroidX Palette
 - **Testing**: JUnit4, `kotlinx-coroutines-test`, Robolectric
@@ -24,15 +24,11 @@ An offline-first local music and video player for Android built with Kotlin, Jet
 - `FOREGROUND_SERVICE` & `FOREGROUND_SERVICE_MEDIA_PLAYBACK` — background audio and video playback
 - `POST_NOTIFICATIONS` (Android 13+) — playback controls notification (playback still works if denied)
 - `WAKE_LOCK` — prevent CPU sleep during background playback
-- `INTERNET` & `ACCESS_NETWORK_STATE` — used for passive connectivity detection, user-entered network stream URLs, and user-initiated online catalog requests (JioSaavn & Jamendo)
+- `INTERNET` & `ACCESS_NETWORK_STATE` — used only for connectivity checks and user-entered network stream URLs in the **Videos** tab
 
-## Online Music APIs (Connect API)
+## Security Posture
 
-Pulse supports **JioSaavn** (via your self-hosted `sumitkolhe/jiosaavn-api` / `saavn.dev`-compatible HTTPS endpoint) and **Jamendo** (`https://api.jamendo.com/v3.0`). No personal API keys or private endpoints are committed to the repository:
-
-- **JioSaavn**: Open **Settings → Connect API**, tap **Add Base URL** on the JioSaavn card, enter your self-hosted HTTPS wrapper URL (e.g., `https://your-jiosaavn-api.vercel.app`), tap **Test** to verify connectivity, and tap **Save**. Streams the highest available bitrate (preferring `320kbps`, falling back to `160kbps`/`96kbps`).
-- **Jamendo**: Requires a free Jamendo Client ID. Open **Settings → Connect API**, tap **Get API Key** (`https://devportal.jamendo.com/`), then tap **Add API Key** to save it encrypted on-device with Android Keystore.
-- Optional build-time defaults can also be supplied via Gradle properties or environment variables (`JIOSAAVN_BASE_URL`, `JAMENDO_CLIENT_ID`); user-saved settings in **Connect API** always take precedence.
+See [SECURITY.md](SECURITY.md) for details on offline-by-default behavior, cleartext blocking, network stream validation, backup settings, and exported Android components.
 
 ## Build & CI
 

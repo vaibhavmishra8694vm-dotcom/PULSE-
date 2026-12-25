@@ -7,13 +7,19 @@ import coil.ImageLoaderFactory
 import coil.decode.VideoFrameDecoder
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import com.pulse.player.data.preferences.LegacyOnlineCredentialCleanup
 import com.pulse.player.di.AppContainer
 import com.pulse.player.di.DefaultAppContainer
 import com.pulse.player.security.LocalCrashReporter
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class PulsePlayerApp : Application(), ImageLoaderFactory {
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val container: AppContainer by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         DefaultAppContainer(this)
@@ -24,6 +30,10 @@ class PulsePlayerApp : Application(), ImageLoaderFactory {
         LocalCrashReporter.install(this)
         if (BuildConfig.DEBUG) {
             enableDebugStrictMode()
+        }
+        val appContext = applicationContext
+        appScope.launch {
+            LegacyOnlineCredentialCleanup.runOnceIfNeeded(appContext)
         }
     }
 

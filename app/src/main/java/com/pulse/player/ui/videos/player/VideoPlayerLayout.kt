@@ -184,6 +184,7 @@ internal fun VideoPlayerLayout(
             VideoPlayerControlsOverlay(
                 fileName = state.currentVideo?.displayName?.ifBlank { state.currentVideo?.title.orEmpty() } ?: "",
                 isPlaying = state.isPlaying,
+                isEnded = state.isEnded,
                 isBuffering = state.isBuffering,
                 positionMsProvider = { state.positionMs },
                 durationMsProvider = { state.durationMs },
@@ -260,6 +261,21 @@ internal fun VideoPlayerLayout(
                     detailMessage = state.streamErrorMessage,
                     onRetry = state::retryCurrentStream,
                     onBack = state.onBack
+                )
+            } else if (state.terminalErrorReason != null) {
+                val hasNextVideo = findNextNonFailedIndex(
+                    currentIndex = state.currentIndex,
+                    queue = state.queue,
+                    failedIds = state.failedVideoIds,
+                    repeatMode = state.repeatMode
+                ) != null
+                PlaybackErrorOverlay(
+                    reason = state.terminalErrorReason!!,
+                    canTryOtherEngine = state.canTryOtherEngineAfterError(),
+                    hasNextVideo = hasNextVideo,
+                    onRetry = state::retryAfterTerminalError,
+                    onTryOtherEngine = state::tryOtherEngineAfterTerminalError,
+                    onSkip = state::skipAfterTerminalError
                 )
             }
 
@@ -640,3 +656,110 @@ private fun NetworkStreamErrorOverlay(
         }
     }
 }
+
+@Composable
+private fun PlaybackErrorOverlay(
+    reason: PlaybackErrorReason,
+    canTryOtherEngine: Boolean,
+    hasNextVideo: Boolean,
+    onRetry: () -> Unit,
+    onTryOtherEngine: () -> Unit,
+    onSkip: () -> Unit
+) {
+    val reasonMessageRes = when (reason) {
+        PlaybackErrorReason.UNSUPPORTED_FORMAT -> R.string.video_error_reason_unsupported_format
+        PlaybackErrorReason.DAMAGED_OR_INCOMPLETE -> R.string.video_error_reason_damaged_file
+        PlaybackErrorReason.FILE_MISSING -> R.string.video_error_reason_file_missing
+        PlaybackErrorReason.PERMISSION_LOST -> R.string.video_error_reason_permission_lost
+        PlaybackErrorReason.NETWORK_ERROR -> R.string.video_error_reason_network
+        PlaybackErrorReason.UNKNOWN -> R.string.video_error_reason_unknown
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.82f))
+            .padding(horizontal = 28.dp)
+            .testTag("video_player_terminal_error_overlay"),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier.widthIn(max = 420.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.ErrorOutline,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error,
+                modifier = Modifier.size(48.dp)
+            )
+            Text(
+                text = stringResource(R.string.video_error_title),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = stringResource(reasonMessageRes),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(alpha = 0.82f),
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Button(
+                    onClick = onRetry,
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("video_player_try_again_button")
+                ) {
+                    Text(
+                        text = stringResource(R.string.video_error_try_again),
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                if (canTryOtherEngine) {
+                    OutlinedButton(
+                        onClick = onTryOtherEngine,
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("video_player_try_other_engine_button")
+                    ) {
+                        Text(
+                            text = stringResource(R.string.video_error_try_other_engine),
+                            color = Color.White,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+                if (hasNextVideo) {
+                    OutlinedButton(
+                        onClick = onSkip,
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("video_player_skip_button")
+                    ) {
+                        Text(
+                            text = stringResource(R.string.video_error_skip),
+                            color = Color.White,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
