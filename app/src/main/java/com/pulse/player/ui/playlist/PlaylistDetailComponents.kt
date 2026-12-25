@@ -256,18 +256,7 @@ internal fun PlaylistSongRow(
 
     var menuExpanded by remember { mutableStateOf(false) }
 
-    val dismissState = rememberSwipeToDismissBoxState(
-        confirmValueChange = { targetValue ->
-            if (targetValue == SwipeToDismissBoxValue.StartToEnd ||
-                targetValue == SwipeToDismissBoxValue.EndToStart
-            ) {
-                latestOnRemove()
-                true
-            } else {
-                false
-            }
-        }
-    )
+    val dismissState = rememberSwipeToDismissBoxState()
 
     val rowModifier = modifier
         .zIndex(if (isDragging) 2f else 0f)
@@ -279,6 +268,13 @@ internal fun PlaylistSongRow(
 
     SwipeToDismissBox(
         state = dismissState,
+        onDismiss = { direction ->
+            if (direction == SwipeToDismissBoxValue.StartToEnd ||
+                direction == SwipeToDismissBoxValue.EndToStart
+            ) {
+                latestOnRemove()
+            }
+        },
         gesturesEnabled = gesturesEnabledForSwipe,
         modifier = rowModifier,
         backgroundContent = {

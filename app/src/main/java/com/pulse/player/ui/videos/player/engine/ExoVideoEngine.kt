@@ -2,29 +2,18 @@ package com.pulse.player.ui.videos.player.engine
 
 import android.content.Context
 import android.net.Uri
-import android.os.Build
-import android.util.TypedValue
 import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.OptIn
-import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
-import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
-import androidx.media3.exoplayer.audio.AudioSink
-import androidx.media3.exoplayer.audio.DefaultAudioSink
-import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
-import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
-import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
 import com.pulse.player.domain.model.SubtitleStyleSettings
@@ -52,7 +41,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.lang.ref.WeakReference
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /**
  * Media3 ExoPlayer implementation of [VideoEngine].
@@ -80,7 +68,7 @@ class ExoVideoEngine(
     private var audioDelayProcessor: AudioDelayProcessor = AudioDelayProcessor().apply {
         delayMs = initialAudioDelayMs
     }
-    private var exoPlayer: ExoPlayer = buildExoPlayer(initialDecoderMode, audioDelayProcessor)
+    private var exoPlayer: ExoPlayer = ExoVideoEngineHelpers.buildExoPlayer(appContext, initialDecoderMode, audioDelayProcessor)
 
     private var attachedViewRef: WeakReference<PlayerView>? = null
     private var prepareJob: Job? = null
@@ -116,7 +104,7 @@ class ExoVideoEngine(
         VideoEngineState(
             decoderMode = initialDecoderMode,
             audioDelayMs = initialAudioDelayMs.coerceIn(-3_000L, 3_000L),
-            audioSessionId = normalizeAudioSessionId(exoPlayer.audioSessionId)
+            audioSessionId = ExoVideoEngineHelpers.normalizeAudioSessionId(exoPlayer.audioSessionId)
         )
     )
     override val state: StateFlow<VideoEngineState> = _state.asStateFlow()
@@ -157,11 +145,11 @@ class ExoVideoEngine(
         get() = _state.value.videoSize
 
     override val audioSessionId: Int?
-        get() = if (released) null else normalizeAudioSessionId(runCatching { exoPlayer.audioSessionId }.getOrDefault(C.AUDIO_SESSION_ID_UNSET))
+        get() = if (released) null else ExoVideoEngineHelpers.normalizeAudioSessionId(runCatching { exoPlayer.audioSessionId }.getOrDefault(C.AUDIO_SESSION_ID_UNSET))
 
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(playing: Boolean) {
-            val mappedState = mapExoState(exoPlayer.playbackState)
+            val mappedState = ExoVideoEngineHelpers.mapExoState(exoPlayer.playbackState)
             _state.update {
                 it.copy(
                     isPlaying = playing,
@@ -174,7 +162,7 @@ class ExoVideoEngine(
         }
 
         override fun onAudioSessionIdChanged(audioSessionId: Int) {
-            _state.update { it.copy(audioSessionId = normalizeAudioSessionId(audioSessionId)) }
+            _state.update { it.copy(audioSessionId = ExoVideoEngineHelpers.normalizeAudioSessionId(audioSessionId)) }
         }
 
         override fun onTracksChanged(tracks: Tracks) {
@@ -182,7 +170,13 @@ class ExoVideoEngine(
             val extractedSubs = ExoTrackHelper.extractSubtitleTracks(tracks)
             ExoTrackHelper.applyAudioTrackSelection(exoPlayer, selectedAudioKeyValue)
             ExoTrackHelper.applySubtitleTrackSelection(exoPlayer, subtitleDisabledValue, selectedSubtitleKeyValue)
-            extractMediaMetaFromTracks(tracks)
+            val (container, codec) = ExoVideoEngineHelpers.extractMediaMetaFromTracks(
+                tracks = tracks,
+                currentContainer = lastContainerName,
+                currentCodec = lastCodecName
+            )
+            lastContainerName = container
+            lastCodecName = codec
             _state.update {
                 it.copy(
                     audioTracks = extractedAudio,
@@ -215,11 +209,11 @@ class ExoVideoEngine(
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
-            val mapped = mapExoState(playbackState)
+            val mapped = ExoVideoEngineHelpers.mapExoState(playbackState)
             val rawDur = exoPlayer.duration
             val dur = rawDur.takeIf { it > 0L && it != C.TIME_UNSET } ?: _state.value.durationMs
             val seekable = exoPlayer.isCurrentMediaItemSeekable
-            val session = normalizeAudioSessionId(exoPlayer.audioSessionId) ?: _state.value.audioSessionId
+            val session = ExoVideoEngineHelpers.normalizeAudioSessionId(exoPlayer.audioSessionId) ?: _state.value.audioSessionId
             _state.update {
                 it.copy(
                     playbackState = mapped,
@@ -296,19 +290,7 @@ class ExoVideoEngine(
         override fun onPlayerError(error: PlaybackException) {
             awaitingSeekReadyAfterDiscontinuity = false
             pendingSeekCompletion?.complete(false)
-            val isStream = isNetworkStreamUri(currentMediaUri?.toString())
-            val fallbackReason = classifyExoPlaybackError(
-                errorCode = error.errorCode,
-                causeClassName = error.cause?.javaClass?.name,
-                message = error.localizedMessage ?: error.errorCodeName,
-                isNetworkStream = isStream
-            )
-            val engineError = VideoEngineError(
-                message = error.localizedMessage ?: error.errorCodeName,
-                errorCode = error.errorCode,
-                cause = error,
-                fallbackReason = fallbackReason
-            )
+            val engineError = ExoVideoEngineHelpers.buildPlaybackError(error, currentMediaUri)
             recordPlaybackLog(
                 event = "error",
                 errorName = error.errorCodeName,
@@ -385,26 +367,18 @@ class ExoVideoEngine(
 
         prepareJob = engineScope.launch {
             if (released) return@launch
-            val mediaItemBuilder = MediaItem.Builder()
-                .setMediaId(mediaId)
-                .setUri(uri)
-
-            if (extSubUri != null) {
-                val subConfig = ExoTrackHelper.buildExternalSubtitleConfiguration(
-                    context = appContext,
-                    videoId = extSubVideoId,
-                    subtitleUri = extSubUri,
-                    delayMs = subDelay
-                )
-                if (subConfig != null) {
-                    mediaItemBuilder.setSubtitleConfigurations(listOf(subConfig))
-                }
-            }
-
+            val mediaItem = ExoVideoEngineHelpers.buildMediaItem(
+                appContext = appContext,
+                uri = uri,
+                mediaId = mediaId,
+                extSubUri = extSubUri,
+                extSubVideoId = extSubVideoId,
+                subDelayMs = subDelay
+            )
             if (released) return@launch
             exoPlayer.stop()
             exoPlayer.clearMediaItems()
-            exoPlayer.setMediaItem(mediaItemBuilder.build(), startPositionMs)
+            exoPlayer.setMediaItem(mediaItem, startPositionMs)
             applyRuntimeParametersToPlayer(exoPlayer)
             exoPlayer.playWhenReady = playWhenReady
             exoPlayer.prepare()
@@ -631,7 +605,7 @@ class ExoVideoEngine(
             delayMs = audioDelayProcessor.delayMs
         }
         audioDelayProcessor = newProcessor
-        val newPlayer = buildExoPlayer(mode, newProcessor)
+        val newPlayer = ExoVideoEngineHelpers.buildExoPlayer(appContext, mode, newProcessor)
         exoPlayer = newPlayer
         newPlayer.addListener(playerListener)
         applyRuntimeParametersToPlayer(newPlayer)
@@ -643,7 +617,7 @@ class ExoVideoEngine(
         _state.update {
             it.copy(
                 decoderMode = mode,
-                audioSessionId = normalizeAudioSessionId(newPlayer.audioSessionId)
+                audioSessionId = ExoVideoEngineHelpers.normalizeAudioSessionId(newPlayer.audioSessionId)
             )
         }
 
@@ -703,24 +677,6 @@ class ExoVideoEngine(
         _events.trySend(event)
     }
 
-    private fun extractMediaMetaFromTracks(tracks: Tracks) {
-        for (group in tracks.groups) {
-            if (!group.isSelected && lastContainerName != null && lastCodecName != null) continue
-            for (i in 0 until group.length) {
-                if (!group.isTrackSelected(i) && lastCodecName != null) continue
-                val format = group.getTrackFormat(i)
-                if (lastContainerName == null && !format.containerMimeType.isNullOrBlank()) {
-                    lastContainerName = format.containerMimeType
-                }
-                if (group.type == C.TRACK_TYPE_VIDEO) {
-                    lastCodecName = format.codecs ?: format.sampleMimeType ?: lastCodecName
-                } else if (lastCodecName == null && group.type == C.TRACK_TYPE_AUDIO) {
-                    lastCodecName = format.codecs ?: format.sampleMimeType
-                }
-            }
-        }
-    }
-
     private fun recordPlaybackLog(
         event: String,
         errorName: String? = null,
@@ -754,130 +710,15 @@ class ExoVideoEngine(
     }
 
     private fun applyViewSettings(playerView: PlayerView) {
-        val targetResizeMode = when (aspectRatioModeValue) {
-            VideoAspectRatioMode.FIT,
-            VideoAspectRatioMode.ORIGINAL -> AspectRatioFrameLayout.RESIZE_MODE_FIT
-
-            VideoAspectRatioMode.FILL,
-            VideoAspectRatioMode.RATIO_16_9,
-            VideoAspectRatioMode.RATIO_4_3 -> AspectRatioFrameLayout.RESIZE_MODE_FILL
-
-            VideoAspectRatioMode.ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-        }
-        if (playerView.resizeMode != targetResizeMode) {
-            playerView.resizeMode = targetResizeMode
-        }
-
-        // Horizontal mirror applied only to videoSurfaceView so subtitles stay readable
-        val targetScaleX = if (isMirroredValue) -1f else 1f
-        playerView.videoSurfaceView?.let { surface ->
-            if (surface.scaleX != targetScaleX) {
-                surface.scaleX = targetScaleX
-            }
-        }
-
-        // Apply global SubtitleStyleSettings to Media3 SubtitleView only when changed
-        val style = subtitleStyleValue
-        playerView.subtitleView?.let { sv ->
-            if (lastAppliedSubtitleViewRef?.get() !== sv || lastAppliedSubtitleStyle != style) {
-                val density = playerView.resources.displayMetrics.density
-                val bottomPaddingPx = (style.bottomPaddingDp * density).roundToInt()
-                sv.setStyle(
-                    CaptionStyleCompat(
-                        style.textColor.argb,
-                        style.background.argb,
-                        android.graphics.Color.TRANSPARENT,
-                        CaptionStyleCompat.EDGE_TYPE_OUTLINE,
-                        android.graphics.Color.BLACK,
-                        null
-                    )
-                )
-                sv.setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, style.textSizeSp)
-                sv.setPadding(0, 0, 0, bottomPaddingPx)
-                lastAppliedSubtitleStyle = style
-                lastAppliedSubtitleViewRef = WeakReference(sv)
-            }
-        }
-    }
-
-    private fun buildExoPlayer(
-        decoderMode: VideoDecoderMode,
-        delayProcessor: AudioDelayProcessor
-    ): ExoPlayer {
-        val renderersFactory = object : DefaultRenderersFactory(appContext) {
-            override fun buildAudioSink(
-                context: Context,
-                enableFloatOutput: Boolean,
-                enableAudioTrackPlaybackParams: Boolean
-            ): AudioSink {
-                return DefaultAudioSink.Builder(context)
-                    .setEnableFloatOutput(enableFloatOutput)
-                    .setEnableAudioOutputPlaybackParameters(enableAudioTrackPlaybackParams)
-                    .setAudioProcessors(arrayOf(delayProcessor))
-                    .build()
-            }
-        }.apply {
-            setEnableDecoderFallback(true)
-            when (decoderMode) {
-                VideoDecoderMode.HW -> {
-                    setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
-                    setMediaCodecSelector(MediaCodecSelector.DEFAULT)
-                }
-
-                VideoDecoderMode.SW -> {
-                    setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
-                    setMediaCodecSelector(SoftwarePreferredCodecSelector)
-                }
-            }
-        }
-
-        val audioAttributes = AudioAttributes.Builder()
-            .setUsage(C.USAGE_MEDIA)
-            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-            .build()
-
-        return ExoPlayer.Builder(appContext, renderersFactory)
-            .setAudioAttributes(audioAttributes, /* handleAudioFocus = */ true)
-            .setHandleAudioBecomingNoisy(true)
-            .setSeekParameters(SeekParameters.CLOSEST_SYNC)
-            .build()
-    }
-
-    private fun mapExoState(state: Int): VideoPlaybackState = when (state) {
-        Player.STATE_BUFFERING -> VideoPlaybackState.BUFFERING
-        Player.STATE_READY -> VideoPlaybackState.READY
-        Player.STATE_ENDED -> VideoPlaybackState.ENDED
-        else -> VideoPlaybackState.IDLE
-    }
-
-    private fun normalizeAudioSessionId(sessionId: Int): Int? =
-        sessionId.takeIf { it > 0 && it != C.AUDIO_SESSION_ID_UNSET }
-
-    private object SoftwarePreferredCodecSelector : MediaCodecSelector {
-        override fun getDecoderInfos(
-            mimeType: String,
-            requiresSecureDecoder: Boolean,
-            requiresTunnelingDecoder: Boolean
-        ): MutableList<MediaCodecInfo> {
-            val allCodecs = MediaCodecSelector.DEFAULT.getDecoderInfos(
-                mimeType,
-                requiresSecureDecoder,
-                requiresTunnelingDecoder
-            )
-            if (allCodecs.size <= 1) return allCodecs.toMutableList()
-            return allCodecs.sortedBy { codec ->
-                if (isSoftwareCodec(codec)) 0 else 1
-            }.toMutableList()
-        }
-
-        private fun isSoftwareCodec(codec: MediaCodecInfo): Boolean {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && codec.softwareOnly) {
-                return true
-            }
-            val lower = codec.name.lowercase()
-            return lower.startsWith("c2.android.") ||
-                lower.startsWith("omx.google.") ||
-                lower.contains(".sw.")
-        }
+        val (updatedStyle, updatedRef) = ExoVideoEngineHelpers.applyViewSettings(
+            playerView = playerView,
+            aspectRatioMode = aspectRatioModeValue,
+            isMirrored = isMirroredValue,
+            subtitleStyle = subtitleStyleValue,
+            lastAppliedSubtitleStyle = lastAppliedSubtitleStyle,
+            lastAppliedSubtitleViewRef = lastAppliedSubtitleViewRef
+        )
+        lastAppliedSubtitleStyle = updatedStyle
+        lastAppliedSubtitleViewRef = updatedRef
     }
 }

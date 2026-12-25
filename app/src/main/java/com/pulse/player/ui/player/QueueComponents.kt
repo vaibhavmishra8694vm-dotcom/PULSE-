@@ -252,18 +252,7 @@ internal fun DraggableSwipeableQueueRow(
     val latestOnDragEnd by rememberUpdatedState(onDragEnd)
     var menuExpanded by remember { mutableStateOf(false) }
 
-    val dismissState = rememberSwipeToDismissBoxState(
-        confirmValueChange = { targetValue ->
-            if (targetValue == SwipeToDismissBoxValue.StartToEnd ||
-                targetValue == SwipeToDismissBoxValue.EndToStart
-            ) {
-                latestOnSwipeRemove()
-                true
-            } else {
-                false
-            }
-        }
-    )
+    val dismissState = rememberSwipeToDismissBoxState()
 
     val rowModifier = modifier
         .zIndex(if (isDragging) 2f else 0f)
@@ -275,6 +264,13 @@ internal fun DraggableSwipeableQueueRow(
 
     SwipeToDismissBox(
         state = dismissState,
+        onDismiss = { direction ->
+            if (direction == SwipeToDismissBoxValue.StartToEnd ||
+                direction == SwipeToDismissBoxValue.EndToStart
+            ) {
+                latestOnSwipeRemove()
+            }
+        },
         gesturesEnabled = gesturesEnabledForSwipe,
         modifier = rowModifier,
         backgroundContent = {

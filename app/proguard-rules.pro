@@ -34,11 +34,11 @@
 -keepclassmembers class androidx.datastore.preferences.protobuf.** { *; }
 -dontwarn androidx.datastore.**
 
-# Palette & Coil (including VideoFrameDecoder)
+# Palette & Coil 3 (including VideoFrameDecoder)
 -keep class androidx.palette.graphics.Palette$* { *; }
--keep class coil.decode.VideoFrameDecoder** { *; }
--keep class coil.fetch.** { *; }
--dontwarn coil.**
+-keep class coil3.video.VideoFrameDecoder** { *; }
+-keep class coil3.fetch.** { *; }
+-dontwarn coil3.**
 
 # Compose, Core SplashScreen & ProfileInstaller
 -keep class androidx.core.splashscreen.** { *; }

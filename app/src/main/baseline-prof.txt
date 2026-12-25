@@ -36,4 +36,4 @@ HSPLandroidx/compose/foundation/lazy/**;->**(**)**
 HSPLandroidx/room/**;->**(**)**
 HSPLandroidx/media3/exoplayer/**;->**(**)**
 HSPLandroidx/media3/session/**;->**(**)**
-HSPLcoil/**;->**(**)**
+HSPLcoil3/**;->**(**)**

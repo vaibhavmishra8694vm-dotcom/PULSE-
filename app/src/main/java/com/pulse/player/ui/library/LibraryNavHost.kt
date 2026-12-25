@@ -1,6 +1,5 @@
 package com.pulse.player.ui.library
 
-import android.util.Base64
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -16,15 +15,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.navigation.NavHostController
-import com.pulse.player.ui.theme.PulseMotion
-import com.pulse.player.ui.theme.PulseTheme
-import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
-import androidx.navigation.navArgument
 import com.pulse.player.R
 import com.pulse.player.domain.model.EqualizerPresetOption
-import com.pulse.player.domain.model.PlayerState
 import com.pulse.player.domain.model.Playlist
 import com.pulse.player.domain.model.RemovedPlaylistSong
 import com.pulse.player.domain.model.Song
@@ -38,37 +32,12 @@ import com.pulse.player.domain.model.VideoOrientationMode
 import com.pulse.player.domain.model.VideoRepeatMode
 import com.pulse.player.domain.model.VideoTrackPrefs
 import com.pulse.player.ui.components.PulseBottomTab
-import com.pulse.player.ui.playlist.PlaylistDetailScreen
 import com.pulse.player.ui.search.SearchScreen
+import com.pulse.player.ui.theme.PulseMotion
+import com.pulse.player.ui.theme.PulseTheme
 import com.pulse.player.ui.videos.VideoFilterPill
-import com.pulse.player.ui.videos.VideoFolderDetailScreen
 import com.pulse.player.ui.videos.VideosTabScreen
 import com.pulse.player.ui.videos.VideosUiState
-import com.pulse.player.ui.videos.player.VideoPlayerScreen
-
-internal const val ROUTE_LIBRARY = "library"
-internal const val ROUTE_ALBUM_DETAIL = "album_detail/{albumKey}"
-internal const val ROUTE_ARTIST_DETAIL = "artist_detail/{artistKey}"
-internal const val ROUTE_PLAYLIST_DETAIL = "playlist_detail/{playlistId}"
-internal const val ROUTE_COLLECTION_DETAIL = "collection_detail/{collectionId}"
-internal const val ROUTE_VIDEO_FOLDER_DETAIL = "video_folder_detail/{folderKey}"
-internal const val ROUTE_VIDEO_PLAYER = "video_player/{videoId}"
-
-internal fun encodeRouteArg(raw: String): String {
-    return Base64.encodeToString(
-        raw.toByteArray(Charsets.UTF_8),
-        Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
-    )
-}
-
-internal fun decodeRouteArg(encoded: String): String {
-    return runCatching {
-        String(
-            Base64.decode(encoded, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING),
-            Charsets.UTF_8
-        )
-    }.getOrDefault(encoded)
-}
 
 @Composable
 internal fun LibraryNavHost(
@@ -227,185 +196,48 @@ internal fun LibraryNavHost(
         artistKey: String?,
         mixId: String?
     ) -> Unit = { kind, _, title, subtitle, artworkUris, song, playlistId, albumKey, artistKey, mixId ->
-        val now = System.currentTimeMillis()
-        when (kind) {
-            HomeCollectionKind.RECENT_TRACK -> {
-                if (song != null) {
-                    val queue = uiState.allSongs.ifEmpty { listOf(song) }
-                    onSongClick(song, queue, "Recents")
-                }
-            }
-
-            HomeCollectionKind.PLAYLIST -> {
-                if (playlistId != null) {
-                    onRecordCollectionVisit(
-                        RecentCollectionVisit(
-                            id = "playlist:$playlistId",
-                            kind = HomeCollectionKind.PLAYLIST,
-                            title = title,
-                            subtitle = subtitle,
-                            artworkUris = artworkUris,
-                            visitedAtMs = now,
-                            playlistId = playlistId
-                        )
-                    )
-                    navController.navigate("playlist_detail/$playlistId")
-                }
-            }
-
-            HomeCollectionKind.ALBUM -> {
-                if (!albumKey.isNullOrBlank()) {
-                    onRecordCollectionVisit(
-                        RecentCollectionVisit(
-                            id = "album:$albumKey",
-                            kind = HomeCollectionKind.ALBUM,
-                            title = title,
-                            subtitle = subtitle,
-                            artworkUris = artworkUris,
-                            visitedAtMs = now,
-                            albumKey = albumKey
-                        )
-                    )
-                    navController.navigate("album_detail/${encodeRouteArg(albumKey)}")
-                }
-            }
-
-            HomeCollectionKind.ARTIST -> {
-                if (!artistKey.isNullOrBlank()) {
-                    onRecordCollectionVisit(
-                        RecentCollectionVisit(
-                            id = "artist:$artistKey",
-                            kind = HomeCollectionKind.ARTIST,
-                            title = title,
-                            subtitle = subtitle,
-                            artworkUris = artworkUris,
-                            visitedAtMs = now,
-                            artistKey = artistKey
-                        )
-                    )
-                    navController.navigate("artist_detail/${encodeRouteArg(artistKey)}")
-                }
-            }
-
-            HomeCollectionKind.CURATED_MIX -> {
-                if (!mixId.isNullOrBlank()) {
-                    onRecordCollectionVisit(
-                        RecentCollectionVisit(
-                            id = "mix:$mixId",
-                            kind = HomeCollectionKind.CURATED_MIX,
-                            title = title,
-                            subtitle = subtitle,
-                            artworkUris = artworkUris,
-                            visitedAtMs = now,
-                            mixId = mixId
-                        )
-                    )
-                    navController.navigate("collection_detail/${encodeRouteArg(mixId)}")
-                }
-            }
-
-            HomeCollectionKind.FAVORITES -> {
-                onRecordCollectionVisit(
-                    RecentCollectionVisit(
-                        id = "favorites",
-                        kind = HomeCollectionKind.FAVORITES,
-                        title = title,
-                        subtitle = subtitle,
-                        artworkUris = artworkUris,
-                        visitedAtMs = now
-                    )
-                )
-                onSelectPill(LibraryFilterPill.FAVORITES)
-            }
-        }
+        openHomeCollectionAction(
+            kind = kind,
+            title = title,
+            subtitle = subtitle,
+            artworkUris = artworkUris,
+            song = song,
+            playlistId = playlistId,
+            albumKey = albumKey,
+            artistKey = artistKey,
+            mixId = mixId,
+            allSongs = uiState.allSongs,
+            navController = navController,
+            onSongClick = onSongClick,
+            onRecordCollectionVisit = onRecordCollectionVisit,
+            onSelectPill = onSelectPill
+        )
     }
 
     val quickPlayShelfCard: (HomeShelfCard) -> Unit = { card ->
-        val now = System.currentTimeMillis()
-        when (card.kind) {
-            HomeCollectionKind.CURATED_MIX -> {
-                val mix = card.mixId?.let { curatedFeed.mixesById[it] }
-                if (mix != null && mix.songs.isNotEmpty()) {
-                    onRecordCollectionVisit(
-                        RecentCollectionVisit(
-                            id = "mix:${mix.id}",
-                            kind = HomeCollectionKind.CURATED_MIX,
-                            title = mix.title,
-                            subtitle = card.subtitle,
-                            artworkUris = mix.artworkUris,
-                            visitedAtMs = now,
-                            mixId = mix.id
-                        )
-                    )
-                    onPlayAll(mix.songs, mix.title)
-                }
+        quickPlayShelfCardAction(
+            card = card,
+            uiState = uiState,
+            curatedFeed = curatedFeed,
+            allFavoriteSongs = allFavoriteSongs,
+            onRecordCollectionVisit = onRecordCollectionVisit,
+            onPlayAll = onPlayAll,
+            onPlayPlaylist = onPlayPlaylist,
+            onFallbackOpen = {
+                openHomeCollection(
+                    card.kind,
+                    card.id,
+                    card.title,
+                    card.subtitle,
+                    card.artworkUris,
+                    card.song,
+                    card.playlistId,
+                    card.albumKey,
+                    card.artistKey,
+                    card.mixId
+                )
             }
-
-            HomeCollectionKind.PLAYLIST -> {
-                val pl = card.playlistId?.let { uiState.findPlaylistById(it) }
-                if (pl != null && pl.songs.isNotEmpty()) {
-                    onRecordCollectionVisit(
-                        RecentCollectionVisit(
-                            id = "playlist:${pl.id}",
-                            kind = HomeCollectionKind.PLAYLIST,
-                            title = pl.name,
-                            subtitle = card.subtitle,
-                            artworkUris = card.artworkUris,
-                            visitedAtMs = now,
-                            playlistId = pl.id
-                        )
-                    )
-                    onPlayPlaylist(pl, false)
-                }
-            }
-
-            HomeCollectionKind.ALBUM -> {
-                val album = card.albumKey?.let { key -> uiState.findAlbumByKey(key) }
-                if (album != null && album.songs.isNotEmpty()) {
-                    onRecordCollectionVisit(
-                        RecentCollectionVisit(
-                            id = "album:${album.key}",
-                            kind = HomeCollectionKind.ALBUM,
-                            title = album.name,
-                            subtitle = card.subtitle,
-                            artworkUris = card.artworkUris,
-                            visitedAtMs = now,
-                            albumKey = album.key
-                        )
-                    )
-                    onPlayAll(album.songs, album.name)
-                }
-            }
-
-            HomeCollectionKind.FAVORITES -> {
-                if (allFavoriteSongs.isNotEmpty()) {
-                    onRecordCollectionVisit(
-                        RecentCollectionVisit(
-                            id = "favorites",
-                            kind = HomeCollectionKind.FAVORITES,
-                            title = card.title,
-                            subtitle = card.subtitle,
-                            artworkUris = card.artworkUris,
-                            visitedAtMs = now
-                        )
-                    )
-                    onPlayAll(allFavoriteSongs, "Favorites")
-                }
-            }
-
-            else -> openHomeCollection(
-                card.kind,
-                card.id,
-                card.title,
-                card.subtitle,
-                card.artworkUris,
-                card.song,
-                card.playlistId,
-                card.albumKey,
-                card.artistKey,
-                card.mixId
-            )
-        }
+        )
     }
 
     val handleShelfAction: (HomeShelfAction) -> Unit = { action ->
@@ -759,195 +591,64 @@ internal fun LibraryNavHost(
             }
         }
 
-        composable(
-            route = ROUTE_ALBUM_DETAIL,
-            arguments = listOf(navArgument("albumKey") { type = NavType.StringType })
-        ) { backStackEntry ->
-            val albumKey = decodeRouteArg(backStackEntry.arguments?.getString("albumKey").orEmpty())
-            val album = uiState.findAlbumByKey(albumKey)
-            val albumSource = album?.name ?: PlayerState.DEFAULT_PLAYBACK_SOURCE
-            AlbumDetailScreen(
-                album = album,
-                currentSongId = activeSongId,
-                isPlaying = isCurrentlyPlaying,
-                bottomOverlayPadding = bottomOverlayPadding,
-                onBack = { navController.popBackStack() },
-                onPlayAll = { songs -> onPlayAll(songs, albumSource) },
-                onSongClick = { song, queue -> onSongClick(song, queue, albumSource) },
-                onPlayNext = onPlayNext,
-                onAddToQueue = onAddToQueue,
-                onSongInfo = onShowSongInfo,
-                onShare = onShareSong,
-                onAddToPlaylist = onOpenAddToPlaylistSheet,
-                onDeleteSong = onRequestDeleteSong
-            )
-        }
-
-        composable(
-            route = ROUTE_ARTIST_DETAIL,
-            arguments = listOf(navArgument("artistKey") { type = NavType.StringType })
-        ) { backStackEntry ->
-            val artistKey = decodeRouteArg(backStackEntry.arguments?.getString("artistKey").orEmpty())
-            val artist = uiState.findArtistByKey(artistKey)
-            val artistSource = artist?.name ?: PlayerState.DEFAULT_PLAYBACK_SOURCE
-            ArtistDetailScreen(
-                artist = artist,
-                currentSongId = activeSongId,
-                isPlaying = isCurrentlyPlaying,
-                bottomOverlayPadding = bottomOverlayPadding,
-                onBack = { navController.popBackStack() },
-                onPlayAll = { songs -> onPlayAll(songs, artistSource) },
-                onSongClick = { song, queue -> onSongClick(song, queue, artistSource) },
-                onPlayNext = onPlayNext,
-                onAddToQueue = onAddToQueue,
-                onSongInfo = onShowSongInfo,
-                onShare = onShareSong,
-                onAddToPlaylist = onOpenAddToPlaylistSheet,
-                onDeleteSong = onRequestDeleteSong
-            )
-        }
-
-        composable(
-            route = ROUTE_PLAYLIST_DETAIL,
-            arguments = listOf(navArgument("playlistId") { type = NavType.LongType })
-        ) { backStackEntry ->
-            val playlistId = backStackEntry.arguments?.getLong("playlistId") ?: -1L
-            PlaylistDetailScreen(
-                playlist = uiState.findPlaylistById(playlistId),
-                currentSongId = activeSongId,
-                isPlaying = isCurrentlyPlaying,
-                bottomOverlayPadding = bottomOverlayPadding,
-                onBack = { navController.popBackStack() },
-                onPlayAll = { pl -> onPlayPlaylist(pl, false) },
-                onShufflePlay = { pl -> onPlayPlaylist(pl, true) },
-                onSongClick = { pl, song -> onPlayPlaylistSong(pl, song) },
-                onPlayNext = onPlayNext,
-                onAddToQueue = onAddToQueue,
-                onAddToPlaylist = onOpenAddToPlaylistSheet,
-                onSongInfo = onShowSongInfo,
-                onShare = onShareSong,
-                onRenamePlaylist = onRenamePlaylist,
-                onDeletePlaylist = onDeletePlaylist,
-                onReorderSongs = onReorderPlaylistSongs,
-                onRemoveSong = onRemoveSongFromPlaylist,
-                onRestoreSong = onRestoreSongToPlaylist,
-                onDeleteSong = onRequestDeleteSong
-            )
-        }
-
-        composable(
-            route = ROUTE_COLLECTION_DETAIL,
-            arguments = listOf(navArgument("collectionId") { type = NavType.StringType })
-        ) { backStackEntry ->
-            val collectionId = decodeRouteArg(backStackEntry.arguments?.getString("collectionId").orEmpty())
-            val collection = curatedFeed.mixesById[collectionId]
-            CuratedCollectionDetailScreen(
-                collection = collection,
-                currentSongId = activeSongId,
-                isPlaying = isCurrentlyPlaying,
-                bottomOverlayPadding = bottomOverlayPadding,
-                onBack = { navController.popBackStack() },
-                onPlayAll = { songs, source -> onPlayAll(songs, source) },
-                onShuffleAll = { songs, source ->
-                    if (songs.isNotEmpty()) {
-                        val shuffled = songs.shuffled()
-                        onSongClick(shuffled.first(), shuffled, source)
-                    }
-                },
-                onSongClick = { song, queue, source -> onSongClick(song, queue, source) },
-                onPlayNext = onPlayNext,
-                onAddToQueue = onAddToQueue,
-                onSongInfo = onShowSongInfo,
-                onShare = onShareSong,
-                onAddToPlaylist = onOpenAddToPlaylistSheet,
-                onDeleteSong = onRequestDeleteSong
-            )
-        }
-
-        composable(
-            route = ROUTE_VIDEO_FOLDER_DETAIL,
-            arguments = listOf(navArgument("folderKey") { type = NavType.StringType })
-        ) { backStackEntry ->
-            val folderKey = decodeRouteArg(backStackEntry.arguments?.getString("folderKey").orEmpty())
-            VideoFolderDetailScreen(
-                folder = videosUiState.findFolderByKey(folderKey),
-                isRefreshing = videosUiState.isRefreshing,
-                isSelectionMode = videosUiState.isSelectionMode,
-                selectedVideoIds = videosUiState.selectedVideoIds,
-                favoriteVideoIds = videosUiState.favoriteVideoIds,
-                useTrashDeleteLabel = useTrashDelete,
-                bottomOverlayPadding = bottomOverlayPadding,
-                onBack = {
-                    onExitVideoSelectionMode()
-                    navController.popBackStack()
-                },
-                onMarkFolderSeen = onMarkVideoFolderSeen,
-                onRefresh = onRefreshVideos,
-                onOpenSortDialog = onOpenVideoSortDialog,
-                onVideoClick = onOpenVideoPlayer,
-                onEnterSelectionMode = { onEnterVideoSelectionMode(it) },
-                onToggleVideoSelection = onToggleVideoSelection,
-                onSelectAll = onSelectAllVideos,
-                onExitSelectionMode = onExitVideoSelectionMode,
-                onToggleFavorite = { video -> onToggleFavoriteVideo(video.id) },
-                onAddSelectedToFavorites = onAddSelectedVideosToFavorites,
-                onShowVideoInfo = onShowVideoInfo,
-                onShareVideos = onShareVideos,
-                onRequestRenameVideo = onRequestRenameVideo,
-                onRequestDeleteVideos = onRequestDeleteVideos
-            )
-        }
-
-        composable(
-            route = ROUTE_VIDEO_PLAYER,
-            arguments = listOf(navArgument("videoId") { type = NavType.LongType })
-        ) { backStackEntry ->
-            val videoId = backStackEntry.arguments?.getLong("videoId") ?: -1L
-            val resolvedQueue = remember(activeVideoQueue, videosUiState.visibleVideos, videoId) {
-                if (activeVideoQueue.isNotEmpty()) {
-                    activeVideoQueue
-                } else {
-                    val fallback = videosUiState.visibleVideos
-                    if (fallback.any { it.id == videoId }) fallback
-                    else videosUiState.findVideoById(videoId)?.let { listOf(it) }.orEmpty()
-                }
-            }
-            val availableVideoIds = remember(videosUiState.visibleVideos) {
-                videosUiState.visibleVideos.mapTo(HashSet(videosUiState.visibleVideos.size)) { it.id }
-            }
-            VideoPlayerScreen(
-                initialVideoId = videoId,
-                initialQueue = resolvedQueue,
-                availableVideoIds = availableVideoIds,
-                favoriteVideoIds = videosUiState.favoriteVideoIds,
-                videoPreferences = videosUiState.videoPreferences,
-                appSettings = uiState.settings,
-                onBack = { navController.popBackStack() },
-                onPauseMusicPlayer = onPauseMusicPlayer,
-                onSaveWatchProgress = onSaveVideoWatchProgress,
-                onLoadWatchProgress = onLoadVideoWatchProgress,
-                onLoadTrackPrefs = onLoadVideoTrackPrefs,
-                onSaveTrackPrefs = onSaveVideoTrackPrefs,
-                onToggleFavoriteVideo = onToggleFavoriteVideo,
-                onSetDecoderMode = onSetVideoDecoderMode,
-                onSetAspectRatioMode = onSetVideoAspectRatioMode,
-                onSetOrientationMode = onSetVideoOrientationMode,
-                onSetRepeatMode = onSetVideoRepeatMode,
-                onSetNightModeEnabled = onSetVideoNightModeEnabled,
-                onSetNightModeStrength = onSetVideoNightModeStrength,
-                onSetSavedBrightness = onSetVideoSavedBrightness,
-                onSetSubtitleStyle = onSetVideoSubtitleStyle,
-                onSetEqualizerEnabled = onSetEqualizerEnabled,
-                onSelectEqualizerPreset = onSelectEqualizerPreset,
-                onSetEqualizerBandLevel = onSetEqualizerBandLevel,
-                onSetBassBoostStrength = onSetBassBoostStrength,
-                onMarkVideoSeen = onMarkVideoSeen,
-                onRecordVideoPlayed = onRecordVideoPlayed,
-                onShowVideoInfo = onShowVideoInfo,
-                onShareVideo = { target -> onShareVideos(listOf(target)) },
-                onRequestDeleteVideo = { target -> onRequestDeleteVideos(listOf(target)) },
-                useTrashDeleteLabel = useTrashDelete
-            )
-        }
+        libraryDetailRoutes(
+            navController = navController,
+            uiState = uiState,
+            videosUiState = videosUiState,
+            curatedFeed = curatedFeed,
+            activeSongId = activeSongId,
+            isCurrentlyPlaying = isCurrentlyPlaying,
+            bottomOverlayPadding = bottomOverlayPadding,
+            useTrashDelete = useTrashDelete,
+            activeVideoQueue = activeVideoQueue,
+            onPlayAll = onPlayAll,
+            onSongClick = onSongClick,
+            onPlayNext = onPlayNext,
+            onAddToQueue = onAddToQueue,
+            onShowSongInfo = onShowSongInfo,
+            onShareSong = onShareSong,
+            onOpenAddToPlaylistSheet = onOpenAddToPlaylistSheet,
+            onRequestDeleteSong = onRequestDeleteSong,
+            onPlayPlaylist = onPlayPlaylist,
+            onPlayPlaylistSong = onPlayPlaylistSong,
+            onRenamePlaylist = onRenamePlaylist,
+            onDeletePlaylist = onDeletePlaylist,
+            onReorderPlaylistSongs = onReorderPlaylistSongs,
+            onRemoveSongFromPlaylist = onRemoveSongFromPlaylist,
+            onRestoreSongToPlaylist = onRestoreSongToPlaylist,
+            onExitVideoSelectionMode = onExitVideoSelectionMode,
+            onMarkVideoFolderSeen = onMarkVideoFolderSeen,
+            onRefreshVideos = onRefreshVideos,
+            onOpenVideoSortDialog = onOpenVideoSortDialog,
+            onOpenVideoPlayer = onOpenVideoPlayer,
+            onEnterVideoSelectionMode = onEnterVideoSelectionMode,
+            onToggleVideoSelection = onToggleVideoSelection,
+            onSelectAllVideos = onSelectAllVideos,
+            onToggleFavoriteVideo = onToggleFavoriteVideo,
+            onAddSelectedVideosToFavorites = onAddSelectedVideosToFavorites,
+            onShowVideoInfo = onShowVideoInfo,
+            onShareVideos = onShareVideos,
+            onRequestRenameVideo = onRequestRenameVideo,
+            onRequestDeleteVideos = onRequestDeleteVideos,
+            onPauseMusicPlayer = onPauseMusicPlayer,
+            onSaveVideoWatchProgress = onSaveVideoWatchProgress,
+            onLoadVideoWatchProgress = onLoadVideoWatchProgress,
+            onLoadVideoTrackPrefs = onLoadVideoTrackPrefs,
+            onSaveVideoTrackPrefs = onSaveVideoTrackPrefs,
+            onSetVideoDecoderMode = onSetVideoDecoderMode,
+            onSetVideoAspectRatioMode = onSetVideoAspectRatioMode,
+            onSetVideoOrientationMode = onSetVideoOrientationMode,
+            onSetVideoRepeatMode = onSetVideoRepeatMode,
+            onSetVideoNightModeEnabled = onSetVideoNightModeEnabled,
+            onSetVideoNightModeStrength = onSetVideoNightModeStrength,
+            onSetVideoSavedBrightness = onSetVideoSavedBrightness,
+            onSetVideoSubtitleStyle = onSetVideoSubtitleStyle,
+            onSetEqualizerEnabled = onSetEqualizerEnabled,
+            onSelectEqualizerPreset = onSelectEqualizerPreset,
+            onSetEqualizerBandLevel = onSetEqualizerBandLevel,
+            onSetBassBoostStrength = onSetBassBoostStrength,
+            onMarkVideoSeen = onMarkVideoSeen,
+            onRecordVideoPlayed = onRecordVideoPlayed
+        )
     }
 }

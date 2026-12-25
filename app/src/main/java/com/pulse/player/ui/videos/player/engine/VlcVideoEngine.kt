@@ -230,68 +230,44 @@ class VlcVideoEngine(
 
             val isNetworkStream = isNetworkStreamUri(uri.toString())
             val openResult = withContext(Dispatchers.IO) {
-                runCatchingCancellable {
-                    val pfd = when {
-                        isNetworkStream || "file".equals(uri.scheme, ignoreCase = true) -> null
-                        else -> appContext.contentResolver.openFileDescriptor(uri, "r")
-                            ?: throw FileNotFoundException("Cannot open video URI: $uri")
-                    }
-                    val cachedSubUri = extSub?.let {
-                        VlcMediaAndSubtitleHelper.copySubtitleToCacheUri(appContext, it, extSubVid)
-                    }
-                    Pair(pfd, cachedSubUri)
-                }
+                VlcVideoEngineHelpers.openMediaSourceOnIo(appContext, uri, isNetworkStream, extSub, extSubVid)
             }
 
             if (released) {
-                openResult.getOrNull()?.first?.let { runCatchingCancellable { it.close() } }
+                openResult.getOrNull()?.pfd?.let { runCatchingCancellable { it.close() } }
                 return@launch
             }
 
-            val (newPfd, cachedSubUri) = openResult.getOrElse { throwable ->
-                val reason = if (throwable is FileNotFoundException) {
-                    EngineFallbackReason.FILE_NOT_FOUND
-                } else {
-                    EngineFallbackReason.OTHER_ERROR
-                }
+            val opened = openResult.getOrElse { throwable ->
                 emitError(
                     VideoEngineError(
                         message = throwable.localizedMessage ?: "Unable to open media",
                         cause = throwable,
-                        fallbackReason = reason
+                        fallbackReason = VlcVideoEngineHelpers.mapOpenFailureToReason(throwable)
                     )
                 )
                 return@launch
             }
+            val newPfd = opened.pfd
+            val cachedSubUri = opened.cachedSubtitleUri
 
             runCatchingCancellable { mediaPlayer.stop() }
             runCatchingCancellable { mediaPlayer.media = null }
             closeActivePfd()
             activePfd = newPfd
 
-            val media = try {
-                when {
-                    newPfd != null -> Media(libVLC, newPfd.fileDescriptor)
-                    isNetworkStream -> Media(libVLC, uri)
-                    else -> Media(libVLC, uri.path ?: uri.toString())
-                }
-            } catch (e: CancellationException) {
-                closeActivePfd()
-                throw e
-            } catch (t: Throwable) {
+            val media = VlcVideoEngineHelpers.createConfiguredVlcMedia(
+                libVLC = libVLC,
+                uri = uri,
+                pfd = newPfd,
+                isNetworkStream = isNetworkStream,
+                decoderMode = decMode,
+                startPositionMs = startPositionMs
+            ).getOrElse { t ->
                 closeActivePfd()
                 emitError(VideoEngineError(t.localizedMessage ?: "Failed to create VLC media", cause = t))
                 return@launch
             }
-
-            when (decMode) {
-                VideoDecoderMode.HW -> media.setHWDecoderEnabled(true, false)
-                VideoDecoderMode.SW -> media.setHWDecoderEnabled(false, true)
-            }
-            if (startPositionMs > 0L) {
-                media.addOption(":start-time=${startPositionMs / 1000.0}")
-            }
-            media.addOption(":audio-time-stretch")
 
             mediaPlayer.media = media
             media.release()
@@ -603,16 +579,13 @@ class VlcVideoEngine(
         pendingSeekTargetMs = -1L
     }
 
-    private fun isStalePreSeekEvent(reportedPosMs: Long): Boolean {
-        val target = pendingSeekTargetMs
-        if (pendingSeekCompletion == null || target < 0L) return false
-        val start = pendingSeekStartPosMs
-        val seekDistance = kotlin.math.abs(target - start)
-        if (seekDistance < 250L) return false
-        val distToStart = kotlin.math.abs(reportedPosMs - start)
-        val distToTarget = kotlin.math.abs(reportedPosMs - target)
-        return distToStart <= 300L && distToTarget > 1_200L && distToStart < distToTarget
-    }
+    private fun isStalePreSeekEvent(reportedPosMs: Long): Boolean =
+        VlcVideoEngineHelpers.isStalePreSeekEvent(
+            reportedPosMs = reportedPosMs,
+            hasPendingSeek = pendingSeekCompletion != null,
+            pendingSeekTargetMs = pendingSeekTargetMs,
+            pendingSeekStartPosMs = pendingSeekStartPosMs
+        )
 
     private fun rebuildVlcEngineInstance(mediaUri: Uri, resumePos: Long, resumePlay: Boolean) {
         prepareJob?.cancel()
@@ -735,7 +708,7 @@ class VlcVideoEngine(
         if (seekTarget > 0L) {
             pendingStartSeekMs = 0L
             val current = runCatching { mediaPlayer.time }.getOrDefault(0L)
-            if (kotlin.math.abs(current - seekTarget) > 750L) {
+            if (VlcVideoEngineHelpers.shouldRestartForStartSeek(current, seekTarget)) {
                 runCatching { mediaPlayer.time = seekTarget }
             }
         }

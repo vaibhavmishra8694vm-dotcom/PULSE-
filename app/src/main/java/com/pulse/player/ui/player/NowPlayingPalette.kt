@@ -1,6 +1,5 @@
 package com.pulse.player.ui.player
 
-import android.graphics.drawable.BitmapDrawable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -15,9 +14,11 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.palette.graphics.Palette
-import coil.imageLoader
-import coil.request.ImageRequest
-import coil.request.SuccessResult
+import coil3.imageLoader
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.request.allowHardware
+import coil3.toBitmap
 import com.pulse.player.ui.theme.LocalPulseDarkTheme
 import com.pulse.player.ui.theme.PulseColorUtils
 import com.pulse.player.ui.theme.PulseMotion
@@ -149,7 +150,7 @@ fun rememberDynamicNowPlayingColors(
                     .size(200)
                     .build()
                 val result = context.imageLoader.execute(request)
-                val bitmap = ((result as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap
+                val bitmap = (result as? SuccessResult)?.image?.toBitmap()
                     ?: return@runCatching null
 
                 withContext(Dispatchers.Default) {
@@ -231,7 +232,7 @@ fun rememberMiniPlayerContainerColor(
                     .size(160)
                     .build()
                 val result = context.imageLoader.execute(request)
-                val bitmap = ((result as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap
+                val bitmap = (result as? SuccessResult)?.image?.toBitmap()
                     ?: return@runCatching null
 
                 withContext(Dispatchers.Default) {

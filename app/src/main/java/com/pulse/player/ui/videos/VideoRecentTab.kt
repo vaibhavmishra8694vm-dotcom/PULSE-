@@ -134,19 +134,15 @@ fun VideoRecentTabContent(
                         if (relTime.isNotEmpty()) "$folder • $relTime" else "$folder • ${video.subtitleMeta}"
                     }
 
-                    val dismissState = rememberSwipeToDismissBoxState(
-                        confirmValueChange = { value ->
-                            if (value == SwipeToDismissBoxValue.EndToStart && !isSelectionMode) {
-                                onRemoveFromHistory(video)
-                                true
-                            } else {
-                                false
-                            }
-                        }
-                    )
+                    val dismissState = rememberSwipeToDismissBoxState()
 
                     SwipeToDismissBox(
                         state = dismissState,
+                        onDismiss = { value ->
+                            if (value == SwipeToDismissBoxValue.EndToStart && !isSelectionMode) {
+                                onRemoveFromHistory(video)
+                            }
+                        },
                         enableDismissFromStartToEnd = false,
                         enableDismissFromEndToStart = !isSelectionMode,
                         backgroundContent = {
