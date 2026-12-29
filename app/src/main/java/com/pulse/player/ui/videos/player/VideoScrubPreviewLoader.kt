@@ -178,6 +178,7 @@ class VideoScrubPreviewLoader(context: Context) {
 
     private var activeSourceKey: String? = null
     private var retriever: MediaMetadataRetriever? = null
+    private var consecutiveDecodeFailures: Int = 0
 
     private val unsupportedSourceKeys = ExpiringKeyCache()
 
@@ -264,9 +265,17 @@ class VideoScrubPreviewLoader(context: Context) {
                 }
 
                 if (decoded != null && !decoded.isRecycled && !released) {
+                    consecutiveDecodeFailures = 0
                     bitmapCache.put(key, decoded)
                     decoded
                 } else {
+                    if (!released && activeSourceKey == source.key) {
+                        consecutiveDecodeFailures++
+                        if (consecutiveDecodeFailures >= MAX_CONSECUTIVE_DECODE_FAILURES) {
+                            releaseRetrieverLocked()
+                            unsupportedSourceKeys.add(source.key)
+                        }
+                    }
                     null
                 }
             }
@@ -387,7 +396,12 @@ class VideoScrubPreviewLoader(context: Context) {
         runCatching { retriever?.release() }
         retriever = null
         activeSourceKey = null
+        consecutiveDecodeFailures = 0
     }
 
     private fun cacheKey(sourceKey: String, bucketMs: Long): String = "$sourceKey@$bucketMs"
+
+    private companion object {
+        const val MAX_CONSECUTIVE_DECODE_FAILURES = 3
+    }
 }

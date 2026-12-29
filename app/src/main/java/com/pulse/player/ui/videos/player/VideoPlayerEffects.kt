@@ -518,11 +518,6 @@ internal fun VideoPlayerEffects(
             allowNetworkStream = isStream,
             allowInsecureStreams = state.videoPreferences.allowInsecureStreams
         )
-        if (!isStream) {
-            state.currentScrubPreviewSource?.let { previewSource ->
-                state.scrubPreviewLoader.warmUp(previewSource, state.persistScope)
-            }
-        }
     }
 
     VideoPlayerRuntimeEffects(

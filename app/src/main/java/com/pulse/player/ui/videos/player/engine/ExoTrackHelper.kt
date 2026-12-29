@@ -182,7 +182,10 @@ internal object ExoTrackHelper {
                 builder.addOverride(TrackSelectionOverride(trackGroup, listOf(match.trackIndex)))
             }
         }
-        player.trackSelectionParameters = builder.build()
+        val updated = builder.build()
+        if (updated != player.trackSelectionParameters) {
+            player.trackSelectionParameters = updated
+        }
     }
 
     @OptIn(UnstableApi::class)
@@ -204,7 +207,10 @@ internal object ExoTrackHelper {
                 builder.addOverride(TrackSelectionOverride(trackGroup, listOf(match.trackIndex)))
             }
         }
-        player.trackSelectionParameters = builder.build()
+        val updated = builder.build()
+        if (updated != player.trackSelectionParameters) {
+            player.trackSelectionParameters = updated
+        }
     }
 
     suspend fun buildExternalSubtitleConfiguration(

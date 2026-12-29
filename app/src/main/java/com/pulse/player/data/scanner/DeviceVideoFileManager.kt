@@ -16,6 +16,7 @@ import com.pulse.player.domain.model.TrashedVideoItem
 import com.pulse.player.domain.model.Video
 import com.pulse.player.domain.model.shouldUseSystemTrash
 import com.pulse.player.security.FilenameSanitizer
+import java.util.Locale
 
 sealed interface VideoDeleteOutcome {
     data class Deleted(val deletedVideoIds: List<Long>) : VideoDeleteOutcome
@@ -94,14 +95,32 @@ class DeviceVideoFileManager(
             originalDisplayName.substringAfterLast('.', missingDelimiterValue = ""),
             maxLength = 16
         ).orEmpty()
-        val hasExtension = sanitized.contains('.') && sanitized.substringAfterLast('.').isNotBlank()
-        val finalDisplayName = if (hasExtension || originalExt.isBlank()) {
-            sanitized
+        val candidateExt = if (sanitized.contains('.')) {
+            sanitized.substringAfterLast('.', missingDelimiterValue = "")
         } else {
-            "$sanitized.$originalExt"
-        }.take(FilenameSanitizer.MAX_NAME_LENGTH)
+            ""
+        }
+        val alreadyHasVideoExtension = candidateExt.isNotBlank() && (
+            (originalExt.isNotBlank() && candidateExt.equals(originalExt, ignoreCase = true)) ||
+                candidateExt.lowercase(Locale.ROOT) in KNOWN_VIDEO_EXTENSIONS
+            )
+        val finalDisplayName = if (alreadyHasVideoExtension || originalExt.isBlank()) {
+            sanitized.take(FilenameSanitizer.MAX_NAME_LENGTH)
+        } else {
+            val suffix = ".$originalExt"
+            val maxBaseLen = (FilenameSanitizer.MAX_NAME_LENGTH - suffix.length).coerceAtLeast(1)
+            val base = sanitized.take(maxBaseLen).trimEnd('.', ' ')
+            if (base.isEmpty()) return null
+            "$base$suffix"
+        }
         val finalTitle = finalDisplayName.substringBeforeLast('.').ifBlank { finalDisplayName }
         return finalTitle to finalDisplayName
+    }
+
+    private companion object {
+        val KNOWN_VIDEO_EXTENSIONS: Set<String> = EXTRA_VIDEO_FILE_EXTENSIONS + setOf(
+            "mp4", "m4v", "mov", "3gpp"
+        )
     }
 
     fun isTrashSupported(): Boolean = sdkIntProvider() >= Build.VERSION_CODES.R

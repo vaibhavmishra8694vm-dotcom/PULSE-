@@ -99,6 +99,7 @@ class ExoVideoEngine(
     private var awaitingSeekReadyAfterDiscontinuity: Boolean = false
     private var sawSeekBuffering: Boolean = false
     private var inSeekCall: Boolean = false
+    private var prepareGeneration: Long = 0L
 
     private val _state = MutableStateFlow(
         VideoEngineState(
@@ -149,6 +150,7 @@ class ExoVideoEngine(
 
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(playing: Boolean) {
+            if (released) return
             val mappedState = ExoVideoEngineHelpers.mapExoState(exoPlayer.playbackState)
             _state.update {
                 it.copy(
@@ -162,10 +164,12 @@ class ExoVideoEngine(
         }
 
         override fun onAudioSessionIdChanged(audioSessionId: Int) {
+            if (released) return
             _state.update { it.copy(audioSessionId = ExoVideoEngineHelpers.normalizeAudioSessionId(audioSessionId)) }
         }
 
         override fun onTracksChanged(tracks: Tracks) {
+            if (released) return
             val extractedAudio = ExoTrackHelper.extractAudioTracks(tracks)
             val extractedSubs = ExoTrackHelper.extractSubtitleTracks(tracks)
             ExoTrackHelper.applyAudioTrackSelection(exoPlayer, selectedAudioKeyValue)
@@ -209,6 +213,7 @@ class ExoVideoEngine(
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
+            if (released) return
             val mapped = ExoVideoEngineHelpers.mapExoState(playbackState)
             val rawDur = exoPlayer.duration
             val dur = rawDur.takeIf { it > 0L && it != C.TIME_UNSET } ?: _state.value.durationMs
@@ -262,6 +267,7 @@ class ExoVideoEngine(
             newPosition: Player.PositionInfo,
             reason: Int
         ) {
+            if (released) return
             if (reason == Player.DISCONTINUITY_REASON_SEEK && pendingSeekCompletion != null) {
                 if (inSeekCall || exoPlayer.playbackState == Player.STATE_BUFFERING) {
                     awaitingSeekReadyAfterDiscontinuity = true
@@ -274,12 +280,14 @@ class ExoVideoEngine(
         }
 
         override fun onRenderedFirstFrame() {
+            if (released) return
             awaitingSeekReadyAfterDiscontinuity = false
             sawSeekBuffering = false
             pendingSeekCompletion?.complete(true)
         }
 
         override fun onVideoSizeChanged(videoSize: VideoSize) {
+            if (released) return
             if (videoSize.width > 0 && videoSize.height > 0) {
                 val info = VideoSizeInfo(videoSize.width, videoSize.height)
                 _state.update { it.copy(videoSize = info) }
@@ -288,7 +296,9 @@ class ExoVideoEngine(
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            if (released) return
             awaitingSeekReadyAfterDiscontinuity = false
+            sawSeekBuffering = false
             pendingSeekCompletion?.complete(false)
             val engineError = ExoVideoEngineHelpers.buildPlaybackError(error, currentMediaUri)
             recordPlaybackLog(
@@ -360,13 +370,15 @@ class ExoVideoEngine(
         startPositionMs: Long,
         playWhenReady: Boolean
     ) {
+        val generation = ++prepareGeneration
         prepareJob?.cancel()
+        cancelPendingSeek()
         val extSubUri = externalSubtitleUri
         val extSubVideoId = externalSubtitleVideoId
         val subDelay = subtitleDelayMsValue
 
         prepareJob = engineScope.launch {
-            if (released) return@launch
+            if (released || generation != prepareGeneration) return@launch
             val mediaItem = ExoVideoEngineHelpers.buildMediaItem(
                 appContext = appContext,
                 uri = uri,
@@ -375,7 +387,7 @@ class ExoVideoEngine(
                 extSubVideoId = extSubVideoId,
                 subDelayMs = subDelay
             )
-            if (released) return@launch
+            if (released || generation != prepareGeneration) return@launch
             exoPlayer.stop()
             exoPlayer.clearMediaItems()
             exoPlayer.setMediaItem(mediaItem, startPositionMs)

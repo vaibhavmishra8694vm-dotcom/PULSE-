@@ -88,52 +88,55 @@ class VlcBackgroundPlaybackService : Service() {
         }
     }
 
-    private val eventListener = MediaPlayer.EventListener { event ->
-        serviceScope.launch {
-            when (event.type) {
-                MediaPlayer.Event.Playing -> {
-                    desiredPlaying = true
-                    wakeLockHelper.setPlaying(
-                        isPlaying = true,
-                        scope = serviceScope,
-                        isStillPlaying = { desiredPlaying && runCatching { mediaPlayer?.isPlaying == true }.getOrDefault(false) }
-                    )
-                    runCatchingCancellable {
-                        mediaPlayer?.rate = playbackSpeed.coerceIn(0.25f, 8.0f)
-                        mediaPlayer?.volume = if (isMuted) 0 else 100
+    private fun attachEventListener(player: MediaPlayer) {
+        player.setEventListener { event ->
+            serviceScope.launch {
+                if (mediaPlayer !== player) return@launch
+                when (event.type) {
+                    MediaPlayer.Event.Playing -> {
+                        desiredPlaying = true
+                        wakeLockHelper.setPlaying(
+                            isPlaying = true,
+                            scope = serviceScope,
+                            isStillPlaying = { desiredPlaying && runCatching { mediaPlayer?.isPlaying == true }.getOrDefault(false) }
+                        )
+                        runCatchingCancellable {
+                            mediaPlayer?.rate = playbackSpeed.coerceIn(0.25f, 8.0f)
+                            mediaPlayer?.volume = if (isMuted) 0 else 100
+                        }
+                        updateNotification()
                     }
-                    updateNotification()
-                }
 
-                MediaPlayer.Event.Paused -> {
-                    desiredPlaying = false
-                    wakeLockHelper.setPlaying(false)
-                    updateNotification()
-                }
+                    MediaPlayer.Event.Paused -> {
+                        desiredPlaying = false
+                        wakeLockHelper.setPlaying(false)
+                        updateNotification()
+                    }
 
-                MediaPlayer.Event.TimeChanged -> {
-                    val t = event.timeChanged
-                    if (t >= 0L) lastKnownPosMs = t
-                }
+                    MediaPlayer.Event.TimeChanged -> {
+                        val t = event.timeChanged
+                        if (t >= 0L) lastKnownPosMs = t
+                    }
 
-                MediaPlayer.Event.EndReached -> {
-                    wakeLockHelper.setPlaying(false)
-                    handleTrackEnded()
-                }
+                    MediaPlayer.Event.EndReached -> {
+                        wakeLockHelper.setPlaying(false)
+                        handleTrackEnded()
+                    }
 
-                MediaPlayer.Event.EncounteredError -> {
-                    wakeLockHelper.release()
-                    val nextIdx = selectNextVideoIndex(
-                        currentIndex = currentIndex,
-                        queueSize = queue.size,
-                        repeatMode = repeatMode,
-                        autoPlayNext = true,
-                        isManualNext = true
-                    )
-                    if (nextIdx != null && nextIdx != currentIndex) {
-                        playIndex(nextIdx, startPosMs = 0L, playImmediately = true)
-                    } else {
-                        stopBackgroundPlayback()
+                    MediaPlayer.Event.EncounteredError -> {
+                        wakeLockHelper.release()
+                        val nextIdx = selectNextVideoIndex(
+                            currentIndex = currentIndex,
+                            queueSize = queue.size,
+                            repeatMode = repeatMode,
+                            autoPlayNext = true,
+                            isManualNext = true
+                        )
+                        if (nextIdx != null && nextIdx != currentIndex) {
+                            playIndex(nextIdx, startPosMs = 0L, playImmediately = true)
+                        } else {
+                            stopBackgroundPlayback()
+                        }
                     }
                 }
             }
@@ -158,9 +161,7 @@ class VlcBackgroundPlaybackService : Service() {
             )
         )
         libVLC = vlc
-        mediaPlayer = MediaPlayer(vlc).apply {
-            setEventListener(eventListener)
-        }
+        mediaPlayer = MediaPlayer(vlc).also { attachEventListener(it) }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -253,10 +254,15 @@ class VlcBackgroundPlaybackService : Service() {
         }
 
         val uri = Uri.parse(video.contentUri)
+        val isContentUri = "content".equals(uri.scheme, ignoreCase = true)
         val pfd = if (isStream || "file".equals(uri.scheme, ignoreCase = true)) {
             null
         } else {
             runCatching { contentResolver.openFileDescriptor(uri, "r") }.getOrNull()
+        }
+        if (isContentUri && pfd == null) {
+            stopBackgroundPlayback()
+            return
         }
         activePfd = pfd
 
