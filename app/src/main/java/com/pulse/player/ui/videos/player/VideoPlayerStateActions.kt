@@ -36,6 +36,7 @@ import com.pulse.player.security.LocalPlaybackLog
 import com.pulse.player.security.runCatchingCancellable
 import com.pulse.player.ui.videos.player.engine.EngineType
 import com.pulse.player.ui.videos.player.engine.VideoEngineFactory
+import com.pulse.player.ui.videos.player.engine.VideoPlaybackState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -180,7 +181,22 @@ internal fun VideoPlayerState.saveCurrentProgressNow(explicitVideoId: Long? = nu
     val vid = explicitVideoId ?: currentVideo?.id ?: return
     if (vid < 0L) return
     if (explicitVideoId == null && currentVideo?.isNetworkStream() == true) return
-    val rawPos = explicitPos ?: engine.currentPositionMs
+    val rawPos = if (explicitPos != null) {
+        explicitPos
+    } else {
+        val playbackState = engine.playbackState
+        val enginePos = engine.currentPositionMs
+        if (playbackState == VideoPlaybackState.IDLE ||
+            playbackState == VideoPlaybackState.ERROR
+        ) {
+            return
+        }
+        if (enginePos <= 0L) {
+            return
+        } else {
+            enginePos
+        }
+    }
     val engineDur = engine.durationMs
     val rawDur = if (engineDur > 0L) engineDur else currentVideo?.durationMs ?: 0L
     val toPersist = computePositionToPersistMs(rawPos, rawDur)

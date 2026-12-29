@@ -82,27 +82,40 @@ class AudioDelayProcessor : BaseAudioProcessor() {
         val remaining = inputBuffer.remaining()
         if (remaining == 0) return
 
-        // Negative delay: drop leading PCM bytes cleanly aligned to frame size
+        // Negative delay: drop leading PCM bytes strictly aligned to frame size so 16-bit samples
+        // and stereo L/R channel ordering are never corrupted.
+        val frameSize = bytesPerFrame.coerceAtLeast(2)
         if (pendingDropBytes > 0) {
-            val toDrop = minOf(remaining, pendingDropBytes)
-            inputBuffer.position(inputBuffer.position() + toDrop)
-            pendingDropBytes -= toDrop
-            if (!inputBuffer.hasRemaining()) return
+            val rawDrop = minOf(remaining, pendingDropBytes)
+            val alignedDrop = (rawDrop / frameSize) * frameSize
+            if (alignedDrop > 0) {
+                inputBuffer.position(inputBuffer.position() + alignedDrop)
+                pendingDropBytes -= alignedDrop
+                if (pendingDropBytes < frameSize) {
+                    pendingDropBytes = 0
+                }
+                if (!inputBuffer.hasRemaining()) return
+            } else {
+                // Fewer bytes than one full frame remain to drop; clear remainder cleanly.
+                pendingDropBytes = 0
+            }
         }
 
         // Positive delay: emit zero-filled silence frames ahead of audio samples
         if (pendingSilenceBytes > 0) {
-            val chunk = minOf(pendingSilenceBytes, 16_384).let { raw ->
-                if (bytesPerFrame > 0) (raw / bytesPerFrame) * bytesPerFrame else raw
-            }.coerceAtLeast(bytesPerFrame.coerceAtLeast(2))
-            val actualSilence = minOf(chunk, pendingSilenceBytes)
-            val silenceOut = replaceOutputBuffer(actualSilence)
-            for (i in 0 until actualSilence) {
-                silenceOut.put(0.toByte())
+            val rawChunk = minOf(pendingSilenceBytes, 16_384)
+            val alignedSilence = (rawChunk / frameSize) * frameSize
+            if (alignedSilence > 0) {
+                val silenceOut = replaceOutputBuffer(alignedSilence)
+                for (i in 0 until alignedSilence) {
+                    silenceOut.put(0.toByte())
+                }
+                silenceOut.flip()
+                pendingSilenceBytes -= alignedSilence
+                return
+            } else {
+                pendingSilenceBytes = 0
             }
-            silenceOut.flip()
-            pendingSilenceBytes -= actualSilence
-            return
         }
 
         val outBytes = inputBuffer.remaining()

@@ -92,6 +92,7 @@ class VlcVideoEngine(
 
     @Volatile private var desiredPlayWhenReady: Boolean = false
     @Volatile private var isPreparing: Boolean = false
+    @Volatile private var prepareGeneration: Long = 0L
     @Volatile private var pendingStartSeekMs: Long = 0L
     @Volatile private var pauseAfterInitialStart: Boolean = false
     @Volatile private var lastKnownPositionMs: Long = 0L
@@ -155,15 +156,19 @@ class VlcVideoEngine(
     override val subtitleTracks: List<VideoSubtitleTrackOption> get() = _state.value.subtitleTracks
     override val videoSize: VideoSizeInfo get() = _state.value.videoSize
 
-    private val vlcEventListener = MediaPlayer.EventListener { event ->
-        if (released) return@EventListener
-        engineScope.launch {
-            if (!released) handleVlcEvent(event)
+    private fun attachEventListener(player: MediaPlayer) {
+        player.setEventListener { event ->
+            if (released) return@setEventListener
+            engineScope.launch {
+                if (!released && mediaPlayer === player) {
+                    handleVlcEvent(event)
+                }
+            }
         }
     }
 
     init {
-        mediaPlayer.setEventListener(vlcEventListener)
+        attachEventListener(mediaPlayer)
     }
 
     override fun prepare(
@@ -204,8 +209,10 @@ class VlcVideoEngine(
         isReplay: Boolean = false
     ) {
         if (released) return
+        val generation = ++prepareGeneration
         prepareJob?.cancel()
         subtitleSlaveJob?.cancel()
+        cancelPendingSeek()
         isPreparing = true
         desiredPlayWhenReady = playWhenReady
         pendingStartSeekMs = startPositionMs
@@ -219,76 +226,82 @@ class VlcVideoEngine(
 
         prepareJob = engineScope.launch {
             try {
-                if (released) return@launch
+                if (released || generation != prepareGeneration) return@launch
                 _state.update {
                     it.copy(
                         playbackState = VideoPlaybackState.BUFFERING,
                         currentPositionMs = startPositionMs,
+                        durationMs = if (isReplay) it.durationMs else 0L,
+                        audioTracks = if (isReplay) it.audioTracks else emptyList(),
+                        subtitleTracks = if (isReplay) it.subtitleTracks else emptyList(),
+                        videoSize = if (isReplay) it.videoSize else VideoSizeInfo(),
                         lastError = null
                     )
                 }
 
-            val isNetworkStream = isNetworkStreamUri(uri.toString())
-            val openResult = withContext(Dispatchers.IO) {
-                VlcVideoEngineHelpers.openMediaSourceOnIo(appContext, uri, isNetworkStream, extSub, extSubVid)
-            }
-
-            if (released) {
-                openResult.getOrNull()?.pfd?.let { runCatchingCancellable { it.close() } }
-                return@launch
-            }
-
-            val opened = openResult.getOrElse { throwable ->
-                emitError(
-                    VideoEngineError(
-                        message = throwable.localizedMessage ?: "Unable to open media",
-                        cause = throwable,
-                        fallbackReason = VlcVideoEngineHelpers.mapOpenFailureToReason(throwable)
-                    )
-                )
-                return@launch
-            }
-            val newPfd = opened.pfd
-            val cachedSubUri = opened.cachedSubtitleUri
-
-            runCatchingCancellable { mediaPlayer.stop() }
-            runCatchingCancellable { mediaPlayer.media = null }
-            closeActivePfd()
-            activePfd = newPfd
-
-            val media = VlcVideoEngineHelpers.createConfiguredVlcMedia(
-                libVLC = libVLC,
-                uri = uri,
-                pfd = newPfd,
-                isNetworkStream = isNetworkStream,
-                decoderMode = decMode,
-                startPositionMs = startPositionMs
-            ).getOrElse { t ->
-                closeActivePfd()
-                emitError(VideoEngineError(t.localizedMessage ?: "Failed to create VLC media", cause = t))
-                return@launch
-            }
-
-            mediaPlayer.media = media
-            media.release()
-
-            applyPlaybackParameters()
-            if (cachedSubUri != null) {
-                runCatchingCancellable {
-                    mediaPlayer.addSlave(IMedia.Slave.Type.Subtitle, cachedSubUri, !subtitleDisabledValue)
+                val isNetworkStream = isNetworkStreamUri(uri.toString())
+                val openResult = withContext(Dispatchers.IO) {
+                    VlcVideoEngineHelpers.openMediaSourceOnIo(appContext, uri, isNetworkStream, extSub, extSubVid)
                 }
-            }
-            if (playWhenReady) {
-                audioFocusHelper.requestAudioFocusAndRegisterNoisy()
-            }
-            mediaPlayer.play()
-            recordPlaybackLog(
-                event = if (isReplay) "replay" else "prepared",
-                positionMs = startPositionMs,
-                durationMs = durationMs
-            )
+
+                if (released || generation != prepareGeneration) {
+                    openResult.getOrNull()?.pfd?.let { runCatchingCancellable { it.close() } }
+                    return@launch
+                }
+
+                val opened = openResult.getOrElse { throwable ->
+                    emitError(
+                        VideoEngineError(
+                            message = throwable.localizedMessage ?: "Unable to open media",
+                            cause = throwable,
+                            fallbackReason = VlcVideoEngineHelpers.mapOpenFailureToReason(throwable)
+                        )
+                    )
+                    return@launch
+                }
+                val newPfd = opened.pfd
+                val cachedSubUri = opened.cachedSubtitleUri
+
+                runCatchingCancellable { mediaPlayer.stop() }
+                runCatchingCancellable { mediaPlayer.media = null }
+                closeActivePfd()
+                activePfd = newPfd
+
+                val media = VlcVideoEngineHelpers.createConfiguredVlcMedia(
+                    libVLC = libVLC,
+                    uri = uri,
+                    pfd = newPfd,
+                    isNetworkStream = isNetworkStream,
+                    decoderMode = decMode,
+                    startPositionMs = startPositionMs
+                ).getOrElse { t ->
+                    closeActivePfd()
+                    emitError(VideoEngineError(t.localizedMessage ?: "Failed to create VLC media", cause = t))
+                    return@launch
+                }
+
+                mediaPlayer.media = media
+                media.release()
+
+                applyPlaybackParameters()
+                if (cachedSubUri != null) {
+                    runCatchingCancellable {
+                        mediaPlayer.addSlave(IMedia.Slave.Type.Subtitle, cachedSubUri, !subtitleDisabledValue)
+                    }
+                }
+                if (playWhenReady) {
+                    audioFocusHelper.requestAudioFocusAndRegisterNoisy()
+                }
+                mediaPlayer.play()
+                recordPlaybackLog(
+                    event = if (isReplay) "replay" else "prepared",
+                    positionMs = startPositionMs,
+                    durationMs = durationMs
+                )
             } finally {
-                isPreparing = false
+                if (generation == prepareGeneration) {
+                    isPreparing = false
+                }
             }
         }
     }
@@ -353,7 +366,7 @@ class VlcVideoEngine(
             }
             return
         }
-        runCatching { mediaPlayer.setTime(clamped, /* fast = */ true) }
+        runCatching { mediaPlayer.setTime(clamped, /* fast = */ false) }
             .onFailure { runCatching { mediaPlayer.time = clamped } }
         recordPlaybackLog("seek", positionMs = clamped, durationMs = durationMs)
         _state.update { it.copy(currentPositionMs = clamped) }
@@ -388,7 +401,7 @@ class VlcVideoEngine(
                     runCatching { mediaPlayer.setTime(clamped, /* fast = */ true) }
                 }
             } else {
-                runCatching { mediaPlayer.setTime(clamped, /* fast = */ true) }
+                runCatching { mediaPlayer.setTime(clamped, /* fast = */ false) }
                     .onFailure { runCatching { mediaPlayer.time = clamped } }
             }
             withTimeoutOrNull(timeoutMs) { deferred.await() } ?: false
@@ -596,7 +609,7 @@ class VlcVideoEngine(
 
         libVLC = VlcMediaAndSubtitleHelper.buildLibVlc(appContext, subtitleStyleValue)
         mediaPlayer = MediaPlayer(libVLC)
-        mediaPlayer.setEventListener(vlcEventListener)
+        attachEventListener(mediaPlayer)
         lastAppliedAspectRatio = null
         lastAppliedMirror = null
         if (layout != null) {
@@ -687,8 +700,8 @@ class VlcVideoEngine(
                     if (isStalePreSeekEvent(posMs)) return
                     lastKnownPositionMs = posMs
                     _state.update { it.copy(currentPositionMs = posMs) }
+                    pendingSeekCompletion?.complete(true)
                 }
-                pendingSeekCompletion?.complete(true)
             }
 
             MediaPlayer.Event.Vout,
