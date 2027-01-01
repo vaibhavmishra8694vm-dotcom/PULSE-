@@ -234,7 +234,7 @@ internal fun NowPlayingControlDeck(
 }
 
 @Composable
-private fun NowPlayingSeekBar(
+internal fun NowPlayingSeekBar(
     song: Song,
     durationMsInput: Long,
     fallbackPositionMs: Long,
@@ -403,7 +403,7 @@ private fun NowPlayingSeekBar(
 }
 
 @Composable
-private fun NowPlayingControls(
+internal fun NowPlayingControls(
     isPlaying: Boolean,
     isBuffering: Boolean,
     shuffleEnabled: Boolean,
@@ -566,7 +566,7 @@ private fun NowPlayingControls(
 }
 
 @Composable
-private fun NowPlayingUtilityRow(
+internal fun NowPlayingUtilityRow(
     activeCategory: AudioOutputCategory,
     hasCustomDevice: Boolean,
     accentColor: Color,
@@ -583,7 +583,7 @@ private fun NowPlayingUtilityRow(
     }
 
     Row(
-        modifier = modifier,
+        modifier = modifier.testTag("now_playing_utility_row"),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {

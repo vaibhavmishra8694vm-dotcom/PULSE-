@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -204,7 +205,12 @@ fun NowPlayingScreen(
 
             if (isLandscape) {
                 val maxArtSize = (maxHeight - 84.dp).coerceIn(140.dp, 290.dp)
-                Column(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 960.dp)
+                        .align(Alignment.Center)
+                ) {
                     NowPlayingTopBar(
                         playbackSource = playerState.playbackSource,
                         repeatMode = playerState.repeatMode,
@@ -299,15 +305,56 @@ fun NowPlayingScreen(
                     }
                 }
             } else {
-                val artworkSize = minOf(maxWidth - 16.dp, maxHeight * 0.40f, 356.dp)
-                    .coerceAtLeast(164.dp)
+                val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+                // Estimate natural heights of fixed sections so the flexible artwork box
+                // absorbs the remaining height cleanly across phone sizes and font scales.
+                val topBarEst = 52.dp
+                val trackInfoEst = (52f * fontScale).dp.coerceAtLeast(48.dp)
+                val seekBarEst = 36.dp + (16f * fontScale).dp
+                val mainControlsEst = 66.dp
+                val utilityRowEst = 48.dp
+                val controlsEst = topBarEst + trackInfoEst + seekBarEst + mainControlsEst + utilityRowEst
+                // BoxWithConstraints already applies 4.dp bottom padding; adding 24.dp places
+                // the utility row 28.dp above the navigation bar inset.
+                val bottomSpacerHeight = PulseSpacing.Xl
+                val maxArtByWidth = (maxWidth - 16.dp).coerceAtLeast(0.dp)
+                val minArtSize = 200.dp
+
+                val normalTopToArt = 8.dp
+                val normalArtToInfo = 12.dp
+                val normalInfoToSeek = 10.dp
+                val normalSeekToMain = 16.dp
+                val normalMainToUtil = 8.dp
+                val normalMinGaps = normalTopToArt + normalArtToInfo + normalInfoToSeek + normalSeekToMain + normalMainToUtil
+
+                val compactTopToArt = 4.dp
+                val compactArtToInfo = 8.dp
+                val compactInfoToSeek = 6.dp
+                val compactSeekToMain = 8.dp
+                val compactMainToUtil = 4.dp
+                val compactMinGaps = compactTopToArt + compactArtToInfo + compactInfoToSeek + compactSeekToMain + compactMainToUtil
+
+                val availableNormal = maxHeight - controlsEst - bottomSpacerHeight - normalMinGaps
+                val availableCompact = maxHeight - controlsEst - bottomSpacerHeight - compactMinGaps
+                val useCompactGaps = availableNormal < minArtSize
+                val needsControlsScroll = availableCompact < minArtSize
+
+                val extraPool = (availableNormal - maxArtByWidth).coerceAtLeast(0.dp)
+                // Share extra vertical space between the flexible artwork area (1.5f) and
+                // weighted control gaps (0.5f : 1f : 1f) so controls anchor to the lower half
+                // while artwork stays large on tall phones.
+                val totalWeight = 4.0f
+                val topToArtGap = if (useCompactGaps) compactTopToArt else normalTopToArt
+                val artToInfoGap = if (useCompactGaps) compactArtToInfo else normalArtToInfo
+                val infoToSeekGap = if (useCompactGaps) compactInfoToSeek else normalInfoToSeek + extraPool * (0.5f / totalWeight)
+                val seekToMainGap = if (useCompactGaps) compactSeekToMain else normalSeekToMain + extraPool * (1.0f / totalWeight)
+                val mainToUtilGap = if (useCompactGaps) compactMainToUtil else normalMainToUtil + extraPool * (1.0f / totalWeight)
 
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .widthIn(max = 560.dp)
-                        .align(Alignment.Center)
-                        .verticalScroll(rememberScrollState()),
+                        .align(Alignment.Center),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     NowPlayingTopBar(
@@ -323,67 +370,153 @@ fun NowPlayingScreen(
                         onDelete = { onDeleteSong(currentSong) }
                     )
 
-                    Spacer(modifier = Modifier.height(PulseSpacing.Lg))
+                    Spacer(modifier = Modifier.height(topToArtGap))
 
-                    NowPlayingArtwork(
-                        song = currentSong,
-                        accentColor = colors.accent,
-                        glowColor = colors.glowColor,
-                        slideDirection = slideDirection,
-                        onSwipeNext = {
-                            slideDirection = 1
-                            onNext()
-                        },
-                        onSwipePrevious = {
-                            slideDirection = -1
-                            onPrevious()
-                        },
-                        onDoubleTapPlayPause = onTogglePlayPause,
-                        modifier = Modifier
-                            .size(artworkSize)
-                            .aspectRatio(1f)
-                    )
+                    val lowerControls: @Composable (
+                        infoToSeek: androidx.compose.ui.unit.Dp,
+                        seekToMain: androidx.compose.ui.unit.Dp,
+                        mainToUtil: androidx.compose.ui.unit.Dp
+                    ) -> Unit = { infoToSeek, seekToMain, mainToUtil ->
+                        NowPlayingTrackInfoRow(
+                            song = currentSong,
+                            isLiked = isLiked,
+                            accentColor = colors.accent,
+                            onToggleLike = handleLikeClick,
+                            onExcludeTrack = handleExcludeClick,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("now_playing_track_info_row")
+                        )
 
-                    Spacer(modifier = Modifier.height(PulseSpacing.Xl))
+                        Spacer(modifier = Modifier.height(infoToSeek))
 
-                    NowPlayingTrackInfoRow(
-                        song = currentSong,
-                        isLiked = isLiked,
-                        accentColor = colors.accent,
-                        onToggleLike = handleLikeClick,
-                        onExcludeTrack = handleExcludeClick,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                        NowPlayingSeekBar(
+                            song = currentSong,
+                            durationMsInput = playerState.durationMs,
+                            fallbackPositionMs = playerState.positionMs,
+                            playbackPositionMsFlow = playbackPositionMsFlow,
+                            accentColor = colors.accent,
+                            onSeekTo = onSeekTo,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("now_playing_seek_section")
+                        )
 
-                    Spacer(modifier = Modifier.height(PulseSpacing.Md))
+                        Spacer(modifier = Modifier.height(seekToMain))
 
-                    NowPlayingControlDeck(
-                        song = currentSong,
-                        playerState = playerState,
-                        accentColor = colors.accent,
-                        onAccentColor = colors.onAccent,
-                        activeCategory = activeOutputCategory,
-                        playButtonSize = 66.dp,
-                        onSeekTo = onSeekTo,
-                        onToggleShuffle = onToggleShuffle,
-                        onOpenSleepTimer = { showSleepTimerSheet = true },
-                        onPrevious = {
-                            slideDirection = -1
-                            onPrevious()
-                        },
-                        onTogglePlayPause = onTogglePlayPause,
-                        onNext = {
-                            slideDirection = 1
-                            onNext()
-                        },
-                        onOpenAudioOutput = { showAudioOutputDialog = true },
-                        onShare = { onShare(currentSong) },
-                        onOpenQueue = onOpenQueue,
-                        playbackPositionMsFlow = playbackPositionMsFlow,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                        NowPlayingControls(
+                            isPlaying = playerState.isPlaying,
+                            isBuffering = playerState.isBuffering,
+                            shuffleEnabled = playerState.shuffleEnabled,
+                            sleepTimer = playerState.sleepTimer,
+                            accentColor = colors.accent,
+                            onAccentColor = colors.onAccent,
+                            playButtonSize = 66.dp,
+                            onToggleShuffle = onToggleShuffle,
+                            onOpenSleepTimer = { showSleepTimerSheet = true },
+                            onPrevious = {
+                                slideDirection = -1
+                                onPrevious()
+                            },
+                            onTogglePlayPause = onTogglePlayPause,
+                            onNext = {
+                                slideDirection = 1
+                                onNext()
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("now_playing_controls_row")
+                        )
 
-                    Spacer(modifier = Modifier.height(PulseSpacing.Lg))
+                        Spacer(modifier = Modifier.height(mainToUtil))
+
+                        NowPlayingUtilityRow(
+                            activeCategory = activeOutputCategory,
+                            hasCustomDevice = playerState.activeAudioDeviceId != null,
+                            accentColor = colors.accent,
+                            onOpenAudioOutput = { showAudioOutputDialog = true },
+                            onShare = { onShare(currentSong) },
+                            onOpenQueue = onOpenQueue,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Spacer(modifier = Modifier.height(bottomSpacerHeight))
+                    }
+
+                    if (needsControlsScroll) {
+                        val fallbackArtSize = minOf(maxArtByWidth, minArtSize)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = PulseSpacing.Sm),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            NowPlayingArtwork(
+                                song = currentSong,
+                                accentColor = colors.accent,
+                                glowColor = colors.glowColor,
+                                slideDirection = slideDirection,
+                                onSwipeNext = {
+                                    slideDirection = 1
+                                    onNext()
+                                },
+                                onSwipePrevious = {
+                                    slideDirection = -1
+                                    onPrevious()
+                                },
+                                onDoubleTapPlayPause = onTogglePlayPause,
+                                modifier = Modifier
+                                    .size(fallbackArtSize)
+                                    .aspectRatio(1f)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(compactArtToInfo))
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .verticalScroll(rememberScrollState()),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            lowerControls(compactInfoToSeek, compactSeekToMain, compactMainToUtil)
+                        }
+                    } else {
+                        // Outer padding is 16.dp each side; adding 8.dp here yields 24.dp total
+                        // horizontal padding from the screen edges for the square artwork.
+                        BoxWithConstraints(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .padding(horizontal = PulseSpacing.Sm),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            val artSize = minOf(maxWidth, maxHeight).coerceAtLeast(0.dp)
+                            NowPlayingArtwork(
+                                song = currentSong,
+                                accentColor = colors.accent,
+                                glowColor = colors.glowColor,
+                                slideDirection = slideDirection,
+                                onSwipeNext = {
+                                    slideDirection = 1
+                                    onNext()
+                                },
+                                onSwipePrevious = {
+                                    slideDirection = -1
+                                    onPrevious()
+                                },
+                                onDoubleTapPlayPause = onTogglePlayPause,
+                                modifier = Modifier
+                                    .size(artSize)
+                                    .aspectRatio(1f)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(artToInfoGap))
+
+                        lowerControls(infoToSeekGap, seekToMainGap, mainToUtilGap)
+                    }
                 }
             }
         }

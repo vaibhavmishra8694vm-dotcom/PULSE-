@@ -79,7 +79,8 @@ internal fun NowPlayingTopBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(52.dp),
+            .height(52.dp)
+            .testTag("now_playing_top_bar"),
         verticalAlignment = Alignment.CenterVertically
     ) {
         IconButton(
